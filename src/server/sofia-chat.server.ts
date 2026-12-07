@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { buildSofiaPrompt } from "@/lib/sofia-constitution";
 import { validateSofiaOutput } from "@/lib/sofia-validator";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 export type SofiaIssues = Array<{ term: string; suggestion: string; principle: string }> | null;
@@ -186,6 +187,48 @@ export async function supabaseFromRequest(
   return { supabase, userId: sub };
 }
 
+/** Máximo de chamadas de IA por pessoa em 10 minutos (o mesmo limite das funções de IA). */
+export const CHAT_LIMITE_10MIN = Number(process.env.AI_LIMITE_CHAMADAS_10MIN ?? 40);
+export const MSG_MUITAS_MENSAGENS =
+  "Muitas mensagens em pouco tempo. Espere alguns minutos e tente de novo.";
+
+/**
+ * Limite de ritmo do chat. Antes o chat não tinha limite: uma conta (mesmo
+ * sem créditos) podia mandar pedidos sem parar, e cada um custa uma chamada
+ * à IA. Agora cada mensagem entra em `ai_usage` (tabela que só o servidor
+ * grava, então apagar conversas não zera a contagem) e, passando do limite
+ * em 10 minutos, a Sofia pede para esperar.
+ * Se a consulta falhar, deixa passar (não trava a professora por instabilidade).
+ */
+export async function limitarRitmoChat(userId: string): Promise<void> {
+  let total = 0;
+  try {
+    const desde = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { count, error } = await supabaseAdmin
+      .from("ai_usage")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .gte("created_at", desde);
+    if (error) {
+      console.warn("[sofia.chat] contagem de ritmo falhou:", error.message);
+      return;
+    }
+    total = count ?? 0;
+  } catch (e) {
+    console.warn("[sofia.chat] contagem de ritmo falhou:", e);
+    return;
+  }
+  if (total >= CHAT_LIMITE_10MIN) throw new SofiaChatError(MSG_MUITAS_MENSAGENS, 429);
+  try {
+    const { error } = await supabaseAdmin
+      .from("ai_usage")
+      .insert({ user_id: userId, provider: "google", model: "chat", task: "chat_sofia" });
+    if (error) console.warn("[sofia.chat] registro de uso falhou:", error.message);
+  } catch (e) {
+    console.warn("[sofia.chat] registro de uso falhou:", e);
+  }
+}
+
 /** Garante a conversa, grava a mensagem do usuário e monta o pedido para a IA. */
 export async function prepareSofiaChat(supabase: Supa, userId: string, data: SofiaChatInput) {
   if (data.messages.length === 0)
@@ -193,6 +236,7 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
   if (data.messages[data.messages.length - 1].role !== "user") {
     throw new SofiaChatError("A última mensagem precisa ser sua.", 400);
   }
+  await limitarRitmoChat(userId);
 
   let conversationId = data.conversationId ?? null;
   const ctxJson = {

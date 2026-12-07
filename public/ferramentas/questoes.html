@@ -1100,7 +1100,18 @@ function qrTexto(sim,v){
   const nome=semAcento(v.nome||"").replace(/[;|:]/g," ").trim().slice(0,16);
   return ["AP4",sim.id,v.n,nome,v.tipo||"",v.gab+(cartaoGrande(sim,v.ordem.length)?":G":"")].join(";");
 }
+// O QR vem de uma foto: quem imprime um cartão falso pode escrever o que quiser nele.
+// Por isso cada campo só passa com o formato esperado (o nome é mostrado sempre com esc()).
 function lerQrTexto(t){
+  const r=lerQrBruto(t);if(!r)return null;
+  r.simId=String(r.simId||"").replace(/[^A-Za-z0-9_-]/g,"").slice(0,40);
+  r.n=Number.isFinite(r.n)?r.n:0;
+  r.nome=String(r.nome||"").slice(0,60);
+  r.tipo=/^[A-D]$/.test(r.tipo)?r.tipo:"";
+  r.gab=String(r.gab||"").replace(/[^A-Za-z0-9-]/g,"").slice(0,200);
+  return r;
+}
+function lerQrBruto(t){
   const p=String(t).split(";");
   if(p[0]==="AP1"&&p.length>=6){const ordem=(p[5].match(/.{2}/g)||[]).map(x=>x==="__"?null:parseInt(x,36));return {simId:p[1],n:+p[2],nome:p[3],gab:p[4],ordem,tipo:""};}
   if(p[0]==="AP3"&&p.length>=6){const [gab,pos="",,tam=""]=p[5].split(":");const ordem=(pos.match(/.{4}/g)||[]).map(x=>x==="----"?null:parseInt(x,36));return {simId:p[1],n:+p[2],nome:p[3],tipo:p[4]||"",gab,ordem,grande:tam==="G"};}
@@ -1927,7 +1938,7 @@ function semLatex(t){if(typeof t!=="string"||!/[\\$]/.test(t))return t;
   return x.replace(/R ?(\d)/g,(m,d)=>/R\$/.test(t)?"R$ "+d:m);}
 function limparLatex(o){if(typeof o==="string")return semLatex(o);if(Array.isArray(o))return o.map(limparLatex);if(o&&typeof o==="object"){const r={};for(const k in o)r[k]=limparLatex(o[k]);return r;}return o;}
 function modoTxt(sim){if(sim.cartaoSo)return sim.tipos?`só cartão · tipos ${sim.tipos.map(t=>t.t).join(", ")}`:"só cartão-resposta";return sim.modo==="tipos"?`tipos ${sim.tipos.map(t=>t.t).join(", ")}`:sim.modo==="igual"||!(sim.embQ||sim.embA)?"prova única":"uma versão por aluno";}
-const seloTipo=t=>t?`<span class="selo-tipo t-${t}" title="Tipo ${t}">${t}</span>`:"";
+const seloTipo=t=>(t=esc(t))?`<span class="selo-tipo t-${t}" title="Tipo ${t}">${t}</span>`:"";
 function mostrarGerado(sim){
   const el=$("#g-saida");if(!el)return;
   const tipos=sim.modo==="tipos"&&sim.tipos;
@@ -2621,8 +2632,8 @@ function quadroHtml(rs,sim,{imprimir=false}={}){
     <div class="faixas">${nf.map((n,k)=>n?`<i class="f${k}" style="flex:${n}" title="${FAIXAS[k][0]}: ${n}">${n}</i>`:"").join("")}</div>
     <div class="legenda">${FAIXAS.map((f,k)=>`<span><b style="background:${corFaixa[k]}"></b>${f[0]} (${f[1]}): <strong>${nf[k]}</strong></span>`).join("")}</div></div>
    <div class="quadro">
-    <div class="painel pilha"><h2>🏆 Mais acertaram</h2>${rankHtml(melhores.map(x=>({nome:esc(x.r.aluno),sub:x.r.tipo?"Tipo "+x.r.tipo:"",val:`${x.r.acertos}/${x.r.total}`,p:x.p})))}</div>
-    <div class="painel pilha"><h2>🤝 Precisam de mais apoio</h2>${apoio.length?rankHtml(apoio.map((x,k)=>({pos:alunosOrd.length-k,nome:esc(x.r.aluno),sub:x.r.tipo?"Tipo "+x.r.tipo:"",val:`${x.r.acertos}/${x.r.total}`,p:x.p}))):`<p class="fonte">Corrija mais provas para comparar.</p>`}</div>
+    <div class="painel pilha"><h2>🏆 Mais acertaram</h2>${rankHtml(melhores.map(x=>({nome:esc(x.r.aluno),sub:x.r.tipo?"Tipo "+esc(x.r.tipo):"",val:`${x.r.acertos}/${x.r.total}`,p:x.p})))}</div>
+    <div class="painel pilha"><h2>🤝 Precisam de mais apoio</h2>${apoio.length?rankHtml(apoio.map((x,k)=>({pos:alunosOrd.length-k,nome:esc(x.r.aluno),sub:x.r.tipo?"Tipo "+esc(x.r.tipo):"",val:`${x.r.acertos}/${x.r.total}`,p:x.p}))):`<p class="fonte">Corrija mais provas para comparar.</p>`}</div>
     <div class="painel pilha"><h2>✅ Questões mais acertadas</h2>${rankHtml(maisAc.map(x=>({pos:"✓",nome:qNome(x),sub:qSub(x),val:pct(x.o.a/x.o.n),p:x.o.a/x.o.n})))}</div>
     <div class="painel pilha"><h2>❌ Questões mais erradas</h2>${maisEr.length?rankHtml(maisEr.map(x=>({pos:"!",nome:qNome(x),sub:qSub(x),val:pct(x.o.a/x.o.n),p:x.o.a/x.o.n})))+(imprimir?"":`<button class="btn peq" id="r-projerr">Projetar as mais erradas para corrigir com a turma</button>`):`<p class="fonte">Corrija mais provas para comparar.</p>`}</div>
    </div>
