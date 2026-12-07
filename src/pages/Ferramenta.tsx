@@ -69,6 +69,10 @@ type AprofNuvem = {
   bancoQuestoes: () => Promise<ArrayBuffer>;
 };
 
+// Em quantas funções o banco de questões está dividido
+// (o mesmo PARTES de scripts/empacotar-banco-questoes.mjs).
+const PARTES_BANCO = 3;
+
 // Só estas chaves podem ser lidas ou gravadas pelas ferramentas (lista branca).
 // simulados_dados: Questões (questoes.html).
 // jogos_dados: Jogos e atividades interativas (jogos.html).
@@ -280,12 +284,26 @@ const aprofNuvem: AprofNuvem = {
   },
   // Banco de questões (com gabaritos): vem da função banco-questoes, que só
   // entrega para quem está logado. Antes era um arquivo público do site.
+  // O banco vem dividido em partes (uma por função, só para quem está logado).
+  // Pede todas em paralelo e junta na ordem.
   async bancoQuestoes() {
-    const { data, error } = await supabase.functions.invoke("banco-questoes", { method: "GET" });
-    if (error) throw error;
-    if (data instanceof Blob) return data.arrayBuffer();
-    if (data instanceof ArrayBuffer) return data;
-    throw new Error("Resposta inesperada ao abrir o banco de questões.");
+    const partes = await Promise.all(
+      Array.from({ length: PARTES_BANCO }, async (_, i) => {
+        const { data, error } = await supabase.functions.invoke(`banco-questoes-${i + 1}`, { method: "GET" });
+        if (error) throw error;
+        if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
+        if (data instanceof ArrayBuffer) return new Uint8Array(data);
+        throw new Error("Resposta inesperada ao abrir o banco de questões.");
+      }),
+    );
+    const total = partes.reduce((soma, p) => soma + p.length, 0);
+    const banco = new Uint8Array(total);
+    let pos = 0;
+    for (const p of partes) {
+      banco.set(p, pos);
+      pos += p.length;
+    }
+    return banco.buffer;
   },
   // só leitura, e só da conta de quem está logado
   async planejamento() {
