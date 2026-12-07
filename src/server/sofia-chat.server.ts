@@ -229,6 +229,35 @@ export async function limitarRitmoChat(userId: string): Promise<void> {
   }
 }
 
+export const MSG_SEM_CREDITOS =
+  "Seus créditos acabaram. Recarregue ou aguarde a renovação do plano para continuar falando com a Sofia.";
+
+/**
+ * Sem créditos, sem chat. O app já avisava antes de enviar, mas a regra só
+ * existia na tela: quem chamasse a rota direto conversava com saldo zero.
+ * Lê o saldo com o login da própria professora (mesma função que o app usa).
+ * Se a consulta falhar, deixa passar (não trava a professora por instabilidade).
+ */
+export async function exigirSaldoChat(supabase: Supa, userId: string): Promise<void> {
+  let disponiveis: number | null = null;
+  try {
+    const { data, error } = await supabase.rpc(
+      "garantir_creditos_usuario" as never,
+      { _user_id: userId } as never,
+    );
+    if (error) {
+      console.warn("[sofia.chat] consulta de saldo falhou:", error.message);
+      return;
+    }
+    const d = (data as { creditos_disponiveis?: unknown } | null)?.creditos_disponiveis;
+    if (typeof d === "number") disponiveis = d;
+  } catch (e) {
+    console.warn("[sofia.chat] consulta de saldo falhou:", e);
+    return;
+  }
+  if (disponiveis !== null && disponiveis <= 0) throw new SofiaChatError(MSG_SEM_CREDITOS, 402);
+}
+
 /** Garante a conversa, grava a mensagem do usuário e monta o pedido para a IA. */
 export async function prepareSofiaChat(supabase: Supa, userId: string, data: SofiaChatInput) {
   if (data.messages.length === 0)
@@ -236,6 +265,7 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
   if (data.messages[data.messages.length - 1].role !== "user") {
     throw new SofiaChatError("A última mensagem precisa ser sua.", 400);
   }
+  await exigirSaldoChat(supabase, userId);
   await limitarRitmoChat(userId);
 
   let conversationId = data.conversationId ?? null;
