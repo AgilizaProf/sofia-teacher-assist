@@ -1,12 +1,9 @@
 name: Deploy Edge Functions
 
+# Só roda quando alguém dispara à mão. O app no ar usa o projeto do Lovable
+# Cloud, que publica as funções pelo próprio Lovable; este fluxo aponta para
+# outro projeto Supabase e não deve rodar sozinho a cada merge.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "supabase/functions/**"
-      - ".github/workflows/deploy-functions.yml"
   workflow_dispatch:
 
 jobs:
