@@ -36,6 +36,13 @@
       "when": 1795707707371,
       "tag": "0004_seguranca_cupons_senha_indicacoes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796772731598,
+      "tag": "0005_cadernos_storage_policies",
+      "breakpoints": true
     }
   ]
 }
