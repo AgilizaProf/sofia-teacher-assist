@@ -41,6 +41,7 @@ import { Route as TermosRouteImport } from './routes/termos'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAtividadesRouteImport } from './routes/admin.atividades'
 import { Route as AdminAvisosRouteImport } from './routes/admin.avisos'
+import { Route as AdminCadernosRouteImport } from './routes/admin.cadernos'
 import { Route as AdminConversaoRouteImport } from './routes/admin.conversao'
 import { Route as AdminCuponsRouteImport } from './routes/admin.cupons'
 import { Route as AdminErrosRouteImport } from './routes/admin.erros'
@@ -224,6 +225,11 @@ const AdminAvisosRoute = AdminAvisosRouteImport.update({
   path: '/avisos',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminCadernosRoute = AdminCadernosRouteImport.update({
+  id: '/cadernos',
+  path: '/cadernos',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminConversaoRoute = AdminConversaoRouteImport.update({
   id: '/conversao',
   path: '/conversao',
@@ -359,6 +365,7 @@ export interface FileRoutesByFullPath {
   '/termos': typeof TermosRoute
   '/admin/atividades': typeof AdminAtividadesRoute
   '/admin/avisos': typeof AdminAvisosRoute
+  '/admin/cadernos': typeof AdminCadernosRoute
   '/admin/conversao': typeof AdminConversaoRoute
   '/admin/cupons': typeof AdminCuponsRoute
   '/admin/erros': typeof AdminErrosRoute
@@ -412,6 +419,7 @@ export interface FileRoutesByTo {
   '/termos': typeof TermosRoute
   '/admin/atividades': typeof AdminAtividadesRoute
   '/admin/avisos': typeof AdminAvisosRoute
+  '/admin/cadernos': typeof AdminCadernosRoute
   '/admin/conversao': typeof AdminConversaoRoute
   '/admin/cupons': typeof AdminCuponsRoute
   '/admin/erros': typeof AdminErrosRoute
@@ -467,6 +475,7 @@ export interface FileRoutesById {
   '/termos': typeof TermosRoute
   '/admin/atividades': typeof AdminAtividadesRoute
   '/admin/avisos': typeof AdminAvisosRoute
+  '/admin/cadernos': typeof AdminCadernosRoute
   '/admin/conversao': typeof AdminConversaoRoute
   '/admin/cupons': typeof AdminCuponsRoute
   '/admin/erros': typeof AdminErrosRoute
@@ -523,6 +532,7 @@ export interface FileRouteTypes {
     | '/termos'
     | '/admin/atividades'
     | '/admin/avisos'
+    | '/admin/cadernos'
     | '/admin/conversao'
     | '/admin/cupons'
     | '/admin/erros'
@@ -576,6 +586,7 @@ export interface FileRouteTypes {
     | '/termos'
     | '/admin/atividades'
     | '/admin/avisos'
+    | '/admin/cadernos'
     | '/admin/conversao'
     | '/admin/cupons'
     | '/admin/erros'
@@ -630,6 +641,7 @@ export interface FileRouteTypes {
     | '/termos'
     | '/admin/atividades'
     | '/admin/avisos'
+    | '/admin/cadernos'
     | '/admin/conversao'
     | '/admin/cupons'
     | '/admin/erros'
@@ -915,6 +927,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAvisosRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/cadernos': {
+      id: '/admin/cadernos'
+      path: '/cadernos'
+      fullPath: '/admin/cadernos'
+      preLoaderRoute: typeof AdminCadernosRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/conversao': {
       id: '/admin/conversao'
       path: '/conversao'
@@ -1061,6 +1080,7 @@ declare module '@tanstack/react-router' {
 interface AdminRouteChildren {
   AdminAtividadesRoute: typeof AdminAtividadesRoute
   AdminAvisosRoute: typeof AdminAvisosRoute
+  AdminCadernosRoute: typeof AdminCadernosRoute
   AdminConversaoRoute: typeof AdminConversaoRoute
   AdminCuponsRoute: typeof AdminCuponsRoute
   AdminErrosRoute: typeof AdminErrosRoute
@@ -1079,6 +1099,7 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAtividadesRoute: AdminAtividadesRoute,
   AdminAvisosRoute: AdminAvisosRoute,
+  AdminCadernosRoute: AdminCadernosRoute,
   AdminConversaoRoute: AdminConversaoRoute,
   AdminCuponsRoute: AdminCuponsRoute,
   AdminErrosRoute: AdminErrosRoute,
