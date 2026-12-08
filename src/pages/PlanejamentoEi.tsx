@@ -1,24 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { PainelNav, painelTokensCss } from "@/components/painel/PainelNav";
-import { TempoChip, tempoChipCss } from "@/components/painel/TempoChip";
-import { ArrowLeft, Sparkles, Save, Loader2, FileText, RefreshCw, Trash2 } from "lucide-react";
+import { Sparkles, Save, Loader2, FileText, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { FolhasSugeridas } from "@/components/cadernos/FolhasSugeridas";
+import { invocarIA, mensagemAmigavel, temTexto } from "@/lib/sofia/invocarIA";
+import { useAvisoSairSemSalvar } from "@/components/documentos/useAvisoSairSemSalvar";
 import { useCurriculoMunicipal } from "@/hooks/useCurriculoMunicipal";
 import { usePersistentState } from "@/lib/persist/usePersistentState";
-import { consumirCreditos } from "@/lib/creditos/consume";
 import { CUSTOS } from "@/lib/creditos/policy";
 import { useCreditosGate } from "@/lib/creditos/CreditosGate";
+import { useTurmas } from "@/hooks/useTurmas";
 
 type Student = { id: string; name: string; turma?: string; diag?: string };
 
+// Grupos etários com os nomes da BNCC.
 const FAIXAS = [
-  "Bebês (0 a 1a6m)",
-  "Bem pequenos (1a7m a 3a11m)",
-  "Pequenos (4 anos)",
-  "Maiores (5 anos)",
+  "Bebês (0 a 1 ano e 6 meses)",
+  "Crianças bem pequenas (1 ano e 7 meses a 3 anos e 11 meses)",
+  "Crianças pequenas · 4 anos (Pré I)",
+  "Crianças pequenas · 5 anos (Pré II)",
 ];
+// Roteiros antigos foram gravados com os nomes de antes.
+const FAIXAS_ANTIGAS: Record<string, string> = {
+  "Bebês (0 a 1a6m)": FAIXAS[0],
+  "Bem pequenos (1a7m a 3a11m)": FAIXAS[1],
+  "Pequenos (4 anos)": FAIXAS[2],
+  "Maiores (5 anos)": FAIXAS[3],
+};
 
 const CAMPOS = [
   { id: "eu_outro_nos", emoji: "🗣️", nome: "O eu, o outro e o nós" },
@@ -41,7 +49,7 @@ const DURACOES = [15, 30, 45, 60];
 
 type Roteiro = {
   titulo: string;
-  intencao_pedagogica: { descricao: string; direitos_aprendizagem: string[] };
+  intencao_pedagogica: { descricao: string; direitos_aprendizagem: string[]; objetivos_bncc?: Array<{ codigo: string; descricao: string }> };
   preparacao_ambiente: { organizacao: string; materiais: string[]; cuidados_seguranca: string };
   acolhida: { tempo: string; como_iniciar: string };
   desenvolvimento: { o_que_oferecer: string; como_explorar: string; papel_professora: string };
@@ -67,7 +75,8 @@ const empty: Roteiro = {
   adaptacoes_pcd: "",
 };
 
-export function PlanejamentoEi() {
+/** Roteiro de experiência da Educação Infantil, mostrado dentro do Planejamento. */
+export function PlanejamentoEi(_props: { embutido?: boolean } = {}) {
   const [students] = usePersistentState<Student[]>("inc_students", []);
   const { curriculos } = useCurriculoMunicipal();
   const curriculoPadrao = useMemo(
@@ -78,6 +87,12 @@ export function PlanejamentoEi() {
   );
 
   const [turma, setTurma] = useState("");
+  // Turmas do cadastro único (Configurações), as mesmas das outras telas.
+  const { turmas: turmasDb } = useTurmas();
+  const turmasCadastradas = useMemo(
+    () => turmasDb.map((t) => (t.name || "").trim()).filter(Boolean),
+    [turmasDb],
+  );
   const [faixa, setFaixa] = useState(FAIXAS[2]);
   const [campos, setCampos] = useState<string[]>([CAMPOS[0].id]);
   const [tema, setTema] = useState("");
@@ -88,6 +103,9 @@ export function PlanejamentoEi() {
   const [saving, setSaving] = useState(false);
 
   const [roteiro, setRoteiro] = useState<Roteiro | null>(null);
+  // Roteiro gerado/editado e não salvo: avisa antes de sair (A17).
+  const [naoSalvo, setNaoSalvo] = useState(false);
+  useAvisoSairSemSalvar(naoSalvo && !!roteiro);
   const [currentId, setCurrentId] = useState<string | null>(null);
 
   const [list, setList] = useState<RoteiroRow[]>([]);
@@ -136,8 +154,11 @@ export function PlanejamentoEi() {
           habilidades: habs,
         };
       }
-      const { data, error } = await supabase.functions.invoke("gerar-roteiro-ei", {
+      // Só segue com roteiro de verdade; falha/corte vira mensagem amigável (N1/N8).
+      const data = await invocarIA<{ roteiro?: Roteiro }>("gerar-roteiro-ei", {
+        validar: (d) => temTexto(d?.roteiro?.titulo),
         body: {
+          descricaoCobranca: "Roteiro EI (Sofia)",
           turma, faixa_etaria: faixa,
           campos_experiencia: camposNomes,
           tema, tipo_experiencia: tipo, duracao,
@@ -145,9 +166,7 @@ export function PlanejamentoEi() {
           curriculo_municipal,
         },
       });
-      if (error) throw error;
-      const r = (data as { roteiro?: Roteiro })?.roteiro;
-      if (!r || !r.titulo) throw new Error("Resposta inválida da Sofia");
+      const r = data.roteiro as Roteiro;
       setRoteiro({
         titulo: r.titulo || "",
         intencao_pedagogica: { ...empty.intencao_pedagogica, ...r.intencao_pedagogica },
@@ -159,10 +178,10 @@ export function PlanejamentoEi() {
         adaptacoes_pcd: r.adaptacoes_pcd || "",
       });
       setCurrentId(null);
-      toast.success("Roteiro gerado pela Sofia");
-      void consumirCreditos(CUSTOS.planejamento_semanal, "Roteiro EI (Sofia)");
+      setNaoSalvo(true);
+      toast.success("Roteiro gerado pela Sofia. Revise e salve.");
     } catch (e) {
-      toast.error((e as Error).message || "Falha ao gerar roteiro");
+      toast.error("Não consegui gerar o roteiro.", { description: mensagemAmigavel(e) });
     } finally {
       setGenerating(false);
     }
@@ -191,8 +210,9 @@ export function PlanejamentoEi() {
       : await supabase.from("roteiros_ei").insert([payload]).select("id").single();
     const isNovo = !currentId;
     setSaving(false);
-    if (error) { toast.error("Falha ao salvar: " + error.message); return; }
+    if (error) { toast.error("Não consegui salvar o roteiro na nuvem. Tente de novo."); return; }
     if (data?.id) setCurrentId(data.id);
+    setNaoSalvo(false);
     toast.success("Roteiro salvo");
     void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent(currentId ? "roteiro_ei_atualizado" : "roteiro_ei_gerado", { turma, faixa_etaria: faixa, tema, tipo_experiencia: tipo, duracao }));
     if (isNovo) {
@@ -205,7 +225,7 @@ export function PlanejamentoEi() {
 
   const abrir = (row: RoteiroRow) => {
     setTurma(row.turma || "");
-    setFaixa(row.faixa_etaria || FAIXAS[2]);
+    setFaixa((row.faixa_etaria && (FAIXAS_ANTIGAS[row.faixa_etaria] || row.faixa_etaria)) || FAIXAS[2]);
     setCampos(
       (row.campos_experiencia || []).map((nome) => CAMPOS.find((c) => c.nome === nome)?.id).filter(Boolean) as string[]
     );
@@ -213,6 +233,7 @@ export function PlanejamentoEi() {
     setTipo(row.tipo_experiencia || TIPOS[0]);
     setDuracao(row.duracao || 30);
     setRoteiro({ ...empty, ...row.conteudo });
+    setNaoSalvo(false);
     setCurrentId(row.id);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -227,13 +248,9 @@ export function PlanejamentoEi() {
   };
 
   return (
-    <div className="pn ei-root">
-      <style>{painelTokensCss + tempoChipCss + eiCss}</style>
-      <PainelNav />
+    <div className="ei-root ei-embutido">
+      <style>{eiCss}</style>
       <main className="ei-main">
-        <div className="pn-strip"><TempoChip /></div>
-        <Link to="/planejamento" className="ei-voltar"><ArrowLeft size={16} /> Planejamento</Link>
-        <h1 className="ei-title">Educação Infantil</h1>
         <p className="ei-sub">A Sofia cria um roteiro de experiência para Creche e Pré-escola, com Campos de Experiência e direitos de aprendizagem.</p>
 
         <section className="ei-card">
@@ -242,7 +259,14 @@ export function PlanejamentoEi() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <label className="text-sm">
               <span className="block font-semibold mb-1">Turma (opcional)</span>
-              <input value={turma} onChange={(e) => setTurma(e.target.value)} placeholder="Ex.: Maternal II A" className="w-full border rounded-lg px-3 py-2 bg-background" />
+              {turmasCadastradas.length > 0 ? (
+                <select value={turma} onChange={(e) => setTurma(e.target.value)} className="w-full border rounded-lg px-3 py-2 bg-background">
+                  <option value="">Sem turma específica</option>
+                  {turmasCadastradas.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              ) : (
+                <input value={turma} onChange={(e) => setTurma(e.target.value)} placeholder="Ex.: Maternal II A" className="w-full border rounded-lg px-3 py-2 bg-background" />
+              )}
             </label>
             <label className="text-sm">
               <span className="block font-semibold mb-1">Faixa etária</span>
@@ -304,10 +328,17 @@ export function PlanejamentoEi() {
           </div>
         </section>
 
+        <FolhasSugeridas
+          className="ei-folhas"
+          etapa="infantil"
+          ano={faixa}
+          componentes={CAMPOS.filter((c) => campos.includes(c.id)).map((c) => c.nome)}
+        />
+
         {roteiro && (
           <RoteiroPanel
             roteiro={roteiro}
-            onChange={setRoteiro}
+            onChange={(r: Roteiro) => { setRoteiro(r); setNaoSalvo(true); }}
             onSave={salvar}
             saving={saving}
             currentId={currentId}
@@ -332,7 +363,7 @@ export function PlanejamentoEi() {
                   <div className="flex-1 min-w-0">
                     <div className="font-semibold truncate">{r.conteudo?.titulo || "(sem título)"}</div>
                     <div className="text-xs text-muted-foreground truncate">
-                      {r.faixa_etaria} {r.turma ? `· ${r.turma}` : ""} · {r.tipo_experiencia} · {r.duracao}min · {new Date(r.gerado_em).toLocaleDateString("pt-BR")}
+                      {(r.faixa_etaria && FAIXAS_ANTIGAS[r.faixa_etaria]) || r.faixa_etaria} {r.turma ? `· ${r.turma}` : ""} · {r.tipo_experiencia} · {r.duracao}min · {new Date(r.gerado_em).toLocaleDateString("pt-BR")}
                     </div>
                   </div>
                   <button type="button" onClick={() => abrir(r)} className="pn-btn ei-abrir">Abrir</button>
@@ -386,6 +417,24 @@ function RoteiroPanel(props: {
           <textarea value={roteiro.intencao_pedagogica.descricao} onChange={(e) => update({ intencao_pedagogica: { ...roteiro.intencao_pedagogica, descricao: e.target.value } })} rows={3} className="w-full border rounded-lg px-3 py-2 bg-background resize-y" />
         </Field>
         <ListField label="Direitos de aprendizagem contemplados" items={roteiro.intencao_pedagogica.direitos_aprendizagem} onChange={(v) => update({ intencao_pedagogica: { ...roteiro.intencao_pedagogica, direitos_aprendizagem: v } })} />
+        {(roteiro.intencao_pedagogica.objetivos_bncc?.length ?? 0) > 0 && (
+          <Field label="Objetivos de aprendizagem (BNCC)">
+            <ul className="space-y-1.5">
+              {roteiro.intencao_pedagogica.objetivos_bncc!.map((o, i) => (
+                <li key={`${o.codigo}-${i}`} className="text-sm leading-snug flex gap-2 items-start">
+                  <span className="font-semibold whitespace-nowrap">{o.codigo}</span>
+                  <span className="flex-1">{o.descricao}</span>
+                  <button
+                    type="button"
+                    aria-label={`Tirar ${o.codigo}`}
+                    className="text-muted-foreground hover:text-foreground px-1"
+                    onClick={() => update({ intencao_pedagogica: { ...roteiro.intencao_pedagogica, objetivos_bncc: roteiro.intencao_pedagogica.objetivos_bncc!.filter((_, j) => j !== i) } })}
+                  >×</button>
+                </li>
+              ))}
+            </ul>
+          </Field>
+        )}
       </Section>
 
       <Section title="2. Preparação do ambiente" icon="🧺">
@@ -500,6 +549,8 @@ function ListField({ label, items, onChange }: { label: string; items: string[];
 // Visual "Painel" desta página: só aparência, sobre as classes existentes.
 const eiCss = `
 .ei-root{min-height:100vh;background:var(--pn-bg);font-family:var(--pn-body);color:var(--pn-ink);}
+.ei-embutido{min-height:0;background:transparent;}
+.ei-embutido .ei-main{padding:12px 0 40px;}
 .ei-main{max-width:1240px;margin:0 auto;padding:22px 24px 120px;display:flex;flex-direction:column;gap:18px;}
 .ei-voltar{display:inline-flex;align-items:center;gap:6px;color:var(--pn-muted);font-weight:600;font-size:14px;text-decoration:none;margin-top:-6px;}
 .ei-title{font-family:var(--pn-display);font-weight:800;font-size:34px;letter-spacing:-.045em;line-height:1.1;margin:-8px 0 0;}

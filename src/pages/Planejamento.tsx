@@ -1,4 +1,6 @@
-import React, { useState, useMemo, useRef, useEffect } from "react";
+import { BotaoDitado, juntarDitado } from "@/components/shared/BotaoDitado";
+import { rotuloDataRegistro } from "@/lib/diario/rotuloData";
+import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { Link, useSearch, useNavigate } from "@tanstack/react-router";
 import { mentionsName } from "@/lib/sofia/mentions";
 import { sanitizeFilter, sanitizeM6Filters, type M6FilterState } from "@/lib/sofia/m6Filters";
@@ -20,17 +22,21 @@ import { usePersistentState } from "@/lib/persist/usePersistentState";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurriculoMunicipal } from "@/hooks/useCurriculoMunicipal";
 import { SeletorCurriculo } from "@/components/shared/SeletorCurriculo";
-import { consumirCreditos } from "@/lib/creditos/consume";
 import { acumularTempo } from "@/lib/tempo/acumular";
 import { useCreditosGate } from "@/lib/creditos/CreditosGate";
 import { CUSTOS } from "@/lib/creditos/policy";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { PlanoAtividadeEditor } from "@/components/atividade/PlanoAtividadeEditor";
+import { PlanejamentoEi } from "@/pages/PlanejamentoEi";
 import { TrilhasPanel } from "@/components/trilhas/TrilhasPanel";
 import { useSofiaUserData } from "@/lib/sofia/SofiaUserContext";
 import { useTurmas } from "@/hooks/useTurmas";
 import { Skeleton } from "@/components/ui/skeleton";
+import { brDateKey, localDateKey } from "@/lib/datetime";
+import { useSemanasPlano } from "@/lib/planejamento/semanas";
+import { useAgenda } from "@/hooks/useAgenda";
+import { invocarIA, mensagemAmigavel, temConteudo, temTexto, ErroIA } from "@/lib/sofia/invocarIA";
 
 const css = `
 .pl-m2-add{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:11px;background:#FAFBFD;display:grid;grid-template-columns:90px 150px minmax(0,1fr);gap:8px;align-items:center;}
@@ -459,28 +465,62 @@ const M_CONFIG: Record<MKey, { badge: string; title: string; sub: string; lead: 
     chips: [{ label: "✨ Sugerir trilha", solid: true }, { label: "📅 20 semanas" }, { label: "🎯 BNCC oficial" }], crumb: "Trilhas semestrais" },
 };
 
-const TABS: Array<{ k: MKey; num: string; label: string }> = [
-  { k: "atv", num: "M1", label: "Atividades" },
-  { k: "pcd", num: "M2", label: "Atividades PCD" },
-  { k: "m1",  num: "M3", label: "Sofia preenche a semana" },
-  { k: "m4", num: "M4", label: "Calendário com camadas" },
-  { k: "m5", num: "M5", label: "Drag & drop · multi-turma" },
-  { k: "m6", num: "M6", label: "Diário de bordo" },
-  { k: "trilhas", num: "M7", label: "Trilhas semestrais" },
+
+// As ferramentas do Planejar, agrupadas em quatro entradas. Cada entrada pode
+// ter mais de uma visão (ex.: Semana e Mês), escolhidas logo abaixo do título.
+// "Organizar a semana" (m5) saiu: a semana da Sofia já permite arrastar as
+// atividades entre os dias, e as datas agora são as reais.
+const GRUPOS_PLANEJAR: Array<{
+  k: MKey;
+  nome: string;
+  desc: string;
+  icone: string;
+  cor: string;
+  visoes: Array<{ k: MKey; nome: string; explica: string }>;
+}> = [
+  {
+    k: "atv", nome: "Atividade", icone: "✏️", cor: "green",
+    desc: "O plano completo de uma aula, para a turma ou adaptado para aluno PCD.",
+    visoes: [
+      { k: "atv", nome: "Para a turma", explica: "Escolha turma, ano e tema. A Sofia monta objetivo, passos, habilidades BNCC, materiais e avaliação, e você edita tudo." },
+      { k: "pcd", nome: "Para aluno PCD", explica: "A Sofia usa o cadastro do aluno na Inclusão e adapta a atividade à necessidade dele." },
+    ],
+  },
+  {
+    k: "m1", nome: "Semana", icone: "✨", cor: "sun",
+    desc: "A Sofia esboça a semana e você ajusta. Veja também o mês, com a Agenda.",
+    visoes: [
+      { k: "m1", nome: "Semana", explica: "A Sofia sugere as atividades de cada dia pela BNCC e pelo tema. Arraste entre os dias, edite ou apague o que quiser." },
+      { k: "m4", nome: "Mês", explica: "O mês inteiro, com as aulas planejadas e os compromissos da sua Agenda." },
+    ],
+  },
+  {
+    k: "trilhas", nome: "Semestre", icone: "🧭", cor: "ink",
+    desc: "O semestre em cerca de 20 semanas encadeadas, com BNCC.",
+    visoes: [
+      { k: "trilhas", nome: "Semestre", explica: "Escolha turma, ano e disciplina. A Sofia distribui o semestre em semanas, com as habilidades BNCC de cada uma." },
+    ],
+  },
+  {
+    k: "m6", nome: "Diário de bordo", icone: "📓", cor: "cream",
+    desc: "Como foi a aula, em três toques. A Sofia usa isso na próxima.",
+    visoes: [
+      { k: "m6", nome: "Diário de bordo", explica: "Depois da aula, marque se funcionou, travou ou o que vem depois. A Sofia sugere um ajuste para a próxima aula." },
+    ],
+  },
 ];
 
-// Nome curto, explicação e ícone de cada ferramenta (visual Painel).
-const TAB_INFO: Record<MKey, { nome: string; desc: string; icone: string; cor: string }> = {
-  atv: { nome: "Atividades", desc: "A Sofia monta o plano completo de uma atividade para a turma.", icone: "✏️", cor: "green" },
-  pcd: { nome: "Atividades PCD", desc: "Adaptações por necessidade, a partir dos laudos.", icone: "♿", cor: "sky" },
-  m1: { nome: "Sofia preenche a semana", desc: "A semana esboçada pela Sofia para você revisar.", icone: "✨", cor: "sun" },
-  m2: { nome: "Sequência didática", desc: "Uma aula puxando a próxima.", icone: "🔗", cor: "lilac" },
-  m3: { nome: "Editor conversacional", desc: "Você fala e a Sofia ajusta a atividade.", icone: "💬", cor: "lilac" },
-  m4: { nome: "Calendário", desc: "A semana por disciplina, BNCC ou tipo de aula.", icone: "📅", cor: "lilac" },
-  m5: { nome: "Organizar a semana", desc: "Arraste entre os dias e replique em outras turmas.", icone: "↔️", cor: "coral" },
-  m6: { nome: "Diário de bordo", desc: "Registre como foi a aula em 3 toques.", icone: "📓", cor: "cream" },
-  trilhas: { nome: "Trilhas semestrais", desc: "O semestre inteiro em ~20 semanas com BNCC.", icone: "🧭", cor: "ink" },
-};
+function grupoDe(k: MKey) {
+  return GRUPOS_PLANEJAR.find((g) => g.visoes.some((v) => v.k === k)) ?? GRUPOS_PLANEJAR[0];
+}
+
+// Endereços antigos (?m=m5, m2, m3) caem na Semana.
+function mudancaValida(k: MKey | undefined): MKey {
+  if (!k) return "atv";
+  if (k === "m5" || k === "m2" || k === "m3") return "m1";
+  return k;
+}
+
 
 const M2_STEPS: Array<{ d: string; tag: string; t: string; p: string; suggest?: boolean }> = [];
 const M6_AULAS: Array<{ id: string; t: string; s: string }> = [];
@@ -1261,9 +1301,24 @@ export function Planejamento() {
     tag?: string;
     turma?: string;
     aluno?: string;
+    ei?: "1";
   };
   const navigate = useNavigate({ from: "/planejamento" });
   const isEi = useEiMode();
+  // Roteiro da Educação Infantil dentro do Planejamento, sem abrir outra
+  // página. Abre sozinho quando a professora escolhe uma turma ou ano da
+  // Educação Infantil; se ela voltar ao plano comum, só reabre depois que a
+  // etapa sair da Educação Infantil e voltar.
+  const [eiInline, setEiInline] = useState(search.ei === "1");
+  const eiDispensado = useRef(false);
+  const aoMudarEtapaEi = useCallback((ei: boolean) => {
+    if (!ei) { eiDispensado.current = false; return; }
+    if (!eiDispensado.current) setEiInline(true);
+  }, []);
+  const fecharRoteiroEi = useCallback(() => {
+    eiDispensado.current = true;
+    setEiInline(false);
+  }, []);
   const { curriculos } = useCurriculoMunicipal();
   const curriculosAtivos = useMemo(
     () => curriculos.filter((c) => c.status === "ativo"),
@@ -1272,7 +1327,7 @@ export function Planejamento() {
   const [curriculoPlanoId, setCurriculoPlanoId] = useState<string>("bncc");
   const curriculoMunicipalDados = curriculosAtivos.find((c) => c.id === curriculoPlanoId) ?? null;
   const curriculoMunicipalAtivo = curriculoMunicipalDados !== null;
-  const [m, setM] = useState<MKey>(search.m || "atv");
+  const [m, setM] = useState<MKey>(mudancaValida(search.m));
   const [week, setWeek] = usePersistentState<Week>("plan_week", INITIAL_WEEK);
   const [dropDay, setDropDay] = useState<DayKey | null>(null);
   const dragCard = useRef<{ from: DayKey; id: string } | null>(null);
@@ -1436,12 +1491,12 @@ export function Planejamento() {
   const [m5PrintModalOpen, setM5PrintModalOpen] = useState(false);
   const m5WordMode = useRef(false);
   const m5OpenExport = () => {
-    const total = DAYS.reduce((s, d) => s + (week[d.k]?.length || 0), 0);
+    const total = diasM5.reduce((s, d) => s + (week[d.k]?.length || 0), 0);
     if (total === 0) { showToast("A semana está vazia."); return; }
     setM5PrintModalOpen(true);
   };
   const executarExportacaoM5 = (info: PrintInfo) => {
-    const secoes = DAYS
+    const secoes = diasM5
       .filter((d) => (week[d.k]?.length || 0) > 0)
       .map((d) => {
         const cards = week[d.k] || [];
@@ -1516,7 +1571,18 @@ export function Planejamento() {
     "plan_ctx_by_tab",
     { m1: {}, m2: {}, m3: {}, m4: {}, m5: {}, m6: {}, atv: {}, pcd: {}, trilhas: {} },
   );
-  const ctxAtual: TurmaCtx = ctxByTab[m] ?? {};
+  // Turma guardada de antes que não existe mais no cadastro (ex.: apagada em
+  // Configurações) não vale: a Sofia não pode gerar para uma turma fantasma.
+  const ctxGuardado: TurmaCtx = ctxByTab[m] ?? {};
+  const turmaGuardadaExiste =
+    !ctxGuardado.turma ||
+    turmasLoading ||
+    turmasDb.some((t) => (t.name || "").trim().toLowerCase() === ctxGuardado.turma!.trim().toLowerCase());
+  const ctxAtual: TurmaCtx = useMemo(
+    () => (turmaGuardadaExiste ? ctxGuardado : {}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [turmaGuardadaExiste, ctxByTab, m],
+  );
   const setCtxAtual = (next: TurmaCtx) =>
     setCtxByTab((p) => ({ ...p, [m]: next }));
 
@@ -1564,7 +1630,63 @@ export function Planejamento() {
     };
   }, [ctxAtual]);
   const [m1Tema, setM1Tema] = usePersistentState<string>("plan_m1_tema", "");
-  const [m1Plan, setM1Plan] = usePersistentState<M1Plan>("plan_m1_plan", EMPTY_M1_PLAN);
+  // Semana gerada pela Sofia só vai para a Agenda e conta tempo depois que a
+  // professora aceita. "__todas__" = semanas de antes desta regra (já valiam).
+  const [m1Aceite, setM1Aceite] = usePersistentState<string>("plan_m1_aceite", "__todas__");
+  // Semana mostrada na M1 (offset em semanas a partir da semana atual).
+  const [weekOffset, setWeekOffset] = useState<number>(0);
+  // Da sexta à tarde em diante, a professora já está planejando a semana que vem:
+  // a tela abre na próxima semana (ela volta com a seta ou com "Hoje").
+  const abriuSemanaRef = useRef(false);
+  const MONTHS_PT = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+  // SSR roda em UTC; o cliente roda no fuso local. Calcular `new Date()` em
+  // ambos pode produzir HTML diferente (mês/dia trocado em torno da meia-noite
+  // UTC) e quebrar a hydration. Só renderizamos a semana real após hidratar.
+  const hydrated = useHydrated();
+  const m1Week = useMemo(() => {
+    const today = hydrated ? new Date() : new Date(Date.UTC(2026, 0, 5)); // segunda fixa pré-hidratação
+    today.setHours(0, 0, 0, 0);
+    const dow = today.getDay(); // 0=dom .. 6=sab
+    const diffToMon = dow === 0 ? -6 : 1 - dow;
+    const monday = new Date(today);
+    monday.setDate(today.getDate() + diffToMon + weekOffset * 7);
+    const days: Array<{ k: DayKey; n: string; d: number; date: Date; iso: string }> = [];
+    const labels: Array<{ k: DayKey; n: string }> = [
+      { k: "seg", n: "SEG" }, { k: "ter", n: "TER" }, { k: "qua", n: "QUA" },
+      { k: "qui", n: "QUI" }, { k: "sex", n: "SEX" },
+    ];
+    for (let i = 0; i < 5; i++) {
+      const dt = new Date(monday);
+      dt.setDate(monday.getDate() + i);
+      days.push({ k: labels[i].k, n: labels[i].n, d: dt.getDate(), date: dt, iso: localDateKey(dt) });
+    }
+    const first = days[0].date;
+    const last = days[4].date;
+    const sameMonth = first.getMonth() === last.getMonth();
+    const range = sameMonth
+      ? `${first.getDate()}–${last.getDate()} de ${MONTHS_PT[first.getMonth()]} de ${first.getFullYear()}`
+      : `${first.getDate()} de ${MONTHS_PT[first.getMonth()]} – ${last.getDate()} de ${MONTHS_PT[last.getMonth()]} de ${last.getFullYear()}`;
+    const label = weekOffset === 0 ? "Semana atual" : weekOffset === 1 ? "Próxima semana" : weekOffset === -1 ? "Semana anterior" : `${weekOffset > 0 ? "+" : ""}${weekOffset} semanas`;
+    return { days, range, label };
+  }, [weekOffset, hydrated]);
+  const m1SemanaAceita = m1Aceite === "__todas__" || m1Aceite === (m1Week.days[0]?.iso ?? "");
+  useEffect(() => {
+    if (!hydrated || abriuSemanaRef.current) return;
+    abriuSemanaRef.current = true;
+    const agora = new Date();
+    const dow = agora.getDay();
+    if ((dow === 5 && agora.getHours() >= 12) || dow === 6 || dow === 0) setWeekOffset(1);
+  }, [hydrated]);
+  // Cada semana tem o seu plano (antes era um só para todas as semanas).
+  const semanasPlano = useSemanasPlano<M1Card>();
+  const semanaChave = m1Week.days[0].iso;
+  const planoDaSemana = semanasPlano.planoDe;
+  const m1Plan: M1Plan = useMemo(() => planoDaSemana(semanaChave), [planoDaSemana, semanaChave]);
+  const atualizarSemanaPlano = semanasPlano.atualizar;
+  const setM1Plan = useCallback(
+    (u: M1Plan | ((p: M1Plan) => M1Plan)) => atualizarSemanaPlano(semanaChave, u),
+    [atualizarSemanaPlano, semanaChave],
+  );
   const [m1Generating, setM1Generating] = useState(false);
   // Limita quantos focos a Sofia usa numa geração (controla volume de sugestões).
   // "all" = usa todos os focos selecionados.
@@ -1628,39 +1750,21 @@ export function Planejamento() {
     showToast(`Sofia adicionou ${novos.length} atividade(s) em ${m1DayModal.n}. ✓`);
     setM1DayModal(null);
   };
-  // Semana mostrada na M1 (offset em semanas a partir da semana atual).
-  const [weekOffset, setWeekOffset] = useState<number>(0);
-  const MONTHS_PT = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
-  // SSR roda em UTC; o cliente roda no fuso local. Calcular `new Date()` em
-  // ambos pode produzir HTML diferente (mês/dia trocado em torno da meia-noite
-  // UTC) e quebrar a hydration. Só renderizamos a semana real após hidratar.
-  const hydrated = useHydrated();
-  const m1Week = useMemo(() => {
-    const today = hydrated ? new Date() : new Date(Date.UTC(2026, 0, 5)); // segunda fixa pré-hidratação
-    today.setHours(0, 0, 0, 0);
-    const dow = today.getDay(); // 0=dom .. 6=sab
-    const diffToMon = dow === 0 ? -6 : 1 - dow;
-    const monday = new Date(today);
-    monday.setDate(today.getDate() + diffToMon + weekOffset * 7);
-    const days: Array<{ k: DayKey; n: string; d: number; date: Date; iso: string }> = [];
-    const labels: Array<{ k: DayKey; n: string }> = [
-      { k: "seg", n: "SEG" }, { k: "ter", n: "TER" }, { k: "qua", n: "QUA" },
-      { k: "qui", n: "QUI" }, { k: "sex", n: "SEX" },
-    ];
-    for (let i = 0; i < 5; i++) {
-      const dt = new Date(monday);
-      dt.setDate(monday.getDate() + i);
-      days.push({ k: labels[i].k, n: labels[i].n, d: dt.getDate(), date: dt, iso: dt.toISOString().slice(0, 10) });
-    }
-    const first = days[0].date;
-    const last = days[4].date;
-    const sameMonth = first.getMonth() === last.getMonth();
-    const range = sameMonth
-      ? `${first.getDate()}–${last.getDate()} de ${MONTHS_PT[first.getMonth()]} de ${first.getFullYear()}`
-      : `${first.getDate()} de ${MONTHS_PT[first.getMonth()]} – ${last.getDate()} de ${MONTHS_PT[last.getMonth()]} de ${last.getFullYear()}`;
-    const label = weekOffset === 0 ? "Semana atual" : weekOffset === 1 ? "Próxima semana" : weekOffset === -1 ? "Semana anterior" : `${weekOffset > 0 ? "+" : ""}${weekOffset} semanas`;
-    return { days, range, label };
-  }, [weekOffset, hydrated]);
+  // "Organizar a semana" (M5) mostra sempre a semana atual com as datas reais
+  // (antes os dias eram fixos: SEG 11 a SEX 15).
+  const diasM5 = useMemo(() => {
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    const dow = hoje.getDay();
+    const seg = new Date(hoje);
+    // No fim de semana, a professora já está olhando para a semana que vem.
+    seg.setDate(hoje.getDate() + (dow === 0 ? 1 : dow === 6 ? 2 : 1 - dow));
+    return DAYS.map((d, i) => {
+      const dt = new Date(seg);
+      dt.setDate(seg.getDate() + i);
+      return { ...d, d: hydrated ? String(dt.getDate()) : "", iso: localDateKey(dt) };
+    });
+  }, [hydrated]);
 
   const focosSelecionados = useMemo(
     () => Object.keys(pillsFoco).filter((k) => pillsFoco[k]),
@@ -1737,7 +1841,7 @@ export function Planejamento() {
     const focosUsados = m1MaxFocos === "all"
       ? focosSelecionados
       : focosSelecionados.slice(0, m1MaxFocos);
-    const perDay = pillsInt === "Leve" ? 1 : pillsInt === "Densa" ? 3 : 2;
+    const perDay = m1Modo === "quantidade" ? Math.max(1, Math.floor(m1Qtd)) : m1Modo === "tempo" ? Math.max(1, Math.round(m1Min / 35)) : pillsInt === "Leve" ? 1 : pillsInt === "Densa" ? 3 : 2;
     const tempos = focosUsados.flatMap((f) => (M1_TEMPLATES[f] ?? []).map((t) => t.minutos));
     const poolSize = tempos.length;
     const mediaMin = poolSize > 0 ? Math.round(tempos.reduce((a, b) => a + b, 0) / poolSize) : 0;
@@ -1754,13 +1858,14 @@ export function Planejamento() {
       minPorDia,
       totalMin,
     };
-  }, [focosSelecionados, m1MaxFocos, pillsInt]);
+  }, [focosSelecionados, m1MaxFocos, pillsInt, m1Modo, m1Qtd, m1Min]);
   const gerarComSofia = async () => {
     if (!ctxResolvido.pronto) {
       showToast("Selecione uma turma cadastrada ou um ano de escolaridade no topo da aba.");
       return;
     }
     setM1Generating(true);
+    setM1Aceite(`pendente:${m1Week.days[0]?.iso ?? ""}`);
 
     const diasISO = m1Week.days.map((d) => d.iso);
     const focosLimitados = m1MaxFocos === "all" ? focosSelecionados : focosSelecionados.slice(0, m1MaxFocos);
@@ -1792,84 +1897,187 @@ export function Planejamento() {
           tipo: a.pcd_codigo ?? "",
         }))
       : [];
+    // N2: a IA personaliza CADA cartão da base do banco, mantendo a disciplina
+    // (cor/variante, objetivo da área) e o código BNCC. Cartão sem
+    // personalização válida fica como veio do banco (nada de repetir opções
+    // nem trocar tudo para Língua Portuguesa).
+    const dayKeys: DayKey[] = ["seg", "ter", "qua", "qui", "sex"];
+    const diaNome: Record<DayKey, string> = { seg: "Segunda", ter: "Terça", qua: "Quarta", qui: "Quinta", sex: "Sexta" };
+    const basePlana: Array<{ dia: DayKey; pos: number; card: M1Card }> = [];
+    dayKeys.forEach((dia) => (planoBanco[dia] || []).forEach((card, pos) => basePlana.push({ dia, pos, card })));
+    if (basePlana.length === 0) {
+      setM1Generating(false);
+      showToast(`Não encontrei atividades da BNCC para ${ctxResolvido.anoLabel} com esses focos. Ajuste os focos e tente de novo.`);
+      return;
+    }
+    const codigosMunicipais = new Set(
+      (curriculoMunicipalAtivo && curriculoMunicipalDados ? curriculoMunicipalDados.habilidades || [] : [])
+        .map((h) => String(h.codigo || "").trim().toUpperCase())
+        .filter(Boolean),
+    );
     try {
-      const totalAtiv = diasISO.length * perDay;
-      const { data, error: fnErr } = await supabase.functions.invoke("gerar-atividade", {
-        body: {
-          etapa: "opcoes",
-          tema: m1Tema || "tema da semana",
-          anoEscolar: ctxResolvido.anoLabel,
-          disciplina: focosSelecionados.join(", ") || "Geral",
-          turma: turmaNome,
-          alunosPCD,
-          incluirPCD: alunosPCD.length > 0,
-          curriculo_municipal: (curriculoMunicipalAtivo && curriculoMunicipalDados)
-            ? { municipio: curriculoMunicipalDados.municipio, habilidades: curriculoMunicipalDados.habilidades || [] }
-            : null,
-          tipoAtividade: "variadas",
-          duracao: `${m1Modo === "tempo" ? m1Min : 40} min`,
-          opcoesSelecionadas: Array.from({ length: totalAtiv }, (_, i) => ({ titulo: `Atividade ${i + 1}` })),
-        },
+      type OpcaoM1 = {
+        indice?: number; titulo?: string; resumo?: string; abordagem?: string; tipo?: string;
+        disciplina?: string; codigo_hab?: string; objetivo?: string; materiais?: string[]; passos?: string[];
+      };
+      // A Sofia personaliza a semana em lotes pequenos (em paralelo): num lote
+      // grande ela devolve só 4 ou 5 atividades e o resto ficava como modelo.
+      const LOTE = 5;
+      const pedirLote = async (inicio: number, fim: number): Promise<Array<{ idx: number; op: OpcaoM1 }>> => {
+        const fatia = basePlana.slice(inicio, fim);
+        const data = await invocarIA<{ opcoes?: OpcaoM1[] }>("gerar-atividade", {
+          validar: (d) => Array.isArray(d?.opcoes) && d.opcoes.length > 0,
+          body: {
+            etapa: "opcoes",
+            tema: m1Tema || "tema da semana",
+            anoEscolar: ctxResolvido.anoLabel,
+            disciplina: focosSelecionados.join(", ") || "Geral",
+            turma: turmaNome,
+            alunosPCD,
+            incluirPCD: alunosPCD.length > 0,
+            curriculo_municipal: (curriculoMunicipalAtivo && curriculoMunicipalDados)
+              ? { municipio: curriculoMunicipalDados.municipio, habilidades: curriculoMunicipalDados.habilidades || [] }
+              : null,
+            tipoAtividade: "variadas",
+            duracao: `${m1Modo === "tempo" ? m1Min : 40} min`,
+            atividadesBase: fatia.map((b, i) => ({
+              indice: i + 1,
+              dia: diaNome[b.dia],
+              disciplina: b.card.foco,
+              codigo: b.card.bncc,
+              habilidade: b.card.motivo,
+              titulo: b.card.title,
+              tipo: b.card.tag,
+              minutos: b.card.minutos,
+            })),
+          },
+        });
+        const ops = data.opcoes ?? [];
+        const usados = new Set<number>();
+        return ops.map((op, i) => {
+          const n = Number(op?.indice);
+          let local = Number.isInteger(n) && n >= 1 && n <= fatia.length ? n - 1 : i;
+          if (usados.has(local)) local = -1;
+          usados.add(local);
+          return { idx: local >= 0 && local < fatia.length ? inicio + local : -1, op };
+        }).filter((x) => x.idx >= 0);
+      };
+      const lotes: Array<[number, number]> = [];
+      for (let ini = 0; ini < basePlana.length; ini += LOTE) lotes.push([ini, Math.min(basePlana.length, ini + LOTE)]);
+      const resultados = await Promise.allSettled(lotes.map(([a, b]) => pedirLote(a, b)));
+      const porIndice = new Map<number, OpcaoM1>();
+      let primeiroErro: unknown = null;
+      resultados.forEach((r) => {
+        if (r.status === "fulfilled") r.value.forEach(({ idx, op }) => { if (!porIndice.has(idx)) porIndice.set(idx, op); });
+        else if (!primeiroErro) primeiroErro = r.reason;
       });
-
-      // Sem créditos de IA: avisa (conforme decidido) e mantém a base do banco.
-      const blocked = (data as { blocked?: boolean } | null)?.blocked === true
-        || (fnErr && /402|cr[ée]dito/i.test(String((fnErr as { message?: string })?.message || "")));
-      if (blocked) {
-        setM1Generating(false);
-        showToast(`Seus créditos de IA acabaram. Mantive a semana de ${ctxResolvido.anoLabel} montada pela BNCC — recarregue para personalizar com a Sofia. ✨`);
-        return;
-      }
-      if (fnErr) throw fnErr;
-
-      const opcoes = (data as { opcoes?: Array<{ titulo?: string; resumo?: string; codigo_hab?: string; tipo?: string }> })?.opcoes ?? [];
-      if (opcoes.length === 0) {
-        // IA não retornou nada utilizável: mantém a base do banco, sem alarme.
-        setM1Generating(false);
-        showToast(`Sofia montou a semana para ${ctxResolvido.anoLabel} (${ctxResolvido.etapaLabel}). Revise e ajuste. ✨`);
-        return;
-      }
-
-      const dayKeys: DayKey[] = ["seg", "ter", "qua", "qui", "sex"];
-      const plan: M1Plan = { seg: [], ter: [], qua: [], qui: [], sex: [] };
-      let idx = 0;
-      for (let d = 0; d < 5; d++) {
-        for (let k = 0; k < perDay; k++) {
-          const op = opcoes[idx % Math.max(1, opcoes.length)];
-          idx++;
-          const base: M1Card = {
-            id: `m1_${diasISO[d]}_${k}_${Math.random().toString(36).slice(2, 7)}`,
-            v: "port",
-            tag: op?.tipo || focosSelecionados[0] || "Atividade",
-            title: op?.titulo || `Atividade ${idx}`,
-            bncc: op?.codigo_hab || "",
-            minutos: m1Modo === "tempo" ? Math.round(m1Min / perDay) : 40,
-            foco: focosSelecionados[0] || "Personalizada",
-            // O "motivo" aparece no card com um ✨, deixando explícito ao
-            // professor que aquela atividade foi pensada para a turma dele.
-            motivo: op?.resumo
-              || `Pensada para ${turmaNome || ctxResolvido.anoLabel}${alunosPCD.length ? `, considerando ${alunosPCD.length} aluno(s) com PCD` : ""}.`,
-          };
-          plan[dayKeys[d]].push(enrichM1Card(base, m1Tema));
+      // Segunda chance só para o que faltou (um lote).
+      const faltando = basePlana.map((_, i) => i).filter((i) => !porIndice.has(i));
+      if (faltando.length > 0 && faltando.length < basePlana.length) {
+        for (let k = 0; k < faltando.length; k += LOTE) {
+          const grupo = faltando.slice(k, k + LOTE);
+          try {
+            const fatiaIdx = grupo;
+            const data = await invocarIA<{ opcoes?: OpcaoM1[] }>("gerar-atividade", {
+              validar: (d) => Array.isArray(d?.opcoes) && d.opcoes.length > 0,
+              body: {
+                etapa: "opcoes",
+                tema: m1Tema || "tema da semana",
+                anoEscolar: ctxResolvido.anoLabel,
+                disciplina: focosSelecionados.join(", ") || "Geral",
+                turma: turmaNome,
+                alunosPCD,
+                incluirPCD: alunosPCD.length > 0,
+                curriculo_municipal: (curriculoMunicipalAtivo && curriculoMunicipalDados)
+                  ? { municipio: curriculoMunicipalDados.municipio, habilidades: curriculoMunicipalDados.habilidades || [] }
+                  : null,
+                tipoAtividade: "variadas",
+                duracao: `${m1Modo === "tempo" ? m1Min : 40} min`,
+                atividadesBase: fatiaIdx.map((gi, i) => ({
+                  indice: i + 1,
+                  dia: diaNome[basePlana[gi].dia],
+                  disciplina: basePlana[gi].card.foco,
+                  codigo: basePlana[gi].card.bncc,
+                  habilidade: basePlana[gi].card.motivo,
+                  titulo: basePlana[gi].card.title,
+                  tipo: basePlana[gi].card.tag,
+                  minutos: basePlana[gi].card.minutos,
+                })),
+              },
+            });
+            (data.opcoes ?? []).forEach((op, i) => {
+              const n = Number(op?.indice);
+              const local = Number.isInteger(n) && n >= 1 && n <= fatiaIdx.length ? n - 1 : i;
+              const gi = fatiaIdx[local];
+              if (gi !== undefined && !porIndice.has(gi)) porIndice.set(gi, op);
+            });
+          } catch { /* fica como veio da BNCC */ }
         }
       }
+      if (porIndice.size === 0 && primeiroErro) throw primeiroErro;
+      const titulosUsados = new Set<string>();
+      const limpa = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+      const lista = (v: unknown) =>
+        Array.isArray(v) ? v.map((x) => limpa(x)).filter(Boolean).slice(0, 8) : [];
+      const plan: M1Plan = { seg: [], ter: [], qua: [], qui: [], sex: [] };
+      let personalizadas = 0;
+      basePlana.forEach((b, i) => {
+        const op = porIndice.get(i);
+        const titulo = limpa(op?.titulo);
+        const chave = titulo.toLowerCase();
+        if (!op || !titulo || titulosUsados.has(chave)) {
+          plan[b.dia].push(b.card);
+          return;
+        }
+        titulosUsados.add(chave);
+        const codigoIA = limpa(op.codigo_hab).toUpperCase();
+        const materiais = lista(op.materiais);
+        const passos = lista(op.passos);
+        const objetivo = limpa(op.objetivo);
+        plan[b.dia].push({
+          ...b.card,
+          // Disciplina, variante (cor), minutos e código vêm da base. No
+          // currículo municipal, aceita o código da IA só se estiver na lista.
+          bncc: codigosMunicipais.size > 0 && codigosMunicipais.has(codigoIA) ? codigoIA : b.card.bncc,
+          title: titulo,
+          tag: limpa(op.tipo) || b.card.tag,
+          motivo: limpa(op.resumo) || b.card.motivo,
+          ...(objetivo ? { objetivo } : {}),
+          ...(materiais.length >= 2 ? { materiais } : {}),
+          ...(passos.length >= 3 ? { passos } : {}),
+        });
+        personalizadas++;
+      });
       setM1Plan(plan);
       setM1Generating(false);
-      const total = (Object.values(plan) as M1Card[][]).flat().length;
+      const total = basePlana.length;
       const ondeContexto = turmaNome ? `a turma ${turmaNome}` : `${ctxResolvido.anoLabel} (${ctxResolvido.etapaLabel})`;
       const pcdNota = alunosPCD.length ? `, com adaptações para ${alunosPCD.length} aluno(s) PCD` : "";
       const munNota = (curriculoMunicipalAtivo && curriculoMunicipalDados) ? `, alinhada ao currículo de ${curriculoMunicipalDados.municipio}` : "";
-      showToast(total > 0
-        ? `Sofia personalizou ${total} atividade(s) para ${ondeContexto}${pcdNota}${munNota}. ✨`
-        : `Sofia montou a semana para ${ctxResolvido.anoLabel}. Revise e ajuste.`);
-      if (total > 0) void acumularTempo("atividade_m1_m2", "Atividades personalizadas pela Sofia (M1)", { multiplicador: total });
-    } catch {
-      // Falha técnica da IA (rede etc.): mantém a base do banco silenciosamente,
-      // mas deixa claro que a base é válida e por que não personalizou agora.
+      if (personalizadas === 0) {
+        showToast(`Sofia montou ${total} atividade(s) para ${ctxResolvido.anoLabel} pela BNCC. Revise e ajuste.`);
+      } else if (personalizadas < total) {
+        showToast(`Sofia personalizou ${personalizadas} de ${total} atividade(s) para ${ondeContexto}${pcdNota}${munNota}. As outras vieram da BNCC. ✨`);
+      } else {
+        showToast(`Sofia personalizou ${personalizadas} atividade(s) para ${ondeContexto}${pcdNota}${munNota}. ✨`);
+      }
+    } catch (e) {
+      // Falha da IA: mantém a base do banco (que já está na tela) e explica.
       setM1Generating(false);
-      const total = (Object.values(planoBanco) as M1Card[][]).flat().length;
-      showToast(`Sofia montou ${total} atividade(s) para ${ctxResolvido.anoLabel} (${ctxResolvido.etapaLabel}) pela BNCC. A personalização extra não está disponível agora.`);
+      const total = basePlana.length;
+      if (e instanceof ErroIA && e.tipo === "sem_creditos") {
+        showToast(`Seus créditos acabaram. Mantive a semana de ${ctxResolvido.anoLabel} montada pela BNCC. ✨`);
+        return;
+      }
+      showToast(`Sofia montou ${total} atividade(s) para ${ctxResolvido.anoLabel} (${ctxResolvido.etapaLabel}) pela BNCC. A personalização não saiu agora: ${mensagemAmigavel(e)}`);
     }
+  };
+  const aceitarSemanaM1 = () => {
+    const semana = m1Week.days[0]?.iso ?? "";
+    setM1Aceite(semana);
+    const n = m1Stats.atividades;
+    if (n > 0) void acumularTempo("atividade_m1_m2", "Semana aceita (Sofia preencheu)", { multiplicador: n });
+    showToast(`Semana aceita: ${n} atividade(s) foram para a Agenda. ✨`);
   };
   const limparSemanaM1 = () => {
     setM1Plan(EMPTY_M1_PLAN);
@@ -1924,9 +2132,6 @@ export function Planejamento() {
   // M4 — Calendário mensal por camadas
   type M4Cat = "aulas" | "aval" | "eventos" | "feriados" | "bncc" | "sofia";
   type M4Evt = { cat: M4Cat; title: string; meta?: string };
-  // Calendário começa vazio — apenas eventos criados pela professora (via abas
-  // Atividades / Atividades PCD) aparecem aqui.
-  const M4_EVENTS_BY_DAY: Record<number, M4Evt[]> = {};
   const M4_CAT_META: Record<M4Cat, { color: string; label: string }> = {
     aulas: { color: "#3B82F6", label: "Aula" },
     aval: { color: "#F59E0B", label: "Avaliação" },
@@ -1946,6 +2151,25 @@ export function Planejamento() {
     setM4Month((s) => (s.y === now.getFullYear() && s.m === now.getMonth() ? s : { y: now.getFullYear(), m: now.getMonth() }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Compromissos da Agenda (reuniões, provas, entregas) aparecem no Mês.
+  // As aulas copiadas do Planejar para a Agenda (tipo "plan") ficam de fora,
+  // porque já aparecem aqui como aulas.
+  const { events: eventosAgenda } = useAgenda();
+  const M4_EVENTS_BY_DAY = useMemo(() => {
+    const out: Record<number, M4Evt[]> = {};
+    const prefix = `${m4Month.y}-${String(m4Month.m + 1).padStart(2, "0")}-`;
+    for (const e of eventosAgenda) {
+      if (!e.date?.startsWith(prefix) || e.type === "plan") continue;
+      const dia = parseInt(e.date.slice(8, 10), 10);
+      if (!dia) continue;
+      (out[dia] ??= []).push({
+        cat: e.type === "eval" ? "aval" : "eventos",
+        title: e.title,
+        meta: [e.time, "Agenda"].filter(Boolean).join(" · "),
+      });
+    }
+    return out;
+  }, [eventosAgenda, m4Month]);
   const [m4SelectedDay, setM4SelectedDay] = usePersistentState<number | null>("plan_m4_selected_day", null);
   const m4PrintRef = useRef<HTMLDivElement | null>(null);
   const m4Print = () => {
@@ -2192,7 +2416,8 @@ export function Planejamento() {
         const filtered = list.filter((e) => !(e.source === "m3" && isWeekIso));
         if (filtered.length) next[iso] = filtered;
       });
-      // Insere os m3 atuais.
+      // Insere os m3 atuais (só de semana aceita pela professora).
+      if (!m1SemanaAceita) return next;
       (Object.keys(m1Plan) as DayKey[]).forEach((dia) => {
         const iso = isoByDia[dia];
         if (!iso) return;
@@ -2215,10 +2440,10 @@ export function Planejamento() {
       return next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [m1Plan, m1Week.days.map((d) => d.iso).join(","), hydrated]);
+  }, [m1Plan, m1Week.days.map((d) => d.iso).join(","), hydrated, m1SemanaAceita]);
   const [diary, setDiary] = usePersistentState<Record<string, "ok" | "warn" | "next" | undefined>>("plan_diary", {});
   // M6 — diário de bordo
-  type M6Entry = { id: string; emoji: string; title: string; text: string; tags: string[]; date: string; pinned?: boolean; turma?: string; atividadeId?: string; atividadeTitulo?: string; alunoIds?: string[] };
+  type M6Entry = { id: string; emoji: string; title: string; text: string; tags: string[]; date: string; criadoEm?: string; pinned?: boolean; turma?: string; atividadeId?: string; atividadeTitulo?: string; alunoIds?: string[] };
   const M6_TAGS = ["+ funcionou", "- precisa reforço", "+ inclusão", "+ família"] as const;
   const M6_EMOJIS = ["😣", "😐", "🙂", "😄", "🌟"] as const;
   // Sugestões rápidas de observação por humor — clique adiciona ao textarea.
@@ -2715,10 +2940,11 @@ export function Planejamento() {
     const historicoEntries = [...m6Entries].sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 5).map((e) => ({ emoji: e.emoji, title: e.title, text: e.text, tags: e.tags, date: e.date }));
     const turmaAtual = m5Turma || "";
     try {
-      const { data, error } = await supabase.functions.invoke("analisar-m6", { body: { entry, proximaAula, historicoEntries, turma: turmaAtual } });
-      if (error) throw error;
-      const s = (data as { sugestao?: M6NextSuggestion })?.sugestao;
-      if (!s) return;
+      const data = await invocarIA<{ sugestao?: M6NextSuggestion }>("analisar-m6", {
+        body: { entry, proximaAula, historicoEntries, turma: turmaAtual },
+        validar: (d) => !!d?.sugestao,
+      });
+      const s = data.sugestao as M6NextSuggestion;
       setM6JustSaved((prev) => prev?.entryId === entryId ? { ...prev, ...s, entryId, iaLoading: false } : prev);
     } catch (err) {
       console.warn("[M6] analisarM6ComIA falhou, mantendo sugestão local:", err);
@@ -2780,10 +3006,12 @@ export function Planejamento() {
           atividadeTitulo: e.atividadeTitulo,
         })),
       };
-      const { data, error } = await supabase.functions.invoke("gerar-relatorio", { body: payload });
-      if (error) throw error;
-      const rel = (data as { relatorio?: M6AIRelatorio })?.relatorio;
-      if (!rel) throw new Error("Resposta vazia da Sofia.");
+      // Só mostra/guarda/cobra com relatório de verdade (N1/N8).
+      const data = await invocarIA<{ relatorio?: M6AIRelatorio }>("gerar-relatorio", {
+        body: { ...payload, descricaoCobranca: "Relatório pedagógico (M6)" },
+        validar: (d) => !!d?.relatorio && temConteudo(d.relatorio),
+      });
+      const rel = data.relatorio as M6AIRelatorio;
       setM6AIRel(rel);
       if (rel.resumo) {
         const novoReg = {
@@ -2796,10 +3024,9 @@ export function Planejamento() {
           [histKey]: [...(prev[histKey] ?? []).slice(-4), novoReg],
         }));
       }
-      void consumirCreditos(CUSTOS.parecer_descritivo, "Relatório pedagógico (M6)");
       void acumularTempo("relatorio_ia", "Relatório pedagógico gerado pela IA");
     } catch (e) {
-      setM6AIErro((e as Error)?.message || "Falha ao gerar relatório.");
+      setM6AIErro(mensagemAmigavel(e, "Não consegui gerar o relatório agora. Tente de novo."));
     } finally {
       setM6AILoading(false);
     }
@@ -2841,6 +3068,7 @@ export function Planejamento() {
   text: trimmed,
   tags: [...m6Tags],
   date: `Hoje · ${now}`,
+  criadoEm: new Date().toISOString(),
   turma: turmaAtual,
   atividadeId: m6AtividadeId || undefined,
   atividadeTitulo: atividadeRef?.titulo,
@@ -3160,6 +3388,12 @@ export function Planejamento() {
     showToast("Plano restaurado ao original. ✓");
   };
 
+  const abrirRoteiroEi = () => {
+    eiDispensado.current = false;
+    setEiInline(true);
+    setMudanca("atv");
+  };
+
   const setMudanca = (k: MKey) => {
     setM(k);
     navigate({ search: { m: k }, replace: true });
@@ -3288,45 +3522,59 @@ export function Planejamento() {
             {isEi && (
               <div className="pl-ei-note">
                 🌱 <strong>Modo Educação Infantil ativo.</strong> Para roteiros com Campos de Experiência, abra o{" "}
-                <Link to="/planejamento/ei">Roteiro EI →</Link>
+                <button type="button" className="pl-ei-btn" onClick={abrirRoteiroEi}>Roteiro EI</button>
               </div>
             )}
 
             <h2 className="pl-block-title">O que você quer planejar?</h2>
             <div className="pl-tools-grid" role="tablist" aria-label="Ferramentas de planejamento">
-              {TABS.map((t) => {
-                const info = TAB_INFO[t.k];
+              {GRUPOS_PLANEJAR.map((g) => {
+                const ativo = grupoDe(m).k === g.k;
                 return (
                   <button
-                    key={t.k}
+                    key={g.k}
                     type="button"
                     role="tab"
-                    aria-selected={m === t.k}
-                    className={"pl-tool" + (m === t.k ? " active" : "")}
-                    onClick={() => setMudanca(t.k)}
+                    aria-selected={ativo}
+                    className={"pl-tool" + (ativo ? " active" : "")}
+                    onClick={() => setMudanca(ativo ? m : g.k)}
                   >
-                    <span className={"ic " + info.cor} aria-hidden>{info.icone}</span>
+                    <span className={"ic " + g.cor} aria-hidden>{g.icone}</span>
                     <span className="tx">
-                      <b>{info.nome}</b>
-                      <small>{info.desc}</small>
+                      <b>{g.nome}</b>
+                      <small>{g.desc}</small>
                     </span>
                   </button>
                 );
               })}
-              {!isEi && (
-                <Link to="/planejamento/ei" className="pl-tool">
-                  <span className="ic sun" aria-hidden>🌱</span>
-                  <span className="tx">
-                    <b>Educação Infantil</b>
-                    <small>Roteiros com Campos de Experiência.</small>
-                  </span>
-                </Link>
-              )}
             </div>
+            {!isEi && !eiInline && (
+              <p className="pl-ei-link">
+                🌱 Dá aula na Educação Infantil?{" "}
+                <button type="button" className="pl-ei-btn" onClick={abrirRoteiroEi}>
+                  Use os roteiros por Campos de Experiência
+                </button>
+              </p>
+            )}
 
             <div className="pl-mode-head" id="pl-ferramenta" style={{ scrollMarginTop: 80 }}>
-              <h2>{TAB_INFO[m]?.nome ?? cfg.title}</h2>
-              <p>{cfg.sub}</p>
+              <h2>{grupoDe(m).nome}</h2>
+              {grupoDe(m).visoes.length > 1 && (
+                <div className="pl-visoes" role="group" aria-label={`Como ver: ${grupoDe(m).nome}`}>
+                  {grupoDe(m).visoes.map((v) => (
+                    <button
+                      key={v.k}
+                      type="button"
+                      aria-pressed={m === v.k}
+                      className={m === v.k ? "on" : ""}
+                      onClick={() => setMudanca(v.k)}
+                    >
+                      {v.nome}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <p>{grupoDe(m).visoes.find((v) => v.k === m)?.explica ?? cfg.sub}</p>
             </div>
           </div>
 
@@ -3380,7 +3628,7 @@ export function Planejamento() {
                       />
                     ) : (
                     <div className="pl-week">
-                      {DAYS.map((d) => {
+                      {diasM5.map((d) => {
                         const cards = week[d.k];
                         const empty = cards.length === 0;
                         return (
@@ -3522,9 +3770,9 @@ export function Planejamento() {
                     <button className="pl-btn" onClick={m1OpenExport} disabled={m1Stats.atividades === 0}><Download size={14} /> Exportar PDF / Word</button>
                     <button
                       className="pl-btn primary"
-                      onClick={gerarComSofia}
-                      disabled={m1Generating}
-                    ><Sparkles size={14} /> {m1Generating ? "Sofia personalizando…" : (m1Stats.atividades === 0 ? "Gerar com a Sofia" : "Aceitar semana toda")}</button>
+                      onClick={m1Stats.atividades === 0 ? gerarComSofia : aceitarSemanaM1}
+                      disabled={m1Generating || (m1Stats.atividades > 0 && m1SemanaAceita)}
+                    ><Sparkles size={14} /> {m1Generating ? "Sofia personalizando…" : (m1Stats.atividades === 0 ? "Gerar com a Sofia" : m1SemanaAceita ? "Semana aceita" : "Aceitar semana toda")}</button>
                   </div>
                 </div>
 
@@ -3559,6 +3807,11 @@ export function Planejamento() {
                         <div className="month" style={{ display: "flex", flexDirection: "column", lineHeight: 1.15 }}>
                           <span>{m1Week.label}</span>
                           <small style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 11.5, color: "var(--muted)", fontWeight: 500, textTransform: "none", letterSpacing: 0 }}>{m1Week.range}</small>
+                          {(ctxResolvido.turma || ctxResolvido.anoLabel) && (
+                            <small style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 11.5, color: "var(--ink-2)", fontWeight: 700, textTransform: "none", letterSpacing: 0 }}>
+                              {[ctxResolvido.turma, ctxResolvido.anoLabel].filter(Boolean).join(" · ")}
+                            </small>
+                          )}
                         </div>
                         <button aria-label="Próxima semana" onClick={() => setWeekOffset((w) => w + 1)}><ChevronRight size={14} /></button>
                         {weekOffset !== 0 && (
@@ -3572,7 +3825,7 @@ export function Planejamento() {
                     </div>
                     <div className="pl-cal-grid">
                       {m1Week.days.map((day) => {
-                        const todayIso = hydrated ? new Date().toISOString().slice(0, 10) : "";
+                        const todayIso = hydrated ? brDateKey() : "";
                         const isToday = hydrated && day.iso === todayIso;
                         const cards = m1Plan[day.k] || [];
                         return (
@@ -3807,7 +4060,7 @@ export function Planejamento() {
                         <div className="pl-stat-box"><div className="v">{m1Stats.atividades}</div><div className="l">Atividades</div></div>
                         <div className="pl-stat-box"><div className="v">{m1Stats.habilidades}</div><div className="l">Habilidades BNCC</div></div>
                         <div className="pl-stat-box"><div className="v">{focosSelecionados.length}</div><div className="l">Focos ativos</div></div>
-                        <div className="pl-stat-box"><div className="v">{pillsInt[0]}</div><div className="l">Intensidade</div></div>
+                        <div className="pl-stat-box"><div className="v" style={{ fontSize: 15 }}>{pillsInt}</div><div className="l">Intensidade</div></div>
                       </div>
                       {m1Stats.atividades === 0 && (
                         <p className="lead" style={{ marginTop: 10 }}>Defina <b>tema</b> e <b>focos</b> ao lado e clique em <b>Gerar com a Sofia</b>.</p>
@@ -4472,8 +4725,20 @@ export function Planejamento() {
               </>
             )}
 
-            {m === "atv" && (
-              <PlanoAtividadeEditor modo="regular" />
+            {m === "atv" && eiInline && (
+              <section className="pl-ei-inline" aria-label="Roteiro de experiência da Educação Infantil">
+                <div className="pl-ei-inline-head">
+                  <strong>🌱 Educação Infantil · Roteiro por Campos de Experiência</strong>
+                  <button type="button" className="pn-btn" onClick={fecharRoteiroEi}>
+                    Voltar ao plano de atividade
+                  </button>
+                </div>
+                <PlanejamentoEi embutido />
+              </section>
+            )}
+
+            {m === "atv" && !eiInline && (
+              <PlanoAtividadeEditor modo="regular" onEducacaoInfantil={aoMudarEtapaEi} />
             )}
 
             {m === "pcd" && (
@@ -4534,6 +4799,9 @@ export function Planejamento() {
                       value={m6Text}
                       onChange={(e) => setM6Text(e.target.value)}
                     />
+                    <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 6 }}>
+                      <BotaoDitado onTexto={(t) => setM6Text((v) => juntarDitado(v, t))} />
+                    </div>
                     {m6Emoji && M6_QUICK_BY_EMOJI[m6Emoji] && (
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8, alignItems: "center" }}>
                         <button
@@ -4730,7 +4998,7 @@ export function Planejamento() {
                           style={{ cursor: "pointer", ...(m6EditingId === e.id ? { borderColor: "var(--orange)", background: "var(--orange-soft)" } : null) }}
                         >
                           <div className="head" style={{ justifyContent: "space-between" }}>
-                            <span>{e.date}</span>
+                            <span suppressHydrationWarning>{rotuloDataRegistro(e)}</span>
                             <span style={{ display: "flex", gap: 6 }} onClick={(ev) => ev.stopPropagation()}>
                               <button onClick={() => m6StartEdit(e)} title="Editar" style={{ background: "transparent", border: "1px solid var(--line)", borderRadius: 6, padding: "3px 8px", fontSize: 11, fontWeight: 600, color: "var(--ink)", cursor: "pointer" }}>Editar</button>
                               <button onClick={() => m6DeleteEntry(e.id)} title="Excluir" aria-label="Excluir" style={{ background: "transparent", border: "1px solid var(--line)", borderRadius: 6, padding: "3px 6px", color: "#b91c1c", cursor: "pointer", display: "inline-flex", alignItems: "center" }}><X size={12} /></button>
@@ -5084,7 +5352,7 @@ export function Planejamento() {
         const close = () => setM1EditCard(null);
         const upd = (patch: Partial<M1Card>) => m1UpdateCard(dia, id, patch);
         const linesToArr = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
-        const diaInfo = DAYS.find((d) => d.k === dia);
+        const diaInfo = m1Week.days.find((d) => d.k === dia);
         const diaLabel = diaInfo ? `${diaInfo.n} ${diaInfo.d}` : dia.toUpperCase();
         return <M1EditCardModal
           card={card}

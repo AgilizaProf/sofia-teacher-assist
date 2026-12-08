@@ -13,6 +13,14 @@ import { useCreditos } from "@/lib/creditos/useCreditos";
 import { CurriculoMunicipalCard } from "@/components/settings/CurriculoMunicipalCard";
 import { PainelNav, painelTokensCss, ICONS } from "@/components/painel/PainelNav";
 import { trackEvent } from "@/lib/tracking";
+import {
+  WhatsappLogo,
+  textoParaConfirmar,
+  usePendentesWhatsapp,
+} from "@/components/painel/whatsapp";
+import { ExtratoCreditos } from "@/components/painel/ExtratoCreditos";
+import { CUSTOS } from "@/lib/creditos/policy";
+import { AvisosSofia } from "@/components/painel/AvisosSofia";
 
 // Página inicial no visual "Painel": contador pequeno no topo, caixa para
 // escrever para a Sofia, currículo da rede e os cards de todas as funções.
@@ -59,6 +67,14 @@ const CARDS: Card[] = [
     icon: ICONS.pen,
   },
   {
+    to: "/alfabetizacao",
+    title: "Criança alfabetizada",
+    desc: "Leitura e escrita de cada aluno, com cartões e evolução",
+    bg: "var(--pn-blue-soft)",
+    tag: "Novo",
+    icon: ICONS.abc,
+  },
+  {
     to: "/inclusao",
     title: "Inclusão e PEI",
     desc: "Adaptações, registros e plano individual",
@@ -66,24 +82,11 @@ const CARDS: Card[] = [
     icon: ICONS.users,
   },
   {
-    to: "/indicacoes",
-    title: "Indique e ganhe",
-    desc: "Convide colegas e ganhe créditos e meses grátis",
-    bg: "var(--pn-sun)",
-    icon: (
-      <>
-        <rect x="3" y="8" width="18" height="4" rx="1" />
-        <path d="M12 8v13M19 12v9H5v-9" />
-        <path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5" />
-      </>
-    ),
-  },
-  {
     to: "/agenda",
     title: "Agenda",
     desc: "Reuniões, provas e prazos da escola",
     bg: "var(--pn-green-soft)",
-    icon: ICONS.cal,
+    icon: ICONS.clock,
   },
   {
     to: "/jogos",
@@ -99,8 +102,8 @@ const CARDS: Card[] = [
     ),
   },
   {
-    to: "/simulados",
-    title: "Simulados",
+    to: "/questoes",
+    title: "Questões",
     desc: "Banco de questões, provas e correção pela foto",
     bg: "var(--pn-pink)",
     icon: (
@@ -130,13 +133,20 @@ const css = `
 .hm-time .ic svg{width:14px;height:14px;}
 .hm-time b{font-family:var(--pn-display);font-variant-numeric:tabular-nums;}
 .hm-time .lvl{font-size:12px;font-weight:700;padding:2px 7px;border-radius:5px;background:#fff;}
-.hm-cred{background:var(--pn-surface);border:1.5px solid var(--pn-line);padding-left:12px;}
+.hm-cred{background:var(--pn-surface);border:1.5px solid var(--pn-line);padding-left:12px;font-family:inherit;cursor:pointer;}
+.hm-cred:hover{border-color:var(--pn-ink);}
 .hm-cred .bar{width:60px;height:8px;border-radius:3px;background:var(--pn-bg);overflow:hidden;}
 .hm-cred .bar span{display:block;height:100%;background:var(--pn-green);}
 .hm-cred b{font-variant-numeric:tabular-nums;}
+.hm-cred-eq{font-weight:500;color:var(--pn-muted);}
 .hm-date{margin-left:auto;font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--pn-muted);}
 .hm-hello{margin:14px 0 14px;font-family:var(--pn-display);font-weight:800;font-size:34px;letter-spacing:-.045em;line-height:1.05;text-wrap:balance;}
+.hm-skel{display:inline-block;width:5em;height:.8em;margin-left:.3em;border-radius:8px;background:linear-gradient(90deg,#E4E8F0,#F2F4F8,#E4E8F0);background-size:200% 100%;animation:hmSkel 1.2s ease-in-out infinite;vertical-align:baseline;}
+@keyframes hmSkel{0%{background-position:100% 0}100%{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.hm-skel{animation:none;}}
 
+.hm-conta{min-width:30px;height:30px;padding:0 8px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-family:var(--pn-display);font-weight:800;font-size:15px;background:var(--pn-bg);color:var(--pn-muted);border:1.5px solid var(--pn-line);}
+.hm-conta.on{background:#25D366;color:var(--pn-ink);border-color:var(--pn-ink);}
 .hm-sofia{background:var(--pn-sun);border:2px solid var(--pn-ink);border-radius:20px;box-shadow:4px 4px 0 var(--pn-ink);padding:18px;}
 .hm-sofia-h{display:flex;align-items:center;gap:8px;font-family:var(--pn-display);font-weight:700;font-size:16px;}
 .hm-sofia-h .ic{width:28px;height:28px;border-radius:8px;background:var(--pn-ink);color:var(--pn-sun);display:flex;align-items:center;justify-content:center;}
@@ -203,8 +213,8 @@ a.hm-card:hover{border-color:var(--pn-ink);box-shadow:4px 4px 0 var(--pn-ink);tr
   .hm-sofia{padding:14px;}
   .hm-time .lbl{display:none;}
   .hm-cred .bar{width:40px;}
-  .hm-sugs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
-  .hm-sugs button{flex-shrink:0;font-size:13px;height:34px;}
+  .hm-cred-eq{display:none;}
+  .hm-sugs{display:none;}
   .hm-curr{padding:12px;gap:10px;}
   .hm-curr .hm-badge{width:36px;height:36px;}
   .hm-curr-txt{min-width:0;flex:1 1 200px;}
@@ -270,6 +280,8 @@ export function Home() {
   const { turmas } = useTurmas();
   const { curriculos, load: reloadCurriculos } = useCurriculoMunicipal();
   const cred = useCreditos();
+  const { pendentes } = usePendentesWhatsapp();
+  const [extrato, setExtrato] = useState(false);
 
   const [baixar, setBaixar] = useState(false);
   const app = useInstalarApp();
@@ -296,6 +308,41 @@ export function Home() {
 
   const primeiro = (ctx.user?.primeiro_nome || "").trim();
   const nome = primeiro && primeiro !== "Educador(a)" ? primeiro : "";
+  const cardWa = (
+    <Link
+      to="/confirmar"
+      className="hm-card hm-card-wa"
+      aria-label={
+        pendentes > 0
+          ? `${textoParaConfirmar(pendentes)}: mensagens do WhatsApp`
+          : "Para confirmar: nada esperando do WhatsApp"
+      }
+    >
+      <span className="hm-card-top">
+        <span className="hm-badge" style={{ background: "#D9FDD3", color: "#0B7A55" }}>
+          <WhatsappLogo size={24} />
+        </span>
+        <span className={"hm-conta" + (pendentes > 0 ? " on" : "")} aria-hidden>
+          {pendentes}
+        </span>
+      </span>
+      <span>
+        <h3>Para confirmar</h3>
+        <p>
+          {pendentes > 0
+            ? "O que chegou pelo WhatsApp e espera seu sim"
+            : "Nada esperando do WhatsApp"}
+        </p>
+      </span>
+      <span className="hm-go">
+        Abrir
+        <Svg w={2.5}>
+          <line x1="5" y1="12" x2="19" y2="12" />
+          <polyline points="12 5 19 12 12 19" />
+        </Svg>
+      </span>
+    </Link>
+  );
   const credPct = cred.totais > 0 ? Math.round((cred.disponiveis / cred.totais) * 100) : 0;
   const turma = turmas.find((t) => t.id === turmaId);
   const padrao = useMemo(
@@ -357,22 +404,32 @@ export function Home() {
         <div className="hm-strip">
           <TempoChip className="hm-chip hm-time" />
           {!cred.loading && cred.totais > 0 && (
-            <Link to="/configuracoes" className="hm-chip hm-cred" title="Créditos disponíveis">
+            <button
+              type="button"
+              className="hm-chip hm-cred"
+              title="Ver o extrato de créditos"
+              aria-haspopup="dialog"
+              onClick={() => setExtrato(true)}
+            >
               Créditos
               <span className="bar" aria-hidden>
                 <span style={{ width: `${credPct}%` }} />
               </span>
               <b>
-                {cred.disponiveis}/{cred.totais}
+                {cred.disponiveis.toLocaleString("pt-BR")}
               </b>
-            </Link>
+              <span className="hm-cred-eq">
+                · dá para uns {Math.floor(cred.disponiveis / CUSTOS.plano_aula).toLocaleString("pt-BR")} planos de aula
+              </span>
+            </button>
           )}
           {hydrated && <span className="hm-date">{dataHoje()}</span>}
         </div>
 
         <h1 className="hm-hello" suppressHydrationWarning>
           {hydrated ? saudacaoAgora() : "Olá"}
-          {nome ? `, ${nome}` : ""}.
+          {nome ? `, ${nome}` : ""}
+          {ctx.user?.carregado === false ? <span className="hm-skel" aria-hidden /> : "."}
         </h1>
 
         <section className="hm-sofia" aria-labelledby="hm-sofia-h">
@@ -407,7 +464,7 @@ export function Home() {
                   enviar();
                 }
               }}
-              placeholder="O que você precisa hoje? Ex.: planeje uma aula de frações com adaptação para um aluno com TEA."
+              placeholder="O que você precisa hoje? Ex.: aula de frações com adaptação para TEA."
             />
             <div className="hm-box-row">
               {turmas.length > 0 && (
@@ -476,11 +533,14 @@ export function Home() {
           </div>
         </section>
 
+        {hydrated && <AvisosSofia />}
+
         <div className="hm-sec">
           <h2>Suas ferramentas</h2>
-          <span>{CARDS.length} funções</span>
+          <span>{CARDS.length + (pendentes > 0 ? 1 : 0)} funções</span>
         </div>
         <nav className="hm-cards" aria-label="Funcionalidades">
+          {pendentes > 0 && cardWa}
           {CARDS.map((c) => {
             const inner = (
               <>
@@ -515,6 +575,8 @@ export function Home() {
               </div>
             );
           })}
+          {/* Sem mensagens esperando, o "Para confirmar" fica só no topo e no menu,
+              e a grade fecha em linhas completas. "Indique e ganhe" também fica no topo. */}
         </nav>
 
         {!app.instalado && (
@@ -530,6 +592,7 @@ export function Home() {
           </button>
         )}
         {baixar && <InstalarApp onClose={() => setBaixar(false)} />}
+        {extrato && <ExtratoCreditos cred={cred} onClose={() => setExtrato(false)} />}
 
         <section className="hm-curr" aria-labelledby="hm-curr-h">
           <span className="hm-badge" style={{ background: "var(--pn-blue-soft)" }}>

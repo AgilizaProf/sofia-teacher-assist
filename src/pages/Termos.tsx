@@ -35,7 +35,7 @@ export function Termos() {
               <div className="legal-meta">📅 Vigência: {VIGENCIA} · 🇧🇷 Legislação brasileira aplicável</div>
               <h2 id="termos-title">1. Quem somos</h2>
               <p>
-                O <strong>AgilizaProf</strong> é uma plataforma de apoio pedagógico para educadores(as) que utiliza a assistente <strong>Sofia</strong> — uma inteligência artificial alinhada aos <strong>Princípios da Sofia</strong>, à <strong>BNCC</strong>, à <strong>LDB</strong>, ao <strong>ECA</strong>, à <strong>LBI (Lei 13.146/2015)</strong>, à <strong>Lei 14.254/2021</strong> e à <strong>LGPD (Lei 13.709/2018)</strong>.
+                O <strong>AgilizaProf</strong> é uma plataforma de apoio pedagógico para educadores(as) que utiliza a assistente <strong>Sofia</strong> — uma inteligência artificial alinhada aos <strong>Princípios da Sofia</strong>, à <strong>BNCC</strong>, à <strong>LDB</strong>, ao <strong>ECA</strong>, à <strong>LBI (Lei 13.146/2015)</strong>, à <strong>Lei 12.764/2012 (TEA)</strong>, à <strong>Lei 14.254/2021 (TDAH e dislexia)</strong> e à <strong>LGPD (Lei 13.709/2018)</strong>.
               </p>
 
               <h2>2. Aceitação dos termos</h2>
@@ -61,7 +61,7 @@ export function Termos() {
 
               <h2>5. Princípios da Sofia (parte integrante destes Termos)</h2>
               <p>
-                A Sofia opera sob 13 princípios públicos — entre eles <strong>Dados Reais</strong>, <strong>Linguagem Humanizada</strong>, <strong>Legalidade</strong>, <strong>Sua Autoria</strong>, <strong>Educação Inclusiva</strong> e <strong>Confidencialidade</strong>. Você é a <strong>autora</strong> do conteúdo final; a Sofia é apoio e nunca substitui sua decisão pedagógica. Consulte-os em <Link to="/configuracoes" style={{ color: "#0B7A55", fontWeight: 600 }}>Configurações → Princípios da Sofia</Link>.
+                A Sofia opera sob 14 princípios públicos — entre eles <strong>Dados Reais</strong>, <strong>Linguagem Humanizada</strong>, <strong>Legalidade</strong>, <strong>Sua Autoria</strong>, <strong>Educação Inclusiva</strong> e <strong>Confidencialidade</strong>. Você é a <strong>autora</strong> do conteúdo final; a Sofia é apoio e nunca substitui sua decisão pedagógica. Consulte-os em <Link to="/configuracoes" style={{ color: "#0B7A55", fontWeight: 600 }}>Configurações → Princípios da Sofia</Link>.
               </p>
 
               <h2>6. Conteúdo gerado por IA</h2>

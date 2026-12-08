@@ -5,11 +5,15 @@ import { TempoChip, tempoChipCss } from "@/components/painel/TempoChip";
 import { ArrowLeft, Sparkles, Save, Loader2, FileText, ChevronDown, ChevronUp, Plus, Trash2, RefreshCw, Bug, Eraser } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { invocarIA, mensagemAmigavel, temConteudo, ErroIA } from "@/lib/sofia/invocarIA";
+import { useAvisoSairSemSalvar } from "@/components/documentos/useAvisoSairSemSalvar";
 import { usePersistentState } from "@/lib/persist/usePersistentState";
-import { consumirCreditos, descricaoDoc } from "@/lib/creditos/consume";
+import { useInclusaoStudents } from "@/hooks/useInclusaoStudents";
+import { descricaoDoc } from "@/lib/creditos/consume";
 import { acumularTempo } from "@/lib/tempo/acumular";
 import { CUSTOS } from "@/lib/creditos/policy";
 import { useCreditosGate } from "@/lib/creditos/CreditosGate";
+import { peiPartesPreenchidas, peiTemConteudo, PEI_TOTAL_PARTES, type PEIData } from "@/components/inclusao/PEIFormModal";
 
 type Student = {
   id: string; name: string; turma?: string; anoEscolar?: string;
@@ -45,6 +49,15 @@ type PeiRow = {
 
 const BIMESTRES = ["1º bimestre", "2º bimestre", "3º bimestre", "4º bimestre", "1º semestre", "2º semestre"];
 
+/** Bimestre do calendário escolar de hoje (fev–abr, mai–jul, ago–set, out–dez). */
+function bimestreAtual(hoje = new Date()): string {
+  const mes = hoje.getMonth() + 1;
+  if (mes <= 4) return BIMESTRES[0];
+  if (mes <= 7) return BIMESTRES[1];
+  if (mes <= 9) return BIMESTRES[2];
+  return BIMESTRES[3];
+}
+
 const emptyPei: PeiData = {
   perfil_aluno: { descricao: "", pontos_fortes: [], areas_suporte: [] },
   objetivos_longo: [],
@@ -55,20 +68,41 @@ const emptyPei: PeiData = {
 };
 
 export function PeiPdi() {
-  const [students] = usePersistentState<Student[]>("inc_students", []);
+  // Alunos de Inclusão (banco), os mesmos da ficha. A lista antiga do aparelho
+  // (inc_students) só entra para quem ainda não está no banco.
+  const [legado] = usePersistentState<Student[]>("inc_students", []);
+  const { students: doBanco } = useInclusaoStudents();
+  const students = useMemo<Student[]>(() => {
+    const pcd = doBanco
+      .filter((s) => (s.pcd ?? "").toString().trim().toLowerCase() !== "nao")
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        turma: s.turma && s.turma !== "Sem turma" ? s.turma : "",
+        anoEscolar: s.anoEscolar,
+        diag: s.diag,
+        cid: s.cid,
+        aee: s.aee,
+      }));
+    const nomes = new Set(pcd.map((s) => s.name.trim().toLowerCase()));
+    return [...pcd, ...(Array.isArray(legado) ? legado : []).filter((s) => s?.name && !nomes.has(s.name.trim().toLowerCase()))];
+  }, [doBanco, legado]);
   const [regByStudent] = usePersistentState<Record<string, Array<{ when?: string; cat?: string; body?: string }>>>("inc_reg", {});
   const [anamByStudent] = usePersistentState<Record<string, unknown[]>>("inc_anam", {});
   const [anamObsGeralByStudent] = usePersistentState<Record<string, string>>("inc_anam_obs_geral", {});
   const [peiByStudent] = usePersistentState<Record<string, Record<string, unknown>>>("inc_pei", {});
 
   const [alunoId, setAlunoId] = useState<string>("");
-  const [bimestre, setBimestre] = useState<string>(BIMESTRES[0]);
+  const [bimestre, setBimestre] = useState<string>(() => bimestreAtual());
   const [contexto, setContexto] = useState("");
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const creditosGate = useCreditosGate();
 
   const [pei, setPei] = useState<PeiData | null>(null);
+  // PEI gerado (ou editado) e ainda não salvo: avisa antes de sair (A17).
+  const [naoSalvo, setNaoSalvo] = useState(false);
+  useAvisoSairSemSalvar(naoSalvo && !!pei);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [versao, setVersao] = useState<number>(1);
 
@@ -87,6 +121,17 @@ export function PeiPdi() {
     setDebugLog((prev) => [...prev, { ...e, ts: new Date().toLocaleTimeString("pt-BR") }]);
 
   const aluno = useMemo(() => students.find((s) => s.id === alunoId) || null, [students, alunoId]);
+
+  // PEIs escritos na ficha do aluno (Inclusão). Eles aparecem aqui também,
+  // para a professora não achar que o PEI sumiu.
+  const peisDaFicha = useMemo(
+    () =>
+      students
+        .map((s) => ({ s, pei: (peiByStudent[s.id] || {}) as Partial<PEIData> }))
+        .filter(({ pei }) => peiTemConteudo(pei))
+        .map(({ s, pei }) => ({ id: s.id, nome: s.name, turma: s.turma, partes: peiPartesPreenchidas(pei) })),
+    [students, peiByStudent],
+  );
 
   // Load list of saved PEIs
   const loadVersions = async () => {
@@ -150,73 +195,23 @@ export function PeiPdi() {
 
     const callPei = async (parte: "completo" | "a" | "b") => {
       const payload = { ...basePayload, parte };
-      console.log(`[PEI] → request (parte=${parte})`, payload);
       pushDebug({ parte, stage: "request", payload });
-      const { data, error } = await supabase.functions.invoke("gerar-pei", { body: payload });
-      console.log(`[PEI] ← raw response (parte=${parte})`, { data, error });
-      pushDebug({ parte, stage: "raw", payload: { data, error: error ? { message: error.message, name: error.name } : null } });
-      if (error) {
-        pushDebug({ parte, stage: "error", payload: error.message || error.name });
-        throw new Error(`Sofia falhou (parte=${parte}): ${error.message || error.name}`);
+      try {
+        // invocarIA lança erro amigável para falha, resposta vazia ou cortada
+        // (N1/N8): um PEI cortado nunca vira {}.
+        const data = await invocarIA<{ pei?: Record<string, unknown> }>("gerar-pei", {
+          body: { ...payload, descricaoCobranca: descricaoDoc(parte === "completo" ? "PEI completo" : `PEI completo (parte ${parte.toUpperCase()})`, aluno?.name) },
+          validar: (d) => temConteudo(d?.pei),
+        });
+        pushDebug({ parte, stage: "parsed", payload: data.pei ?? null });
+        return data.pei as Record<string, unknown>;
+      } catch (e) {
+        pushDebug({ parte, stage: "error", payload: e instanceof ErroIA ? `${e.tipo}: ${e.detalhe || e.message}` : String(e) });
+        throw e;
       }
-      const peiResp = (data as { pei?: Record<string, unknown> })?.pei;
-      console.log(`[PEI] ← parsed pei (parte=${parte})`, peiResp);
-      pushDebug({ parte, stage: "parsed", payload: peiResp ?? null });
-      if (!peiResp || typeof peiResp !== "object") {
-        throw new Error(`Resposta vazia da Sofia (parte=${parte}). Conteúdo: ${JSON.stringify(data).slice(0, 200)}`);
-      }
-      return peiResp;
     };
 
-    const explicarFaltantes = (obj: Record<string, unknown>, esperados: string[]) => {
-      const presentes = esperados.filter((k) => obj[k] != null);
-      const faltando = esperados.filter((k) => obj[k] == null);
-      return `Recebido: [${presentes.join(", ") || "nada"}]. Faltando: [${faltando.join(", ") || "nenhum"}].`;
-    };
-
-    const isTokenOverflow = (msg: string) =>
-      /token|max_tokens|too long|context length|truncat/i.test(msg);
-
-    try {
-      // 1) Tenta gerar tudo de uma vez.
-      const peiResp = (await callPei("completo")) as Partial<PeiData> & Record<string, unknown>;
-
-      let merged: PeiData;
-      if (!peiResp.perfil_aluno) {
-        // 2) Cenário 3: resposta sem perfil_aluno → split em 2 chamadas.
-        const motivo = explicarFaltantes(peiResp, [
-          "perfil_aluno", "objetivos_longo", "objetivos_curto",
-          "estrategias", "avaliacao", "responsaveis",
-        ]);
-        console.warn("[PEI] resposta inválida — dividindo em 2 chamadas. " + motivo);
-        toast.warning("Sofia devolveu resposta incompleta — gerando em 2 partes…");
-
-        const [a, b] = await Promise.all([
-          callPei("a") as Promise<ParteA>,
-          callPei("b") as Promise<ParteB>,
-        ]);
-
-        if (!a.perfil_aluno) {
-          throw new Error(
-            `Falha na parte A do PEI (perfil/objetivos). ${explicarFaltantes(
-              a as unknown as Record<string, unknown>,
-              ["perfil_aluno", "objetivos_longo", "objetivos_curto"],
-            )}`,
-          );
-        }
-        if (!b.estrategias) {
-          throw new Error(
-            `Falha na parte B do PEI (estratégias/avaliação). ${explicarFaltantes(
-              b as unknown as Record<string, unknown>,
-              ["estrategias", "avaliacao", "responsaveis"],
-            )}`,
-          );
-        }
-        merged = { ...a, ...b };
-      } else {
-        merged = peiResp as PeiData;
-      }
-
+    const aplicar = (merged: PeiData, emDuasPartes: boolean) => {
       setPei({
         perfil_aluno: { ...emptyPei.perfil_aluno, ...merged.perfil_aluno },
         objetivos_longo: merged.objetivos_longo || [],
@@ -226,50 +221,48 @@ export function PeiPdi() {
         responsaveis: { ...emptyPei.responsaveis, ...merged.responsaveis },
       });
       setCurrentId(null);
+      // Nova versão também quando o PEI vem em 2 partes (A17).
       const next = versions
         .filter((v) => v.aluno_client_id === aluno.id && v.bimestre === bimestre)
         .reduce((m, v) => Math.max(m, v.versao), 0) + 1;
       setVersao(next);
-      toast.success("PEI gerado pela Sofia");
-      void consumirCreditos(CUSTOS.pei_completo, descricaoDoc("PEI completo", aluno?.name));
+      setNaoSalvo(true);
+      toast.success(emDuasPartes ? "PEI gerado pela Sofia (em 2 partes). Revise e salve." : "PEI gerado pela Sofia. Revise e salve.");
+      // Cobra só depois de ter um PEI válido na tela.
       void acumularTempo("pei_aluno", `PEI — ${aluno?.name ?? "aluno"}`);
-    } catch (e) {
-      const msg = (e as Error).message || "Falha ao gerar PEI";
-      console.error("[PEI] erro final:", e);
+    };
 
-      // Última tentativa: se foi estouro de tokens, divide em 2 e tenta de novo.
-      if (isTokenOverflow(msg)) {
-        try {
-          toast.warning("Resposta longa demais — tentando em 2 partes…");
-          const [a, b] = await Promise.all([
-            callPei("a") as Promise<ParteA>,
-            callPei("b") as Promise<ParteB>,
-          ]);
-          if (!a.perfil_aluno || !b.estrategias) {
-            throw new Error("Sofia ainda devolveu partes incompletas após o split.");
-          }
-          const merged: PeiData = { ...a, ...b };
-          setPei({
-            perfil_aluno: { ...emptyPei.perfil_aluno, ...merged.perfil_aluno },
-            objetivos_longo: merged.objetivos_longo || [],
-            objetivos_curto: merged.objetivos_curto || [],
-            estrategias: { ...emptyPei.estrategias, ...merged.estrategias },
-            avaliacao: { ...emptyPei.avaliacao, ...merged.avaliacao },
-            responsaveis: { ...emptyPei.responsaveis, ...merged.responsaveis },
-          });
-          setCurrentId(null);
-          toast.success("PEI gerado pela Sofia (em 2 partes)");
-          void consumirCreditos(CUSTOS.pei_completo, descricaoDoc("PEI completo", aluno?.name));
-          void acumularTempo("pei_aluno", `PEI — ${aluno?.name ?? "aluno"}`);
-          return;
-        } catch (e2) {
-          console.error("[PEI] split também falhou:", e2);
-          toast.error(`Falha ao gerar PEI em 2 partes: ${(e2 as Error).message}`);
-          return;
-        }
+    const gerarEmDuasPartes = async () => {
+      const [a, b] = await Promise.all([
+        callPei("a") as Promise<ParteA>,
+        callPei("b") as Promise<ParteB>,
+      ]);
+      if (!a?.perfil_aluno || !b?.estrategias) {
+        throw new ErroIA("A resposta veio incompleta. Gere de novo.", "incompleta");
       }
+      return { ...a, ...b } as PeiData;
+    };
 
-      toast.error(msg);
+    try {
+      let completo: (Partial<PeiData> & Record<string, unknown>) | null = null;
+      try {
+        // 1) Tenta gerar tudo de uma vez.
+        completo = (await callPei("completo")) as Partial<PeiData> & Record<string, unknown>;
+      } catch (e) {
+        // Só vale dividir quando a resposta veio cortada ou vazia. Rede,
+        // créditos ou "muitos pedidos" vão direto para a mensagem de erro.
+        if (!(e instanceof ErroIA) || (e.tipo !== "incompleta" && e.tipo !== "vazia")) throw e;
+      }
+      if (completo?.perfil_aluno && completo?.estrategias) {
+        aplicar(completo as PeiData, false);
+      } else {
+        // 2) Resposta incompleta: gera em 2 partes menores.
+        toast.info("A resposta veio longa. Gerando em 2 partes…");
+        aplicar(await gerarEmDuasPartes(), true);
+      }
+    } catch (e) {
+      console.error("[PEI] erro final:", e);
+      toast.error("Não consegui gerar o PEI.", { description: mensagemAmigavel(e) });
     } finally {
       setGenerating(false);
     }
@@ -300,8 +293,9 @@ export function PeiPdi() {
       ? await supabase.from("pei_pdi").update(payload).eq("id", currentId).select("id").single()
       : await supabase.from("pei_pdi").insert([payload]).select("id").single();
     setSaving(false);
-    if (error) { toast.error("Falha ao salvar: " + error.message); return; }
+    if (error) { toast.error("Não consegui salvar o PEI na nuvem. Tente de novo."); return; }
     if (data?.id) setCurrentId(data.id);
+    setNaoSalvo(false);
     toast.success("PEI salvo");
     void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent(currentId ? "pei_atualizado" : "pei_criado", { aluno_nome: aluno?.name ?? null, bimestre }));
     loadVersions();
@@ -318,7 +312,8 @@ export function PeiPdi() {
       .select("perfil_aluno,objetivos_longo,objetivos_curto,estrategias,avaliacao,responsaveis")
       .eq("id", row.id)
       .single();
-    if (error || !full) { toast.error("Falha ao abrir PEI"); return; }
+    if (error || !full) { toast.error("Não consegui abrir este PEI. Tente de novo."); return; }
+    setNaoSalvo(false);
     setPei({
       perfil_aluno: { ...emptyPei.perfil_aluno, ...(full.perfil_aluno as PeiData["perfil_aluno"]) },
       objetivos_longo: (full.objetivos_longo as PeiData["objetivos_longo"]) || [],
@@ -410,7 +405,7 @@ export function PeiPdi() {
             versao={versao}
             currentId={currentId}
             pei={pei}
-            onChange={setPei}
+            onChange={(p) => { setPei(p); setNaoSalvo(true); }}
             onSave={salvar}
             saving={saving}
           />
@@ -423,9 +418,9 @@ export function PeiPdi() {
           </div>
           {loadingList ? (
             <p className="pei-muted">Carregando…</p>
-          ) : versions.length === 0 ? (
+          ) : versions.length === 0 && peisDaFicha.length === 0 ? (
             <p className="pei-muted">Nenhum PEI salvo ainda. Os que você salvar aparecem aqui.</p>
-          ) : (
+          ) : versions.length === 0 ? null : (
             <ul className="pei-salvos">
               {versions.map((v) => (
                 <li key={v.id} className={currentId === v.id ? "on" : ""}>
@@ -440,6 +435,27 @@ export function PeiPdi() {
             </ul>
           )}
         </section>
+
+        {peisDaFicha.length > 0 && (
+          <section className="pei-card">
+            <div className="pei-cab">
+              <h2 className="pei-h2"><FileText size={18} /> PEIs na ficha do aluno</h2>
+            </div>
+            <ul className="pei-salvos">
+              {peisDaFicha.map((p) => (
+                <li key={p.id}>
+                  <div className="tx">
+                    <b>{p.nome}</b>
+                    <small>
+                      {[p.turma, p.partes >= PEI_TOTAL_PARTES ? "PEI completo" : `PEI em construção (${p.partes} de ${PEI_TOTAL_PARTES})`].filter(Boolean).join(" · ")}
+                    </small>
+                  </div>
+                  <Link to="/inclusao" className="pn-btn pei-abrir">Abrir na Inclusão</Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {mostrarDebug && (
           <section className="pei-card pei-debug">

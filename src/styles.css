@@ -360,8 +360,8 @@ button[aria-label="Dispensar"] > * {
   .ag-radar { grid-template-columns: repeat(2, 1fr) !important; gap: 8px !important; }
   .ag-radar-card { padding: 10px 12px !important; }
   .ag-radar-count { font-size: 22px !important; }
-  .ag-radar-label { font-size: 9.5px !important; }
-  .ag-radar-desc { font-size: 11px !important; }
+  .ag-radar-label { font-size: 12px !important; letter-spacing: .4px !important; }
+  .ag-radar-desc { font-size: 12px !important; }
   /* Agenda — barra de ações empilha sem scroll horizontal */
   .ag-actions { flex-wrap: wrap; gap: 8px; width: 100%; }
   .ag-actions > * { flex: 1 1 auto; min-width: 0; }
@@ -583,9 +583,13 @@ html.high-contrast {
   --color-text-soft: #3B4256;
   --color-muted: #4A5568;
 }
-html.high-contrast body {
-  filter: contrast(1.12);
+/* Sem filter no body: filter vira o "containing block" dos elementos fixos
+   (barra de baixo, botão da Sofia, janelas), que passariam a rolar com a página. */
+html.high-contrast .pn {
+  --pn-muted: #2E3442;
+  --pn-line: #8D96A8;
 }
+html.high-contrast body { color: #0B0D14; }
 
 
 /* Modais no visual Painel (Dialog e AlertDialog compartilhados) */
@@ -608,3 +612,86 @@ html.high-contrast body {
     max-height: 88vh !important; padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px)) !important; animation: pn-sheet-up 0.2s ease-out;
   }
 }
+
+/* PEI no modelo da rede e sugestões rápidas: celular e tablet */
+.mr-rolagem { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.mr-sug-rola { max-height: 34vh; overflow-y: auto; }
+.mr-rot { display: none; font-size: 11px; font-weight: 700; color: #5B6272; margin: 2px 0; }
+.mr-so-estreita { display: none; }
+.mr-doc { overflow-wrap: anywhere; }
+.mr-doc .mr-campo { min-height: 28px; box-sizing: border-box; scroll-margin: 12px; }
+.mr-doc .mr-opcao { min-height: 24px; }
+/* Telas de toque: dedo precisa de alvo maior, e letra de 16px evita o zoom do iPhone/iPad ao tocar no campo. */
+@media (pointer: coarse), (max-width: 900px) {
+  .pei-sug-toggle { min-height: 36px; font-size: 13px !important; padding: 6px 12px !important; }
+  .pei-chip { min-height: 36px; font-size: 13px !important; padding: 7px 11px !important; line-height: 1.3; }
+  .pei-bncc-item { font-size: 13px !important; padding: 9px 10px !important; }
+  .pei-bncc-campo { font-size: 16px !important; min-height: 38px; }
+  .mr-doc .mr-campo { font-size: 16px !important; min-height: 38px; padding: 6px !important; }
+  .mr-doc input.mr-campo { min-width: 120px; }
+  .mr-doc .mr-opcao { min-width: 36px; min-height: 36px; margin: 2px 1px; }
+  .inc-modal textarea, .inc-modal select,
+  .inc-modal input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { font-size: 16px !important; }
+}
+/* Celular (e celular deitado): o documento ocupa a tela; só as sugestões ficam presas no topo. */
+@media (max-width: 640px), (max-height: 520px) {
+  .mr-rolagem { display: block; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .mr-rolagem > .inc-modal-body { overflow: visible; flex: none; }
+  .mr-sug { position: sticky; top: 0; z-index: 3; box-shadow: 0 2px 6px rgba(20, 22, 31, 0.08); }
+  .mr-sug-rola { max-height: 30dvh; }
+  .mr-doc .mr-campo { scroll-margin-top: calc(var(--mr-sug-h, 0px) + 12px); }
+  .inc-modal-foot.mr-pe { flex-direction: row !important; }
+  .inc-modal-foot.mr-pe > button { flex: 1; width: auto !important; }
+}
+@media (max-width: 640px) {
+  .mr-so-larga { display: none; }
+  /* Rodapé do PEI: salvar em cima, os outros dois lado a lado (sobra mais tela para escrever). */
+  .inc-modal-foot.pei-pe { flex-direction: row !important; flex-wrap: wrap; }
+  .inc-modal-foot.pei-pe > .btn-primary { order: -1; width: 100% !important; }
+  .inc-modal-foot.pei-pe > .inc-btn-ghost { flex: 1 1 0; width: auto !important; min-width: 0; padding-left: 6px; padding-right: 6px; font-size: 12.5px; white-space: nowrap; }
+  .inc-modal-foot.pei-pe > .inc-btn-ghost svg { flex-shrink: 0; }
+  .inc-modal textarea::placeholder { font-size: 14px; }
+}
+@media (max-width: 380px) {
+  .inc-modal-foot.pei-pe > .inc-btn-ghost svg { display: none; }
+  .mr-so-estreita { display: inline; }
+  .mr-rolagem > .inc-modal-body { padding: 10px 8px; }
+  .mr-doc { padding: 14px 12px !important; }
+  /* Tabelas: uma célula embaixo da outra, para o nome do campo não quebrar letra por letra. */
+  .mr-doc table, .mr-doc tbody, .mr-doc tr, .mr-doc td { display: block; width: 100% !important; box-sizing: border-box; }
+  .mr-doc td { margin-top: -1px; }
+  .mr-doc .mr-rot { display: block; }
+  .mr-doc input.mr-campo { width: 100% !important; }
+}
+
+/* ===== Acabamento para telas de toque (revisão técnica) ===== */
+/* Letra de 16px nos campos: abaixo disso o iPhone/iPad dá zoom na página ao tocar no campo.
+   O !important vence também os estilos escritos direto no componente. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea { font-size: 16px !important; }
+}
+/* Caixinhas de marcar nunca encolhem quando o texto ao lado quebra linha. */
+input[type="checkbox"], input[type="radio"] { flex-shrink: 0; }
+/* Área mínima de toque para botões só com ícone ou muito baixos (o ícone continua do mesmo tamanho). */
+@media (pointer: coarse), (max-width: 900px) {
+  .hm-icbtn, .ag-panel-close, .av-x, .as-h-del, .sofia-bubble-close, .ssg-inline-dismiss, .sf-close,
+  .atv-fav-x, .tc-del, .pim-x, .rel-mcol-btn, .atv-x, .ag-icon-btn, .ag-cal-nav-btn {
+    min-width: 40px !important; min-height: 40px !important;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
+  .atv-regen { min-height: 34px; padding: 4px 10px !important; font-size: 12.5px !important; }
+  .rel-tab { min-height: 40px; }
+  .rel-search-mini input { min-height: 36px; }
+  /* Abas que rolam para o lado: a borda direita esmaece para mostrar que há mais. */
+  .rel-tabs {
+    padding-right: 28px !important;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  }
+}
+/* Textos de apoio nunca abaixo de 12px. */
+.rel-tab .count { font-size: 12px; }
+

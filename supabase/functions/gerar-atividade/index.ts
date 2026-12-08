@@ -1,7 +1,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { userIdFromAuthHeader, isBudgetExceeded, recordUsage } from "../_shared/ai-budget.ts";
+import { userIdFromAuthHeader, isBudgetExceeded, muitasChamadasRecentes, recordUsage } from "../_shared/ai-budget.ts";
 import { withConstitution } from "../_shared/sofia-constitution.ts";
 import { matchAnoCurriculo } from "../_shared/matchAno.ts";
+import { conferirHabilidades, habilidadesDoAno, listaParaPrompt } from "../_shared/bnccOficial.ts";
+import { semLatexProfundo } from "../_shared/math-text.ts";
+import { CUSTOS, cobrarCreditos, descricaoCobranca, respostaSemLogin } from "../_shared/cobranca.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -17,17 +20,40 @@ serve(async (req) => {
 
   try {
     const userId = await userIdFromAuthHeader(req.headers.get("Authorization"));
-    if (userId) {
+    // Sem login não gera (antes gerava de graça, sem conferir créditos).
+    if (!userId) return respostaSemLogin(cors);
+    // Limite de ritmo (sugerir opções é grátis e podia ser chamado sem parar).
+    if (await muitasChamadasRecentes(userId)) {
+      return new Response(
+        JSON.stringify({ ok: false, error: "A Sofia está com muitos pedidos agora. Tente de novo em instantes." }),
+        { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
+      );
+    }
+    let saldoCreditos = 0;
+    {
       const b = await isBudgetExceeded(userId);
+      // Falha ao consultar créditos é erro temporário, não "sem créditos" (N5).
+      if (b.erro) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            creditCheckFailed: true,
+            error: "Não consegui conferir seus créditos agora. Tente de novo em instantes.",
+          }),
+          { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
+        );
+      }
       if (b.exceeded) {
         return new Response(
           JSON.stringify({
-            error: `Você não tem créditos disponíveis (${b.usedBrl}/${b.limitBrl} usados). Aguarde a renovação do seu plano ou faça upgrade.`,
+            ok: false,
+            error: "Seus créditos acabaram. Eles renovam no próximo ciclo do seu plano.",
             blocked: true, usedBrl: b.usedBrl, limitBrl: b.limitBrl, creditos: b.creditos,
           }),
-          { status: 402, headers: { ...cors, "Content-Type": "application/json" } },
+          { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
         );
       }
+      saldoCreditos = b.creditos;
     }
     const body = await req.json().catch(() => ({}));
     const {
@@ -48,6 +74,10 @@ serve(async (req) => {
       planoAtual = null as Record<string, unknown> | null,
       etapa = "" as string, // "opcoes" para sugerir 4-5 opções de aula
       opcoesSelecionadas = [] as Array<{ titulo?: string; resumo?: string; abordagem?: string }>,
+      // Planejar (M1): atividades-base do banco BNCC, uma por cartão da semana.
+      // Com elas, a etapa "opcoes" personaliza CADA cartão mantendo a
+      // disciplina e o código (N2).
+      atividadesBase = [] as Array<{ indice: number; dia?: string; disciplina?: string; codigo?: string; habilidade?: string; titulo?: string; tipo?: string; minutos?: number }>,
       disciplinasInter = [] as string[],
       alunoFoco = null as { nome?: string; codigo?: string; anotacoes?: string; peiResumo?: string; anamneseResumo?: string } | null,
       diarioBordo = [] as Array<{ emoji?: string; titulo?: string; texto?: string; tags?: string[]; data?: string; turma?: string; atividadeTitulo?: string }>,
@@ -67,8 +97,9 @@ serve(async (req) => {
       : "https://ai.gateway.lovable.dev/v1/chat/completions";
     const IA_MODELO = IA_DIRETO ? "gemini-2.5-flash" : "google/gemini-2.5-flash";
     if (!KEY) {
+      console.error("[gerar-atividade] LOVABLE_API_KEY ausente");
       return new Response(
-        JSON.stringify({ error: `${IA_DIRETO ? "GOOGLE_API_KEY" : "LOVABLE_API_KEY"} ausente no servidor.` }),
+        JSON.stringify({ ok: false, error: "A Sofia está temporariamente indisponível. Já fomos avisados." }),
         { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
       );
     }
@@ -83,7 +114,7 @@ serve(async (req) => {
                 }`,
             )
             .join("\n")
-        : "Nenhum aluno PCD informado.";
+        : "Nenhum aluno informado. NÃO cite nomes de alunos: escreva adaptações gerais (ex.: \"para estudantes com TEA\").";
 
     const histResumo =
       Array.isArray(historico) && historico.length
@@ -124,8 +155,17 @@ serve(async (req) => {
         })()
       : null;
 
+    // Habilidades oficiais do ano e componente: a Sofia escolhe desta lista em
+    // vez de lembrar códigos de cabeça (evita código real com texto trocado).
+    const discsParaLista: string[] =
+      Array.isArray(disciplinasInter) && disciplinasInter.length > 0
+        ? disciplinasInter
+        : disciplina ? [disciplina] : [];
+    const habOficiais = habilidadesDoAno(anoPedagogico, discsParaLista);
+    const habOficiaisResumo = habOficiais.length ? listaParaPrompt(habOficiais) : "";
+
     const systemPrompt = usandoMunicipal
-     ? `Você é Sofia, assistente pedagógica brasileira. Gere planos de atividade alinhados ao CURRÍCULO MUNICIPAL de ${curriculo_municipal!.municipio}, em PT-BR, claros e aplicáveis em sala de aula. Sempre adapte ao ano escolar informado. Não invente dados sobre alunos.\n\nREGRA DE REDAÇÃO (inviolável): NUNCA mencione, cite ou faça referência a que a informação veio de "observações", "registros", "diário", "anamnese", "PEI", "laudo", "planejamento" ou qualquer outra fonte. Escreva sempre como conhecimento direto sobre o(a) aluno(a). Evite: "de acordo com o PEI", "de acordo com a anamnese", "conforme o PEI", "com base na anamnese", "o PEI prevê", "as anotações indicam" — descreva os fatos diretamente.\n\nREGRAS DO CURRÍCULO MUNICIPAL (invioláveis):\n1) Use EXCLUSIVAMENTE as habilidades e os códigos do currículo municipal fornecido na lista do usuário. É PROIBIDO usar, citar ou converter para códigos da BNCC (ex.: NÃO gere EF03MA07, EF05LP12 etc.).\n2) O campo 'habilidades[].codigo' DEVE ser um código do currículo municipal, copiado EXATAMENTE como aparece na lista fornecida.\n3) A 'descricao' de cada habilidade deve reproduzir, em PT-BR, o enunciado da habilidade municipal correspondente.\n4) Se nenhuma habilidade municipal couber perfeitamente, escolha a mais próxima da lista fornecida — NUNCA invente um código e NUNCA recorra à BNCC.\n5) 'titulo', 'objetivo' e 'desenvolvimento' devem refletir os objetos de conhecimento e a terminologia do currículo municipal, mobilizando explicitamente a(s) habilidade(s) municipal(is) citada(s).`
+     ? `Você é Sofia, assistente pedagógica brasileira. Gere planos de atividade alinhados ao CURRÍCULO MUNICIPAL de ${curriculo_municipal!.municipio}, em PT-BR, claros e aplicáveis em sala de aula. Sempre adapte ao ano escolar informado. Não invente dados sobre alunos.\n\nREGRA DE REDAÇÃO (inviolável): NUNCA mencione, cite ou faça referência a que a informação veio de "observações", "registros", "diário", "anamnese", "PEI", "laudo", "planejamento" ou qualquer outra fonte. Escreva sempre como conhecimento direto sobre o(a) aluno(a). Evite: "de acordo com o PEI", "de acordo com a anamnese", "conforme o PEI", "com base na anamnese", "o PEI prevê", "as anotações indicam" — descreva os fatos diretamente.\n\nREGRAS DO CURRÍCULO MUNICIPAL (invioláveis):\n1) Use EXCLUSIVAMENTE as habilidades e os códigos do currículo municipal fornecido na lista do usuário. É PROIBIDO usar, citar ou converter para códigos da BNCC (ex.: NÃO gere EF03MA07, EF05LP12 etc.). A única exceção é o campo 'habilidades[].bncc', onde vai o código da BNCC correspondente, só como referência.\n2) O campo 'habilidades[].codigo' DEVE ser um código do currículo municipal, copiado EXATAMENTE como aparece na lista fornecida.\n3) A 'descricao' de cada habilidade deve reproduzir, em PT-BR, o enunciado da habilidade municipal correspondente.\n4) Se nenhuma habilidade municipal couber perfeitamente, escolha a mais próxima da lista fornecida — NUNCA invente um código e NUNCA recorra à BNCC.\n5) 'titulo', 'objetivo' e 'desenvolvimento' devem refletir os objetos de conhecimento e a terminologia do currículo municipal, mobilizando explicitamente a(s) habilidade(s) municipal(is) citada(s).`
       : "Você é Sofia, assistente pedagógica brasileira. Gere planos de atividade " +
       "ESTRITAMENTE alinhados à BNCC (Base Nacional Comum Curricular), em PT-BR, " +
       "claros e aplicáveis em sala de aula. Sempre adapte ao ano escolar informado. " +
@@ -212,14 +252,17 @@ serve(async (req) => {
       `Atividades já realizadas nesta turma/disciplina (NÃO repita temas, habilidades ou abordagens idênticas — sugira progressão ou variação):`,
       histResumo,
       ``,
-      `DIÁRIO DE BORDO recente da turma (humor + observações + tags). `
-        + `Use estes sinais para calibrar a atividade: se houve agitação ou `
-        + `desregulação, prefira aberturas calmas e ritmadas; se algo "funcionou", `
-        + `replique a estratégia; se há "precisa reforço", retome o conteúdo com `
-        + `outra abordagem; se há registros de "+ inclusão" ou "+ família", `
-        + `mantenha esses elementos. Cite explicitamente em "sugestoes" como o `
-        + `plano responde aos padrões observados no diário.`,
-      diarioResumo,
+      Array.isArray(diarioBordo) && diarioBordo.length
+        ? `DIÁRIO DE BORDO recente da turma (humor + observações + tags). `
+          + `Use estes sinais para calibrar a atividade: se houve agitação ou `
+          + `desregulação, prefira aberturas calmas e ritmadas; se algo "funcionou", `
+          + `replique a estratégia; se há "precisa reforço", retome o conteúdo com `
+          + `outra abordagem; se há registros de "+ inclusão" ou "+ família", `
+          + `mantenha esses elementos. Em "sugestoes", diga como o plano responde `
+          + `ao que aconteceu nas últimas aulas.`
+        : `Não há diário de bordo desta turma. NÃO mencione diário, registros, `
+          + `engajamento anterior nem retorno das famílias: não há informação sobre isso.`,
+      Array.isArray(diarioBordo) && diarioBordo.length ? diarioResumo : ``,
     ].join("\n");
 
     // Regeneração por campo: se regenField vier preenchido, pedimos APENAS
@@ -231,6 +274,7 @@ serve(async (req) => {
       desenvolvimento: "DESENVOLVIMENTO da descrição",
       fechamento: "FECHAMENTO da descrição",
       habilidades: "HABILIDADES BNCC",
+      avaliacao: "AVALIAÇÃO",
       adaptacoes: "ADAPTAÇÕES PCD",
       sugestoes: "SUGESTÕES de variação",
       materiais: "lista de MATERIAIS",
@@ -246,6 +290,30 @@ serve(async (req) => {
           `Regenere APENAS o campo "${REGEN_LABELS[regenField]}". `
             + `Devolva o plano completo, mas só esse campo deve mudar; `
             + `os demais campos devem voltar IDÊNTICOS ao plano atual.`,
+        ].join("\n")
+      : etapa === "opcoes" && Array.isArray(atividadesBase) && atividadesBase.length > 0
+      ? [
+          baseContext,
+          ``,
+          `A semana já tem ${atividadesBase.length} atividade(s) definidas pela BNCC. `
+            + `Personalize CADA UMA para esta turma, sem trocar a disciplina nem a habilidade:`,
+          ...atividadesBase.map((a) =>
+            `${a.indice}. [${a.dia || ""}] ${a.disciplina || "Geral"} · ${a.codigo || "sem código"}`
+            + (a.habilidade ? ` (${a.habilidade})` : "")
+            + (a.minutos ? ` · ${a.minutos} min` : ""),
+          ),
+          ``,
+          `Para cada item devolva uma opção com: "indice" (o MESMO número da lista), `
+            + `"disciplina" (a MESMA da lista), "codigo_hab" (o MESMO código da lista), `
+            + `"titulo" (curto e concreto, sobre o tema), "resumo" (1-2 frases), `
+            + `"abordagem" (1 expressão), "tipo" (ex.: jogo, leitura, investigação), `
+            + `"objetivo" (1 frase da disciplina indicada), "materiais" (3 a 5 itens) `
+            + `e "passos" (4 a 6 passos curtos). As atividades devem ser DIFERENTES entre si, `
+            + `mesmo quando a disciplina se repete na semana: não repita título nem abordagem. `
+            + `Cada atividade precisa trabalhar DE VERDADE a habilidade indicada no seu item `
+            + `(ex.: se o item é de Ciências sobre seres vivos, a atividade é sobre seres vivos, não sobre contagem). `
+            + `O tema da semana entra como contexto, sem tirar a atividade da sua disciplina. `
+            + `Devolva exatamente ${atividadesBase.length} opção(ões), uma para cada número da lista.`,
         ].join("\n")
       : etapa === "opcoes"
       ? [
@@ -263,6 +331,9 @@ serve(async (req) => {
       ``,
       habMunicipaisResumo
         ? `HABILIDADES DO CURRÍCULO MUNICIPAL DE ${curriculo_municipal!.municipio} (use ESTES códigos — não BNCC):\n${habMunicipaisResumo}`
+        : habOficiaisResumo
+        ? `HABILIDADES OFICIAIS DA BNCC para este ano e componente. Escolha de 1 a 3 códigos SOMENTE desta lista, `
+          + `os que mais combinam com o tema, e copie o texto de cada um sem mudar:\n${habOficiaisResumo}`
         : ``,
       ``,
       Array.isArray(opcoesSelecionadas) && opcoesSelecionadas.length > 0
@@ -280,6 +351,7 @@ serve(async (req) => {
         : ``,
       `Gere uma atividade completa. Materiais devem refletir a descrição. ` +
         `Sugira 4 a 5 variações alinhadas ao mesmo objetivo. ` +
+        `Preencha SEMPRE o campo "avaliacao" (2 a 4 frases: o que observar, como registrar e o critério de que o objetivo foi alcançado). ` +
         (modo === "pcd"
           ? `A atividade INTEIRA é voltada para INCLUSÃO do aluno PCD: cada momento `
             + `(abertura, desenvolvimento, fechamento) deve indicar COMO o aluno PCD `
@@ -313,6 +385,10 @@ serve(async (req) => {
             abertura: { type: "string", description: "Descrição da abertura da aula." },
             desenvolvimento: { type: "string" },
             fechamento: { type: "string" },
+            avaliacao: {
+              type: "string",
+              description: "Como a professora acompanha a aprendizagem nesta aula: o que observar, que registro fazer e um critério simples de que o objetivo foi alcançado. 2 a 4 frases.",
+            },
             habilidades: {
               type: "array",
               items: {
@@ -320,6 +396,9 @@ serve(async (req) => {
                 properties: {
                   codigo: { type: "string", description: codigoDesc },
                   descricao: { type: "string" },
+                  ...(usandoMunicipal
+                    ? { bncc: { type: "string", description: "Código da BNCC que corresponde a esta habilidade da rede (ex.: EF03CI04). Só para referência da coordenação." } }
+                    : {}),
                 },
                 required: ["codigo", "descricao"],
                 additionalProperties: false,
@@ -374,6 +453,7 @@ serve(async (req) => {
             "abertura",
             "desenvolvimento",
             "fechamento",
+            "avaliacao",
             "habilidades",
             "adaptacoes",
             "sugestoes",
@@ -389,7 +469,7 @@ serve(async (req) => {
       type: "function",
       function: {
         name: "sugerir_opcoes_aula",
-        description: "Retorna 4 a 5 opções distintas de aula para o tema.",
+        description: "Retorna opções distintas de aula para o tema (4 a 5, ou uma por atividade-base recebida).",
         parameters: {
           type: "object",
           properties: {
@@ -401,6 +481,14 @@ serve(async (req) => {
                   titulo: { type: "string" },
                   resumo: { type: "string" },
                   abordagem: { type: "string" },
+                  // Campos usados pelo Planejar (M1) quando há atividadesBase.
+                  indice: { type: "integer", description: "Número da atividade na lista recebida." },
+                  disciplina: { type: "string", description: "Disciplina da atividade, igual à da lista." },
+                  codigo_hab: { type: "string", description: "Código da habilidade, igual ao da lista." },
+                  tipo: { type: "string" },
+                  objetivo: { type: "string" },
+                  materiais: { type: "array", items: { type: "string" } },
+                  passos: { type: "array", items: { type: "string" } },
                 },
                 required: ["titulo", "resumo", "abordagem"],
                 additionalProperties: false,
@@ -414,6 +502,18 @@ serve(async (req) => {
     };
 
     const useOpcoes = etapa === "opcoes";
+    // Sugerir opções de aula é grátis; o plano/atividade completo custa 10.
+    const custo = useOpcoes ? 0 : CUSTOS.atividade_gerada;
+    if (custo > 0 && saldoCreditos < custo) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          blocked: true,
+          error: `Créditos insuficientes para esta ação (precisa de ${custo}, você tem ${saldoCreditos}).`,
+        }),
+        { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
+      );
+    }
     const tool = useOpcoes ? toolOpcoes : toolPlano;
     const toolName = useOpcoes ? "sugerir_opcoes_aula" : "criar_plano_atividade";
 
@@ -441,27 +541,30 @@ serve(async (req) => {
     if (!resp.ok) {
       const t = await resp.text();
       console.error("AI gateway error", resp.status, t);
+      // Sempre HTTP 200 com { ok:false, error } em português simples: o app
+      // (src/lib/sofia/invocarIA.ts) mostra `error` direto na tela.
       if (resp.status === 429) {
         return new Response(
-          JSON.stringify({ error: "Sofia está com muitas solicitações agora. Tente de novo em instantes." }),
-          { status: 429, headers: { ...cors, "Content-Type": "application/json" } },
+          JSON.stringify({ ok: false, upstreamStatus: 429, error: "A Sofia está com muitos pedidos agora. Tente de novo em instantes." }),
+          { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
         );
       }
       if (resp.status === 402) {
+        // 402 do gateway = saldo do provedor de IA (não é crédito da professora).
         return new Response(
-          JSON.stringify({ error: "Créditos da IA esgotados. Adicione créditos em Settings → Workspace → Usage." }),
-          { status: 402, headers: { ...cors, "Content-Type": "application/json" } },
+          JSON.stringify({ ok: false, upstreamStatus: 402, error: "A Sofia está temporariamente indisponível. Já fomos avisados." }),
+          { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
         );
       }
       return new Response(
-        JSON.stringify({ error: "Erro ao gerar atividade." }),
+        JSON.stringify({ ok: false, upstreamStatus: resp.status, error: "A Sofia não conseguiu montar a atividade agora. Tente de novo em instantes." }),
         { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
       );
     }
 
     const parseResp = async (r: Response) => {
       const d = await r.json();
-      if (userId) {
+      {
         const inTok = Number(d?.usage?.prompt_tokens ?? 0);
         const outTok = Number(d?.usage?.completion_tokens ?? 0);
         if (inTok || outTok) {
@@ -474,14 +577,29 @@ serve(async (req) => {
       }
       const c = d?.choices?.[0]?.message?.tool_calls?.[0];
       const a = c?.function?.arguments;
-      return typeof a === "string" ? JSON.parse(a) : (a ?? null);
+      let obj: any = null;
+      try {
+        obj = typeof a === "string" ? JSON.parse(a) : (a ?? null);
+      } catch {
+        // Argumentos cortados (limite de tokens): sinaliza em vez de quebrar.
+        console.warn("[gerar-atividade] JSON da função cortado", d?.choices?.[0]?.finish_reason);
+        return { _truncated: true };
+      }
+      // Fórmulas em LaTeX ($\frac{1}{2}$) viram texto comum (½) antes de ir para o app.
+      return obj ? semLatexProfundo(obj) : obj;
     };
 
     let parsed = await parseResp(resp);
 
+    if (parsed && parsed._truncated) {
+      return new Response(
+        JSON.stringify({ ok: false, truncated: true, error: "A resposta veio incompleta. Gere de novo." }),
+        { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
+      );
+    }
     if (!parsed) {
       return new Response(
-        JSON.stringify({ error: "Sofia não conseguiu estruturar a resposta." }),
+        JSON.stringify({ ok: false, error: "A Sofia não conseguiu organizar a resposta. Gere de novo." }),
         { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
       );
     }
@@ -492,165 +610,76 @@ serve(async (req) => {
       });
     }
 
-    // === Validação dos códigos BNCC (pulada quando currículo municipal está ativo) ===
-    if (usandoMunicipal) {
-      return new Response(JSON.stringify({ plano: parsed }), {
-        headers: { ...cors, "Content-Type": "application/json" },
-      });
+    // === Avaliação nunca vazia ===
+    // O modelo às vezes omite "avaliacao" mesmo sendo obrigatório. Sem ela o
+    // plano chega com um buraco que a coordenação cobra. Montamos uma
+    // avaliação a partir do objetivo do próprio plano.
+    if ((!regenField || regenField === "avaliacao") && !String(parsed.avaliacao ?? "").trim()) {
+      parsed.avaliacao = avaliacaoPeloObjetivo(String(parsed.objetivo ?? ""));
     }
-    const disciplinasParaValidar: string[] =
-      Array.isArray(disciplinasInter) && disciplinasInter.length > 0
-        ? disciplinasInter
-        : disciplina ? [disciplina] : [];
-    const validation = validarHabilidadesBNCC(parsed.habilidades, anoPedagogico, disciplinasParaValidar);
 
-    if (!validation.ok && validation.invalidos.length > 0) {
-      console.warn("BNCC inválidos, tentando regenerar:", validation.invalidos);
-      const feedback =
-        `As seguintes habilidades BNCC NÃO são válidas para o ano "${anoPedagogico}" ` +
-        `e disciplina(s) "${disciplinasParaValidar.join(", ") || "—"}": ` +
-        validation.invalidos.map((i) => `${i.codigo} (motivo: ${i.motivo})`).join("; ") +
-        `. Regenere o plano completo SUBSTITUINDO essas habilidades por códigos BNCC ` +
-        `REAIS e compatíveis. Padrão: ${validation.padraoEsperado}. ` +
-        `Devolva APENAS chamada da função criar_plano_atividade.`;
-      const resp2 = await callAI(feedback);
-      if (resp2.ok) {
-        const parsed2 = await parseResp(resp2);
-        if (parsed2) {
-          const v2 = validarHabilidadesBNCC(parsed2.habilidades, anoPedagogico, disciplinasParaValidar);
-          if (v2.ok) {
-            parsed = parsed2;
-          } else {
-            // mantém apenas os válidos da segunda tentativa; anexa aviso
-            const validos = (parsed2.habilidades || []).filter((_: unknown, idx: number) =>
-              !v2.invalidos.find((i) => i.indice === idx),
-            );
-            parsed = {
-              ...parsed2,
-              habilidades: validos,
-              bnccAviso: validos.length === 0
-                ? "Não foi possível validar habilidades BNCC para este ano/disciplina. Revise manualmente."
-                : `Algumas habilidades BNCC foram removidas por não serem compatíveis com ${anoPedagogico}.`,
-            };
+    // === Conferência das habilidades (BNCC oficial e currículo da rede) ===
+    // Código que não existe ou é de outro ano/componente sai; o texto passa a
+    // ser o oficial. Se algo saiu, pede uma vez de novo com a lista certa.
+    const municipalLista = usandoMunicipal ? curriculo_municipal!.habilidades : null;
+    const disciplinasParaValidar = discsParaLista;
+    const conferir = (p: Record<string, unknown>) =>
+      conferirHabilidades(p.habilidades as Array<{ codigo?: string; descricao?: string }>, anoPedagogico, disciplinasParaValidar, municipalLista);
+
+    if (!regenField || regenField === "habilidades") {
+      let conf = conferir(parsed);
+      if (conf.removidas.length > 0 || conf.habilidades.length === 0) {
+        console.warn("Habilidades fora da lista oficial, tentando de novo:", conf.removidas);
+        const lista = habMunicipaisResumo || habOficiaisResumo;
+        const feedback =
+          `Estas habilidades não valem para o ano "${anoPedagogico}" e componente "${disciplinasParaValidar.join(", ") || "—"}": ` +
+          (conf.removidas.map((i) => `${i.codigo} (${i.motivo})`).join("; ") || "nenhuma habilidade válida") +
+          `. Refaça o plano completo usando SOMENTE códigos desta lista, copiando o texto:\n${lista || "(use códigos reais da BNCC)"}\n` +
+          `Devolva APENAS a chamada da função criar_plano_atividade.`;
+        const resp2 = await callAI(feedback);
+        if (resp2.ok) {
+          const parsed2 = await parseResp(resp2);
+          if (parsed2 && !parsed2._truncated) {
+            const conf2 = conferir(parsed2);
+            if (conf2.habilidades.length >= conf.habilidades.length) {
+              parsed = parsed2;
+              conf = conf2;
+            }
           }
         }
       }
+      parsed = { ...parsed, habilidades: conf.habilidades };
+      if (conf.habilidades.length === 0) {
+        parsed.bnccAviso = "Não foi possível confirmar uma habilidade oficial para este ano e componente. Escolha uma na lista antes de usar o plano.";
+      } else if (conf.removidas.length > 0) {
+        parsed.bnccAviso = `Tiramos ${conf.removidas.length === 1 ? "um código que não confere" : "códigos que não conferem"} com a BNCC para ${anoPedagogico}. Confira as habilidades antes de usar.`;
+      }
     }
 
+    await cobrarCreditos(userId, custo, descricaoCobranca(body, "Atividade gerada"));
     return new Response(JSON.stringify({ plano: parsed }), {
       headers: { ...cors, "Content-Type": "application/json" },
     });
   } catch (e) {
     console.error("gerar-atividade error", e);
     return new Response(
-      JSON.stringify({ error: e instanceof Error ? e.message : "Erro" }),
+      JSON.stringify({
+        ok: false,
+        error: "A Sofia não conseguiu montar a atividade agora. Tente de novo em instantes.",
+        detail: e instanceof Error ? e.message.slice(0, 500) : undefined,
+      }),
       { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
     );
   }
 });
 
-// ===========================
-// Validador de códigos BNCC
-// ===========================
-
-const AREA_EF: Record<string, string[]> = {
-  "Língua Portuguesa": ["LP"],
-  "Matemática": ["MA"],
-  "Ciências": ["CI"],
-  "História": ["HI"],
-  "Geografia": ["GE"],
-  "Arte": ["AR"],
-  "Educação Física": ["EF"],
-  "Inglês": ["LI"],
-  "Língua Inglesa": ["LI"],
-  "Ensino Religioso": ["ER"],
-};
-
-const CAMPO_EI: Record<string, string> = {
-  "O eu, o outro e o nós": "EO",
-  "Corpo, gestos e movimentos": "CG",
-  "Traços, sons, cores e formas": "TS",
-  "Escuta, fala, pensamento e imaginação": "EF",
-  "Espaços, tempos, quantidades, relações e transformações": "ET",
-};
-
-function isEducacaoInfantil(ano: string): boolean {
-  const a = (ano || "").toLowerCase();
-  return /infantil|creche|berç|bebê|maternal|pré-?escola/.test(a);
-}
-
-function faixaEI(ano: string): string | null {
-  const a = (ano || "").toLowerCase();
-  if (/(berç|0\s*a\s*1|bebê|0-1)/.test(a)) return "01";
-  if (/(maternal|1\s*a\s*3|creche)/.test(a)) return "02";
-  if (/(pré|pre|4\s*a\s*5|infantil\s*[45])/.test(a)) return "03";
-  return null;
-}
-
-function anoNum(ano: string): number {
-  const m = (ano || "").match(/(\d+)/);
-  return m ? parseInt(m[1], 10) : 0;
-}
-
-type ValidationItem = { indice: number; codigo: string; motivo: string };
-
-function validarHabilidadesBNCC(
-  habilidades: Array<{ codigo?: string; descricao?: string }> | undefined,
-  anoEscolar: string,
-  disciplinas: string[],
-): { ok: boolean; invalidos: ValidationItem[]; padraoEsperado: string } {
-  const invalidos: ValidationItem[] = [];
-  const lista = Array.isArray(habilidades) ? habilidades : [];
-
-  let padraoEsperado = "EF<ano 2 dígitos><área 2 letras><nn 2 dígitos> ou EI<faixa><campo 2 letras><nn>";
-
-  if (isEducacaoInfantil(anoEscolar)) {
-    const faixa = faixaEI(anoEscolar);
-    const camposPermitidos = disciplinas
-      .map((d) => CAMPO_EI[d])
-      .filter(Boolean);
-    padraoEsperado = `EI${faixa ?? "<faixa>"}${
-      camposPermitidos.length ? "(" + camposPermitidos.join("|") + ")" : "<campo>"
-    }<nn>`;
-    lista.forEach((h, i) => {
-      const cod = (h?.codigo || "").trim().toUpperCase();
-      const m = cod.match(/^EI(\d{2})([A-Z]{2})(\d{2})$/);
-      if (!m) return invalidos.push({ indice: i, codigo: cod, motivo: "formato EI inválido" });
-      if (faixa && m[1] !== faixa) return invalidos.push({ indice: i, codigo: cod, motivo: `faixa ${m[1]} ≠ ${faixa}` });
-      if (camposPermitidos.length && !camposPermitidos.includes(m[2])) {
-        return invalidos.push({ indice: i, codigo: cod, motivo: `campo ${m[2]} fora dos campos selecionados` });
-      }
-    });
-    return { ok: invalidos.length === 0, invalidos, padraoEsperado };
-  }
-
-  // Ensino Fundamental
-  const n = anoNum(anoEscolar);
-  if (n < 1 || n > 9) {
-    // sem ano confiável → não invalidamos por ano, só por formato
-    lista.forEach((h, i) => {
-      const cod = (h?.codigo || "").trim().toUpperCase();
-      if (!/^EF\d{2}[A-Z]{2}\d{2}$/.test(cod)) {
-        invalidos.push({ indice: i, codigo: cod, motivo: "formato EF inválido" });
-      }
-    });
-    return { ok: invalidos.length === 0, invalidos, padraoEsperado };
-  }
-  const anoStr = n.toString().padStart(2, "0");
-  const areasPermitidas = disciplinas.flatMap((d) => AREA_EF[d] || []);
-  padraoEsperado = `EF${anoStr}${
-    areasPermitidas.length ? "(" + areasPermitidas.join("|") + ")" : "<área>"
-  }<nn>`;
-
-  lista.forEach((h, i) => {
-    const cod = (h?.codigo || "").trim().toUpperCase();
-    const m = cod.match(/^EF(\d{2})([A-Z]{2})(\d{2})$/);
-    if (!m) return invalidos.push({ indice: i, codigo: cod, motivo: "formato EF inválido" });
-    if (m[1] !== anoStr) return invalidos.push({ indice: i, codigo: cod, motivo: `ano ${m[1]} ≠ ${anoStr}` });
-    if (areasPermitidas.length && !areasPermitidas.includes(m[2])) {
-      return invalidos.push({ indice: i, codigo: cod, motivo: `área ${m[2]} fora das disciplinas selecionadas` });
-    }
-  });
-
-  return { ok: invalidos.length === 0, invalidos, padraoEsperado };
+/** Avaliação simples a partir do objetivo, usada quando o modelo não devolve uma. */
+export function avaliacaoPeloObjetivo(objetivo: string): string {
+  const alvo = objetivo.trim().replace(/[.!\s]+$/, "");
+  const meta = alvo ? alvo.charAt(0).toLowerCase() + alvo.slice(1) : "realizar a proposta da aula";
+  return [
+    `Durante a aula, observe se cada aluno consegue ${meta}.`,
+    `Anote no diário quem já faz sozinho, quem faz com ajuda e quem ainda não faz, com um exemplo do que cada um produziu ou disse.`,
+    `O objetivo foi alcançado se, no fechamento, a maioria da turma consegue mostrar isso sem ajuda.`,
+  ].join(" ");
 }

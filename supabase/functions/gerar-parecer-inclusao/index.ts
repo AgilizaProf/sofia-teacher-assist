@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { callAI, aiErrorResponse, corsHeaders as cors, parseAiJson } from "../_shared/sofia-router.ts";
 import { userIdFromAuthHeader } from "../_shared/ai-budget.ts";
+import { CUSTOS, cobrarCreditos, descricaoCobranca, respostaSemLogin } from "../_shared/cobranca.ts";
 import { matchAnoCurriculo } from "../_shared/matchAno.ts";
 import { sanitizarTextoSofia } from "../_shared/sanitize-texto.ts";
 
@@ -11,6 +12,7 @@ serve(async (req) => {
 
   try {
     const userId = await userIdFromAuthHeader(req.headers.get("Authorization"));
+    if (!userId) return respostaSemLogin(cors);
     const body = await req.json().catch(() => ({}));
     const {
       aluno = "",
@@ -63,6 +65,12 @@ serve(async (req) => {
       }
       const rf = await callAI({ userId, tipo: "parecer", system: sysFam, user: userFam, json: true, maxTokens: 1200 });
       if (!rf.ok) return aiErrorResponse(rf);
+      if (rf.truncated) {
+        return new Response(
+          JSON.stringify({ ok: false, truncated: true, error: "A resposta veio incompleta. Gere de novo." }),
+          { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
+        );
+      }
       let vf = parseAiJson<{ texto?: string; destaques?: string[] }>(rf.text || "{}");
       if (!vf || !vf.texto) {
         // Fallback: usa o texto bruto da IA como mensagem se o JSON não veio no formato esperado.
@@ -71,7 +79,7 @@ serve(async (req) => {
       }
       if (!vf?.texto) {
         return new Response(
-          JSON.stringify({ ok: false, error: "A IA não retornou texto. Tente novamente." }),
+          JSON.stringify({ ok: false, error: "A Sofia não devolveu texto desta vez. Gere de novo." }),
           { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
         );
       }
@@ -117,7 +125,7 @@ serve(async (req) => {
     const peiRules = temPei
       ? `\n\nINTEGRAÇÃO COM O PEI (regras invioláveis):\n- O aluno POSSUI um Plano Educacional Individualizado (PEI) — utilize-o como referência principal.\n- Compare o desempenho atual do aluno (registros do período) com os OBJETIVOS, METAS e ADAPTAÇÕES definidos no PEI.\n- Para cada objetivo do PEI, indique quando possível se está: (a) ATINGIDO, (b) EM DESENVOLVIMENTO ou (c) PRECISA DE MAIS ATENÇÃO, sempre citando evidências dos registros.\n- NUNCA contradiga adaptações curriculares, avaliativas, metodologias ou recursos já definidos no PEI. Reforce-os.\n- Use a mesma terminologia e linguagem do PEI para manter consistência entre os documentos.\n- Se o desenvolvimento indicar necessidade de ajuste em alguma meta, sugira de forma DISCRETA usando o marcador: "(Sugestão a avaliar com a equipe pedagógica: considerar atualizar a meta X do PEI)".\n- Mostre a EVOLUÇÃO do aluno em relação ao plano pedagógico já definido.${peiAnteriorResumo ? "\n- Há PEI anterior disponível — descreva brevemente a evolução entre os dois períodos." : ""}`
       : "";
-    const sys = `Você é a Sofia, assistente pedagógica especializada em educação inclusiva (Lei 14.254/2021 e BNCC). Gere um parecer descritivo individual, narrativo, em tom profissional e empático, baseado APENAS nos dados reais fornecidos (anamnese, PEI e registros do período). Não invente fatos, datas ou objetivos não citados. Se faltar informação em algum eixo, indique brevemente. Devolva JSON estrito.
+    const sys = `Você é a Sofia, assistente pedagógica especializada em educação inclusiva (LBI, leis de cada diagnóstico e BNCC). Gere um parecer descritivo individual, narrativo, em tom profissional e empático, baseado APENAS nos dados reais fornecidos (anamnese, PEI e registros do período). Não invente fatos, datas ou objetivos não citados. Se faltar informação em algum eixo, indique brevemente. Devolva JSON estrito.
 
 PÚBLICO-ALVO (inviolável): este parecer será LIDO PELA FAMÍLIA do(a) aluno(a) — mãe, pai ou responsável, pessoa leiga em pedagogia. Escreva PARA a família, não apenas sobre o(a) aluno(a).
 
@@ -190,9 +198,12 @@ ${(parecerAnteriorTexto || "").trim() ? `  "evolucao": "1 parágrafo comparando 
   "comunicacao_familias": "1 parágrafo curto pronto para enviar à família"
 }`}`;
 
-    const r = await callAI({ userId, tipo: "parecer", system: sys, user, json: true, maxTokens: 8000 });
+    const r = await callAI({ userId, tipo: "parecer", system: sys, user, json: true, maxTokens: 8000, custoCreditos: CUSTOS.parecer_descritivo });
     if (!r.ok) return aiErrorResponse(r);
     let parecer = parseAiJson<Record<string, unknown>>(r.text || "{}");
+    // Cortado pelo limite de tokens: o app avisa e não grava (N8). O fallback
+    // abaixo continua para o caso de JSON ilegível mas completo.
+    const truncated = !!r.truncated;
     if ((parecer as { _truncated?: boolean })._truncated) {
       console.warn("[gerar-parecer-inclusao] JSON truncado/inválido — devolvendo fallback");
       // Fallback: tenta extrair o conteúdo bruto preservando o formato escolhido.
@@ -221,12 +232,14 @@ ${(parecerAnteriorTexto || "").trim() ? `  "evolucao": "1 parágrafo comparando 
       }
     }
     parecer = sanitizarTextoSofia(parecer) as Record<string, unknown>;
-    return new Response(JSON.stringify({ parecer, model: r.model }), {
+    // A versão para a família (modo "familia", acima) é gratuita, como antes.
+    if (!truncated) await cobrarCreditos(userId, CUSTOS.parecer_descritivo, descricaoCobranca(body, "Parecer descritivo"));
+    return new Response(JSON.stringify({ parecer, truncated, model: r.model }), {
       headers: { ...cors, "Content-Type": "application/json" },
     });
   } catch (e) {
     console.error("[gerar-parecer-inclusao] erro interno", e);
-    return new Response(JSON.stringify({ ok: false, error: "Falha ao gerar parecer.", detail: String((e as Error)?.message || e).slice(0, 500) }), {
+    return new Response(JSON.stringify({ ok: false, error: "A Sofia não conseguiu gerar o parecer agora. Tente de novo em instantes.", detail: String((e as Error)?.message || e).slice(0, 500) }), {
       status: 200, headers: { ...cors, "Content-Type": "application/json" },
     });
   }

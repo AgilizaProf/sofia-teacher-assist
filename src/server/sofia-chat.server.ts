@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { buildSofiaPrompt } from "@/lib/sofia-constitution";
 import { validateSofiaOutput } from "@/lib/sofia-validator";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 export type SofiaIssues = Array<{ term: string; suggestion: string; principle: string }> | null;
@@ -14,7 +15,20 @@ export type SofiaChatInput = {
   routeContext?: string;
   originRoute?: string;
   userContext?: string;
+  /** Foto enviada com a última mensagem (data URL JPEG/PNG/WebP). Não é guardada. */
+  imagem?: string;
 };
+
+/** Conteúdo que o gateway aceita: texto, ou texto + imagem (formato OpenAI). */
+export type GatewayContent =
+  | string
+  | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>;
+
+const MAX_IMAGEM = 6_000_000;
+export function imagemValida(v: unknown): string | undefined {
+  if (typeof v !== "string" || v.length > MAX_IMAGEM) return undefined;
+  return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : undefined;
+}
 
 type Supa = SupabaseClient<Database>;
 
@@ -85,6 +99,7 @@ export function parseChatInput(d: unknown): SofiaChatInput {
     routeContext: str(o.routeContext, 8000),
     originRoute: str(o.originRoute, 200),
     userContext: str(o.userContext, 3000),
+    imagem: imagemValida(o.imagem),
   };
 }
 
@@ -191,6 +206,77 @@ export async function supabaseFromRequest(
   return { supabase, userId: sub };
 }
 
+/** Máximo de chamadas de IA por pessoa em 10 minutos (o mesmo limite das funções de IA). */
+export const CHAT_LIMITE_10MIN = Number(process.env.AI_LIMITE_CHAMADAS_10MIN ?? 40);
+export const MSG_MUITAS_MENSAGENS =
+  "Muitas mensagens em pouco tempo. Espere alguns minutos e tente de novo.";
+
+/**
+ * Limite de ritmo do chat. Antes o chat não tinha limite: uma conta (mesmo
+ * sem créditos) podia mandar pedidos sem parar, e cada um custa uma chamada
+ * à IA. Agora cada mensagem entra em `ai_usage` (tabela que só o servidor
+ * grava, então apagar conversas não zera a contagem) e, passando do limite
+ * em 10 minutos, a Sofia pede para esperar.
+ * Se a consulta falhar, deixa passar (não trava a professora por instabilidade).
+ */
+export async function limitarRitmoChat(userId: string): Promise<void> {
+  let total = 0;
+  try {
+    const desde = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { count, error } = await supabaseAdmin
+      .from("ai_usage")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .gte("created_at", desde);
+    if (error) {
+      console.warn("[sofia.chat] contagem de ritmo falhou:", error.message);
+      return;
+    }
+    total = count ?? 0;
+  } catch (e) {
+    console.warn("[sofia.chat] contagem de ritmo falhou:", e);
+    return;
+  }
+  if (total >= CHAT_LIMITE_10MIN) throw new SofiaChatError(MSG_MUITAS_MENSAGENS, 429);
+  try {
+    const { error } = await supabaseAdmin
+      .from("ai_usage")
+      .insert({ user_id: userId, provider: "google", model: "chat", task: "chat_sofia" });
+    if (error) console.warn("[sofia.chat] registro de uso falhou:", error.message);
+  } catch (e) {
+    console.warn("[sofia.chat] registro de uso falhou:", e);
+  }
+}
+
+export const MSG_SEM_CREDITOS =
+  "Seus créditos acabaram. Recarregue ou aguarde a renovação do plano para continuar falando com a Sofia.";
+
+/**
+ * Sem créditos, sem chat. O app já avisava antes de enviar, mas a regra só
+ * existia na tela: quem chamasse a rota direto conversava com saldo zero.
+ * Lê o saldo com o login da própria professora (mesma função que o app usa).
+ * Se a consulta falhar, deixa passar (não trava a professora por instabilidade).
+ */
+export async function exigirSaldoChat(supabase: Supa, userId: string): Promise<void> {
+  let disponiveis: number | null = null;
+  try {
+    const { data, error } = await supabase.rpc(
+      "garantir_creditos_usuario" as never,
+      { _user_id: userId } as never,
+    );
+    if (error) {
+      console.warn("[sofia.chat] consulta de saldo falhou:", error.message);
+      return;
+    }
+    const d = (data as { creditos_disponiveis?: unknown } | null)?.creditos_disponiveis;
+    if (typeof d === "number") disponiveis = d;
+  } catch (e) {
+    console.warn("[sofia.chat] consulta de saldo falhou:", e);
+    return;
+  }
+  if (disponiveis !== null && disponiveis <= 0) throw new SofiaChatError(MSG_SEM_CREDITOS, 402);
+}
+
 /** Garante a conversa, grava a mensagem do usuário e monta o pedido para a IA. */
 export async function prepareSofiaChat(supabase: Supa, userId: string, data: SofiaChatInput) {
   if (data.messages.length === 0)
@@ -198,6 +284,8 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
   if (data.messages[data.messages.length - 1].role !== "user") {
     throw new SofiaChatError("A última mensagem precisa ser sua.", 400);
   }
+  await exigirSaldoChat(supabase, userId);
+  await limitarRitmoChat(userId);
 
   let conversationId = data.conversationId ?? null;
   const ctxJson = {
@@ -259,16 +347,24 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
   const history = trimHistory(data.messages);
   const lastUser = history[history.length - 1]?.content ?? "";
   const model = pickModel(lastUser);
-  const chatMessages = [
+  const chatMessages: Array<{ role: "system" | "user" | "assistant"; content: GatewayContent }> = [
     { role: "system" as const, content: buildSystemPrompt(data.routeContext, data.userContext) },
-    ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
+    ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content as GatewayContent })),
   ];
+  // A foto vai junto só da última pergunta (o histórico guarda só o texto).
+  if (data.imagem && chatMessages.length > 1) {
+    const ultima = chatMessages[chatMessages.length - 1];
+    ultima.content = [
+      { type: "text", text: String(ultima.content) },
+      { type: "image_url", image_url: { url: data.imagem } },
+    ];
+  }
   return { conversationId: conversationId as string, chatMessages, model };
 }
 
 export function gatewayBody(
   model: string,
-  messages: Array<{ role: string; content: string }>,
+  messages: Array<{ role: string; content: GatewayContent }>,
   stream: boolean,
 ) {
   return JSON.stringify({
@@ -280,25 +376,79 @@ export function gatewayBody(
   });
 }
 
+/** Tempo máximo sem nenhum dado do gateway (início da resposta ou entre pedaços). */
+export const GATEWAY_IDLE_TIMEOUT_MS = 90_000;
+/** Sem streaming, a resposta inteira chega de uma vez: dá mais tempo. */
+const GATEWAY_TOTAL_TIMEOUT_MS = 150_000;
+export const MSG_TEMPO_ESGOTADO = "A Sofia demorou demais para responder. Tente de novo.";
+
+/**
+ * Chama o gateway de IA. Com `stream`, o tempo limite vale até chegar a
+ * resposta (os pedaços seguintes são vigiados por `lerComTempoLimite`).
+ * `signal` cancela a chamada (por exemplo, quando a professora para a
+ * resposta ou fecha a página).
+ */
 export async function callGateway(
   model: string,
-  messages: Array<{ role: string; content: string }>,
+  messages: Array<{ role: string; content: GatewayContent }>,
   stream: boolean,
+  signal?: AbortSignal,
 ) {
   const target = aiTarget(model);
   if (!target.apiKey)
     throw new SofiaChatError("A Sofia está sem a chave de IA configurada no servidor.", 500);
-  const res = await fetch(target.url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${target.apiKey}` },
-    body: gatewayBody(target.model, messages, stream),
-  });
+  const ctrl = new AbortController();
+  let estourou = false;
+  const timer = setTimeout(
+    () => {
+      estourou = true;
+      ctrl.abort();
+    },
+    stream ? GATEWAY_IDLE_TIMEOUT_MS : GATEWAY_TOTAL_TIMEOUT_MS,
+  );
+  const repassar = () => ctrl.abort();
+  if (signal) {
+    if (signal.aborted) ctrl.abort();
+    else signal.addEventListener("abort", repassar, { once: true });
+  }
+  let res: Response;
+  try {
+    res = await fetch(GATEWAY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: gatewayBody(model, messages, stream),
+      signal: ctrl.signal,
+    });
+    // Sem streaming, o corpo também precisa chegar dentro do prazo.
+    if (!stream && res.ok) {
+      const txt = await res.text();
+      res = new Response(txt, { status: res.status, headers: res.headers });
+    }
+  } catch (err) {
+    if (estourou) throw new SofiaChatError(MSG_TEMPO_ESGOTADO, 504);
+    if (signal?.aborted) throw new SofiaChatError("Resposta interrompida.", 499);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+  // Depois que a resposta começou, `signal` continua ligado a `ctrl`:
+  // cancelar também interrompe a leitura do corpo.
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     console.error(`[sofia.chat] gateway ${res.status}: ${text.slice(0, 300)}`);
     throw new SofiaChatError(friendlyGatewayError(res.status), res.status);
   }
   return res;
+}
+
+/**
+ * A resposta parou antes do fim? O gateway (formato OpenAI) usa "length";
+ * o Gemini pode mandar "MAX_TOKENS". Filtro de conteúdo também corta o texto.
+ * Sem finish_reason não dá para saber: tratamos como completa.
+ */
+export function isTruncatedFinish(finish: string | null): boolean {
+  if (!finish) return false;
+  return /^(length|max_tokens|content_filter|safety|recitation)$/i.test(finish);
 }
 
 /** Valida a resposta final, grava no banco e devolve o que o app mostra. */
@@ -333,6 +483,46 @@ export async function finalizeSofiaChat(
     conversationId,
     content: validation.sanitized,
     issues,
-    truncated: finishReason === "length",
+    truncated: isTruncatedFinish(finishReason),
   };
+}
+
+/** Respostas com 1500+ caracteres contam como geração longa (CUSTOS.chat_sofia_longa). */
+export const CHAT_LIMIAR_LONGA = 1500;
+export const CHAT_CUSTO_LONGA = 5;
+
+/**
+ * Cobrança do chat, feita no servidor (antes era o navegador que descontava,
+ * e quem chamasse a rota direto conversava de graça):
+ * - geração longa: 5 créditos nesta mensagem;
+ * - chat curto: registrar_mensagem_sofia (1 crédito a cada 10 mensagens).
+ * Roda com o login da própria professora; as funções do banco conferem
+ * auth.uid(). Nunca lança: uma falha fica no log e não apaga a resposta.
+ */
+export async function cobrarMensagemChat(
+  supabase: Supa,
+  userId: string,
+  texto: string,
+): Promise<void> {
+  try {
+    if (texto.trim().length >= CHAT_LIMIAR_LONGA) {
+      const { error } = await supabase.rpc(
+        "consumir_creditos" as never,
+        {
+          _user_id: userId,
+          _quantidade: CHAT_CUSTO_LONGA,
+          _descricao: "Chat — geração longa",
+        } as never,
+      );
+      if (error) console.warn("[sofia.chat] cobrança (longa) falhou:", error.message);
+    } else {
+      const { error } = await supabase.rpc(
+        "registrar_mensagem_sofia" as never,
+        { _user_id: userId } as never,
+      );
+      if (error) console.warn("[sofia.chat] cobrança (mensagem) falhou:", error.message);
+    }
+  } catch (e) {
+    console.warn("[sofia.chat] cobrança falhou:", e);
+  }
 }

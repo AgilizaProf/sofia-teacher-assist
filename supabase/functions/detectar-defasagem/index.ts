@@ -1,11 +1,13 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { callAI, aiErrorResponse, corsHeaders as cors } from "../_shared/sofia-router.ts";
 import { userIdFromAuthHeader } from "../_shared/ai-budget.ts";
+import { respostaSemLogin } from "../_shared/cobranca.ts";
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
     const userId = await userIdFromAuthHeader(req.headers.get("Authorization"));
+    if (!userId) return respostaSemLogin(cors);
     const body = await req.json().catch(() => ({}));
     const {
       ano = "",
@@ -43,13 +45,16 @@ Responda APENAS em JSON:
     const r = await callAI({ userId, tipo: "trilha_defasagem", system: sys, user, json: true });
     if (!r.ok) return aiErrorResponse(r);
     let result: Record<string, unknown> = {};
-    try { result = JSON.parse(r.text || "{}"); } catch { result = { erro: "JSON inválido", raw: r.text }; }
-    return new Response(JSON.stringify({ ...result, model: r.model }), {
+    let truncated = !!r.truncated;
+    try { result = JSON.parse(r.text || "{}"); } catch { result = {}; truncated = true; }
+    return new Response(JSON.stringify({ ...result, truncated, model: r.model }), {
       headers: { ...cors, "Content-Type": "application/json" },
     });
   } catch (e) {
-    return new Response(JSON.stringify({ error: String((e as Error)?.message || e) }), {
-      status: 200, headers: { ...cors, "Content-Type": "application/json" },
-    });
+    console.error("[detectar-defasagem] erro interno", e);
+    return new Response(
+      JSON.stringify({ ok: false, error: "A Sofia não conseguiu analisar agora. Tente de novo em instantes.", detail: String((e as Error)?.message || e).slice(0, 500) }),
+      { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
+    );
   }
 });

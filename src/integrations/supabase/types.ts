@@ -266,6 +266,45 @@ export type Database = {
         }
         Relationships: []
       }
+      biblioteca_itens: {
+        Row: {
+          ano_escolar: number | null
+          ano_letivo: number | null
+          componente: string | null
+          criado_em: string
+          habilidades: string[]
+          id: string
+          ref_id: string | null
+          tipo: string
+          titulo: string
+          user_id: string
+        }
+        Insert: {
+          ano_escolar?: number | null
+          ano_letivo?: number | null
+          componente?: string | null
+          criado_em?: string
+          habilidades?: string[]
+          id?: string
+          ref_id?: string | null
+          tipo: string
+          titulo?: string
+          user_id: string
+        }
+        Update: {
+          ano_escolar?: number | null
+          ano_letivo?: number | null
+          componente?: string | null
+          criado_em?: string
+          habilidades?: string[]
+          id?: string
+          ref_id?: string | null
+          tipo?: string
+          titulo?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       cancellation_feedback: {
         Row: {
           ciclo: string | null
@@ -328,6 +367,7 @@ export type Database = {
           ano_referencia: number
           ciclo_snapshot: string | null
           created_at: string
+          creditos_bonus_persistente: number
           creditos_totais: number
           creditos_utilizados: number
           data_renovacao: string
@@ -344,6 +384,7 @@ export type Database = {
           ano_referencia: number
           ciclo_snapshot?: string | null
           created_at?: string
+          creditos_bonus_persistente?: number
           creditos_totais?: number
           creditos_utilizados?: number
           data_renovacao?: string
@@ -360,6 +401,7 @@ export type Database = {
           ano_referencia?: number
           ciclo_snapshot?: string | null
           created_at?: string
+          creditos_bonus_persistente?: number
           creditos_totais?: number
           creditos_utilizados?: number
           data_renovacao?: string
@@ -1132,6 +1174,50 @@ export type Database = {
           },
         ]
       }
+      promo_code_resgates: {
+        Row: {
+          created_at: string
+          promo_code_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          promo_code_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          promo_code_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "promo_code_resgates_promo_code_id_fkey"
+            columns: ["promo_code_id"]
+            isOneToOne: false
+            referencedRelation: "promo_codes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      promo_code_tentativas: {
+        Row: {
+          created_at: string
+          id: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: never
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          user_id?: string
+        }
+        Relationships: []
+      }
       promo_codes: {
         Row: {
           active: boolean
@@ -1214,10 +1300,15 @@ export type Database = {
           plan: string
           purchased_at: string
           referral_code: string
+          referred_bonus_credits: number
           referred_bonus_days: number
+          referred_credited: boolean
           referred_user_id: string
+          referrer_bonus_credits: number
           referrer_bonus_days: number
+          referrer_credited: boolean
           referrer_user_id: string
+          source: string
         }
         Insert: {
           created_at?: string
@@ -1228,10 +1319,15 @@ export type Database = {
           plan: string
           purchased_at?: string
           referral_code: string
+          referred_bonus_credits?: number
           referred_bonus_days: number
+          referred_credited?: boolean
           referred_user_id: string
+          referrer_bonus_credits?: number
           referrer_bonus_days: number
+          referrer_credited?: boolean
           referrer_user_id: string
+          source?: string
         }
         Update: {
           created_at?: string
@@ -1242,10 +1338,15 @@ export type Database = {
           plan?: string
           purchased_at?: string
           referral_code?: string
+          referred_bonus_credits?: number
           referred_bonus_days?: number
+          referred_credited?: boolean
           referred_user_id?: string
+          referrer_bonus_credits?: number
           referrer_bonus_days?: number
+          referrer_credited?: boolean
           referrer_user_id?: string
+          source?: string
         }
         Relationships: []
       }
@@ -1799,6 +1900,51 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_entradas: {
+        Row: {
+          aluno_id: string | null
+          aluno_nome: string | null
+          confirmado_em: string | null
+          destino_final: string | null
+          destino_sugerido: string | null
+          id: string
+          payload: Json
+          recebido_em: string
+          status: string
+          texto: string
+          tipo: string
+          user_id: string
+        }
+        Insert: {
+          aluno_id?: string | null
+          aluno_nome?: string | null
+          confirmado_em?: string | null
+          destino_final?: string | null
+          destino_sugerido?: string | null
+          id?: string
+          payload?: Json
+          recebido_em?: string
+          status?: string
+          texto?: string
+          tipo?: string
+          user_id: string
+        }
+        Update: {
+          aluno_id?: string | null
+          aluno_nome?: string | null
+          confirmado_em?: string | null
+          destino_final?: string | null
+          destino_sugerido?: string | null
+          id?: string
+          payload?: Json
+          recebido_em?: string
+          status?: string
+          texto?: string
+          tipo?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -1811,6 +1957,14 @@ export type Database = {
           _motivo: string
           _user_id: string
         }
+        Returns: Json
+      }
+      adicionar_creditos_bonus_persistente: {
+        Args: { _descricao: string; _quantidade: number; _user_id: string }
+        Returns: Json
+      }
+      admin_conceder_indicacao: {
+        Args: { _plan: string; _referred: string; _referrer: string }
         Returns: Json
       }
       admin_grant_pro: {
@@ -1835,11 +1989,16 @@ export type Database = {
         Returns: Json
       }
       cleanup_old_sofia_conversations: { Args: never; Returns: undefined }
+      conceder_acesso_bonus_dias: {
+        Args: { _dias: number; _user_id: string }
+        Returns: string
+      }
       consumir_creditos: {
         Args: { _descricao: string; _quantidade: number; _user_id: string }
         Returns: Json
       }
       ensure_referral_code: { Args: { _uid: string }; Returns: string }
+      expire_referral_bonus_subscriptions: { Args: never; Returns: number }
       garantir_creditos_usuario: { Args: { _user_id: string }; Returns: Json }
       has_role: {
         Args: {
@@ -1861,7 +2020,12 @@ export type Database = {
           url_mensal: string
         }[]
       }
+      referral_code_exists: { Args: { _code: string }; Returns: boolean }
       registrar_mensagem_sofia: { Args: { _user_id: string }; Returns: Json }
+      reordenar_semanas_trilha: {
+        Args: { _ordem: string[]; _trilha_id: string }
+        Returns: undefined
+      }
       touch_last_seen: { Args: never; Returns: undefined }
     }
     Enums: {
@@ -1881,12 +2045,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1910,11 +2074,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1935,11 +2099,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1960,11 +2124,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1977,11 +2141,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

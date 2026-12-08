@@ -1,6 +1,38 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { userIdFromAuthHeader } from "../_shared/ai-budget.ts";
+import { userIdFromAuthHeader, isBudgetExceeded } from "../_shared/ai-budget.ts";
+import { CUSTOS, cobrarCreditos, descricaoCobranca } from "../_shared/cobranca.ts";
+
+const PREFIXO_COBRANCA = "Anexo de Rede";
+const JANELA_REPROCESSO_DIAS = 7;
+const MAX_REPROCESSOS_GRATIS = 3;
+
+/**
+ * Tentar de novo depois de um erro é grátis, mas só até 3 vezes nos 7 dias
+ * seguintes a um envio pago. Fora disso, cada leitura custa CUSTOS.anexar_rede.
+ * (O status do registro não serve para decidir: a professora pode alterá-lo.)
+ */
+async function reprocessoGratis(userId: string): Promise<boolean> {
+  const desde = new Date(Date.now() - JANELA_REPROCESSO_DIAS * 86_400_000).toISOString();
+  const { data: pago } = await admin
+    .from("creditos_historico")
+    .select("created_at")
+    .eq("user_id", userId)
+    .eq("tipo", "uso")
+    .like("descricao", `${PREFIXO_COBRANCA}%`)
+    .gte("created_at", desde)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!pago) return false;
+  const { count } = await admin
+    .from("ai_usage")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("task", "processar-curriculo-reprocesso")
+    .gte("created_at", pago.created_at);
+  return (count ?? 0) < MAX_REPROCESSOS_GRATIS;
+}
 import { corsHeaders as cors } from "../_shared/sofia-router.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -190,7 +222,7 @@ OUTRAS REGRAS:
 
     if (!geminiRes.ok) {
       const err = await geminiRes.text();
-      await admin.from("user_curriculo_municipal").update({ status: "erro", erro_msg: `IA indisponível: ${err.slice(0, 200)}` }).eq("id", curriculo_id);
+      await admin.from("user_curriculo_municipal").update({ status: "erro", erro_msg: "A Sofia não conseguiu ler o documento agora. Tente enviar de novo em alguns minutos." }).eq("id", curriculo_id);
       return;
     }
 
@@ -263,7 +295,7 @@ OUTRAS REGRAS:
     console.log(`[processar-curriculo:bg] concluído curriculo_id=${curriculo_id} habilidades=${habilidades.length}`);
   } catch (e) {
     console.error(`[processar-curriculo:bg] erro:`, e);
-    await admin.from("user_curriculo_municipal").update({ status: "erro", erro_msg: (e as Error)?.message?.slice(0, 200) || "Erro interno no processamento." }).eq("id", curriculo_id);
+    await admin.from("user_curriculo_municipal").update({ status: "erro", erro_msg: "A Sofia não conseguiu ler o documento agora. Tente enviar de novo em alguns minutos." }).eq("id", curriculo_id);
   }
 }
 
@@ -272,15 +304,20 @@ serve(async (req) => {
 
   try {
     const userId = await userIdFromAuthHeader(req.headers.get("Authorization"));
-    if (!userId) return new Response(JSON.stringify({ error: "Não autenticado." }), { status: 401, headers: cors });
+    if (!userId) return new Response(JSON.stringify({ ok: false, error: "Sua sessão expirou. Entre de novo e tente outra vez." }), { status: 200, headers: { ...cors, "Content-Type": "application/json" } });
 
     const body = await req.json().catch(() => ({}));
     const { curriculo_id, arquivo_path, municipio, ordem } = body as { curriculo_id: string; arquivo_path: string; municipio: string; ordem?: number };
     const ordemValida: 1 | 2 = ordem === 2 ? 2 : 1;
     console.log(`[processar-curriculo] curriculo_id=${curriculo_id} ordem=${ordemValida}`);
 
+    // O arquivo precisa ser da própria professora (curriculo-<id da conta>-<ordem>.pdf).
+    if (typeof arquivo_path === "string" && arquivo_path && !arquivo_path.startsWith(`curriculo-${userId}-`)) {
+      return new Response(JSON.stringify({ ok: false, error: "Não encontrei este currículo. Envie o PDF de novo." }), { status: 200, headers: { ...cors, "Content-Type": "application/json" } });
+    }
+
     if (!curriculo_id || !arquivo_path) {
-      return new Response(JSON.stringify({ error: "Parâmetros inválidos." }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ ok: false, error: "Não consegui identificar o arquivo enviado. Envie de novo." }), { status: 200, headers: { ...cors, "Content-Type": "application/json" } });
     }
 
     // Verificar ownership
@@ -291,7 +328,7 @@ serve(async (req) => {
       .eq("user_id", userId)
       .maybeSingle();
     if (!ownerCheck) {
-      return new Response(JSON.stringify({ error: "Currículo não encontrado." }), { status: 404, headers: { ...cors, "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ ok: false, error: "Não encontrei este currículo. Envie o PDF de novo." }), { status: 200, headers: { ...cors, "Content-Type": "application/json" } });
     }
 
     // Confirmar que o arquivo existe (HEAD via createSignedUrl barato seria overkill; tenta listar)
@@ -299,9 +336,29 @@ serve(async (req) => {
     const fname = arquivo_path.includes("/") ? arquivo_path.substring(arquivo_path.lastIndexOf("/") + 1) : arquivo_path;
     const { data: listed } = await admin.storage.from("documentos-professor").list(folder, { search: fname });
     if (!listed || !listed.some((f) => f.name === fname)) {
-      await admin.from("user_curriculo_municipal").update({ status: "erro", erro_msg: "Arquivo não encontrado no storage." }).eq("id", curriculo_id);
-      return new Response(JSON.stringify({ error: "Arquivo não encontrado." }), { status: 404, headers: { ...cors, "Content-Type": "application/json" } });
+      await admin.from("user_curriculo_municipal").update({ status: "erro", erro_msg: "Não encontrei o arquivo enviado. Envie o PDF de novo." }).eq("id", curriculo_id);
+      return new Response(JSON.stringify({ ok: false, error: "Não encontrei o arquivo enviado. Envie o PDF de novo." }), { status: 200, headers: { ...cors, "Content-Type": "application/json" } });
     }
+
+    // Cobrança no servidor: envio novo custa CUSTOS.anexar_rede; tentar de novo
+    // após erro é grátis dentro do limite de reprocessoGratis().
+    const gratis = (body as { reprocessar?: unknown }).reprocessar === true && (await reprocessoGratis(userId));
+    if (!gratis) {
+      const saldo = await isBudgetExceeded(userId);
+      if (saldo.erro) {
+        return new Response(JSON.stringify({ ok: false, creditCheckFailed: true, error: "Não consegui conferir seus créditos agora. Tente de novo em instantes." }), { status: 200, headers: { ...cors, "Content-Type": "application/json" } });
+      }
+      if (saldo.creditos < CUSTOS.anexar_rede) {
+        return new Response(JSON.stringify({ ok: false, blocked: true, error: `Créditos insuficientes para esta ação (precisa de ${CUSTOS.anexar_rede}, você tem ${saldo.creditos}).` }), { status: 200, headers: { ...cors, "Content-Type": "application/json" } });
+      }
+      await cobrarCreditos(userId, CUSTOS.anexar_rede, descricaoCobranca(body, `${PREFIXO_COBRANCA} — ${String(municipio || "").slice(0, 80)}`));
+    } else {
+      await admin.from("ai_usage").insert({
+        user_id: userId, provider: "google", model: "-", task: "processar-curriculo-reprocesso",
+        input_tokens: 0, output_tokens: 0, cost_brl: 0,
+      });
+    }
+    await admin.from("user_curriculo_municipal").update({ status: "processando", erro_msg: null }).eq("id", curriculo_id);
 
     // Fire and forget: processa em background
     const processamento = processarComGemini(curriculo_id, arquivo_path, municipio, ordemValida, userId);
@@ -318,8 +375,9 @@ serve(async (req) => {
     );
 
   } catch (e) {
+    console.error("[processar-curriculo] erro interno", e);
     return new Response(
-      JSON.stringify({ error: (e as Error)?.message || "Erro interno." }),
+      JSON.stringify({ ok: false, error: "A Sofia não conseguiu receber o documento agora. Tente de novo em instantes.", detail: String((e as Error)?.message || e).slice(0, 500) }),
       { status: 200, headers: { ...cors, "Content-Type": "application/json" } }
     );
   }
