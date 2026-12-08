@@ -1,25 +1,30 @@
 # Sair do Lovable: o que este código já suporta
 
 Tudo aqui é **desligado por padrão**. Enquanto nada for configurado, o app
-continua exatamente como hoje no Lovable.
+continua exatamente como hoje.
+
+O app fica na **Cloudflare** (worker `agilizaprof`), que já o monta e publica
+a cada mudança no GitHub.
 
 ## Como cada parte é ligada
 
 | Parte | Como liga | Onde |
 |---|---|---|
-| Build para a Vercel | Automático quando o build roda na Vercel (`VERCEL=1`) ou com `DEPLOY_TARGET=vercel` | `vite.config.ts`, `vercel.json` |
-| IA direto no Google (sem o gateway do Lovable) | `AI_PROVIDER=google` + `GOOGLE_API_KEY` | Vercel (chat da Sofia) e segredos das funções no Supabase |
-| Login Google/Apple direto pelo Supabase | `VITE_OAUTH_DIRECT=true` no build + provedores ligados no painel do Supabase | Vercel |
+| Build sem nenhum pacote do Lovable | `BUILD_SEM_LOVABLE=1` no build. Gera a mesma saída (`.output`, cloudflare-module) | Variáveis de build do worker na Cloudflare |
+| IA direto no Google (sem o gateway do Lovable) | `AI_PROVIDER=google` + `GOOGLE_API_KEY` | Secrets do worker (chat da Sofia) e segredos das funções no Supabase |
+| Login Google/Apple direto pelo Supabase | `VITE_OAUTH_DIRECT=true` no build + provedores ligados no Supabase novo | Variáveis de build do worker |
 
-## Variáveis na Vercel
+`avaliar-alfabetizacao`, `processar-curriculo`, `processar-calendario` e as
+sugestões da Sofia já usam o Google direto quando `GOOGLE_API_KEY` existe.
 
-- `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`
-- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-- `AI_PROVIDER=google`, `GOOGLE_API_KEY`
-- `VITE_OAUTH_DIRECT=true`
-- `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`
-- `AI_MONTHLY_LIMIT_BRL`, `CREDITS_PER_BRL`, `USD_BRL_RATE` (mesmos valores de hoje)
-- Opcionais: `SOFIA_CHAT_MODEL`, `SOFIA_CHAT_MODEL_DOCS` (sem o prefixo `google/` não é preciso; o código remove)
+## Na virada (Cloudflare)
+
+- Build: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`
+  apontando para o Supabase novo, `VITE_OAUTH_DIRECT=true`, `BUILD_SEM_LOVABLE=1`.
+- `wrangler.jsonc`: trocar `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e os `VITE_*` para o projeto novo.
+- Secrets do worker: `SUPABASE_SERVICE_ROLE_KEY` (do projeto novo), `AI_PROVIDER=google`,
+  `GOOGLE_API_KEY`, `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `AI_MONTHLY_LIMIT_BRL`,
+  `CREDITS_PER_BRL`, `USD_BRL_RATE`.
 
 ## Segredos das funções no Supabase novo
 
@@ -29,7 +34,7 @@ continua exatamente como hoje no Lovable.
 ## Login social no Supabase novo
 
 - Authentication → URL Configuration: Site URL `https://agilizaprof.app.br`, e
-  `https://agilizaprof.app.br/auth/callback` (mais o endereço de teste da Vercel) em Redirect URLs.
+  `https://agilizaprof.app.br/auth/callback` (mais o endereço de teste) em Redirect URLs.
 - Authentication → Providers → Google: Client ID e Secret criados no Google Cloud,
   com o callback `https://<projeto>.supabase.co/auth/v1/callback`.
 - Apple: só se for mantido o login com Apple (exige conta Apple Developer).

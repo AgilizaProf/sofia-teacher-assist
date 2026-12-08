@@ -1,5 +1,5 @@
 import { defineConfig as defineLovableConfig } from "@lovable.dev/vite-tanstack-config";
-import { defineConfig as defineViteConfig } from "vite";
+import { defineConfig as defineViteConfig, loadEnv } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -8,41 +8,52 @@ import { nitro } from "nitro/vite";
 
 /**
  * Dois jeitos de montar o app:
- *  - Na Vercel (a Vercel define VERCEL=1 no build) ou com DEPLOY_TARGET=vercel:
- *    build próprio, sem nada do Lovable, servido pelo Nitro.
- *  - Em qualquer outro lugar (o Lovable): a configuração do Lovable, igual a antes.
- * Assim o app continua publicando no Lovable até a virada.
+ *  - Com BUILD_SEM_LOVABLE=1: build próprio para a Cloudflare, sem nenhum
+ *    pacote do Lovable (é o que vale depois da saída do Lovable).
+ *  - Sem a variável: a configuração do Lovable, igual a antes.
+ * Os dois geram a mesma saída (.output, preset cloudflare-module).
  */
-const isVercel = !!process.env.VERCEL || process.env.DEPLOY_TARGET === "vercel";
+const semLovable = process.env.BUILD_SEM_LOVABLE === "1";
 
-const vercelConfig = defineViteConfig({
-  plugins: [
-    tailwindcss(),
-    tsconfigPaths({ projects: ["./tsconfig.json"] }),
-    tanstackStart({
-      importProtection: {
-        behavior: "error",
-        client: { files: ["**/server/**"], specifiers: ["server-only"] },
-      },
-    }),
-    nitro({ preset: "vercel" }),
-    viteReact(),
-  ],
-  resolve: {
-    alias: { "@": "/src" },
-    dedupe: [
-      "react",
-      "react-dom",
-      "react/jsx-runtime",
-      "react/jsx-dev-runtime",
-      "@tanstack/react-query",
-      "@tanstack/query-core",
+const configPropria = defineViteConfig(({ mode }) => {
+  // Mesmo comportamento do Lovable: as variáveis VITE_* entram no código.
+  const env = loadEnv(mode, process.cwd(), "VITE_");
+  const define = Object.fromEntries(
+    Object.entries(env).map(([k, v]) => [`import.meta.env.${k}`, JSON.stringify(v)]),
+  );
+  return {
+    define,
+    plugins: [
+      tailwindcss(),
+      tsconfigPaths({ projects: ["./tsconfig.json"] }),
+      tanstackStart({
+        importProtection: {
+          behavior: "error",
+          client: { files: ["**/server/**"], specifiers: ["server-only"] },
+        },
+      }),
+      nitro({
+        preset: "cloudflare-module",
+        cloudflare: { nodeCompat: true, deployConfig: true },
+      }),
+      viteReact(),
     ],
-  },
-  server: { host: "::", port: 8080 },
+    resolve: {
+      alias: { "@": `${process.cwd()}/src` },
+      dedupe: [
+        "react",
+        "react-dom",
+        "react/jsx-runtime",
+        "react/jsx-dev-runtime",
+        "@tanstack/react-query",
+        "@tanstack/query-core",
+      ],
+    },
+    server: { host: "::", port: 8080 },
+  };
 });
 
-const lovableConfig = defineLovableConfig({
+const configLovable = defineLovableConfig({
   plugins: [tailwindcss(), tsconfigPaths()],
   vite: {
     resolve: {
@@ -56,4 +67,4 @@ const lovableConfig = defineLovableConfig({
   },
 });
 
-export default isVercel ? vercelConfig : lovableConfig;
+export default semLovable ? configPropria : configLovable;

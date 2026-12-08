@@ -97,7 +97,7 @@ serve(async (req) => {
       : "https://ai.gateway.lovable.dev/v1/chat/completions";
     const IA_MODELO = IA_DIRETO ? "gemini-2.5-flash" : "google/gemini-2.5-flash";
     if (!KEY) {
-      console.error("[gerar-atividade] LOVABLE_API_KEY ausente");
+      console.error(`[gerar-atividade] ${IA_DIRETO ? "GOOGLE_API_KEY" : "LOVABLE_API_KEY"} ausente`);
       return new Response(
         JSON.stringify({ ok: false, error: "A Sofia está temporariamente indisponível. Já fomos avisados." }),
         { status: 200, headers: { ...cors, "Content-Type": "application/json" } },
