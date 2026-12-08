@@ -1,0 +1,51 @@
+name: Migracao do banco (Lovable -> Supabase proprio)
+
+# Roda só quando o arquivo .github/migracao/pedido.txt muda no ramo da
+# migração. O repositório é público: nenhum passo imprime dados do banco,
+# só nomes de tabelas, contagens e "ok/falhou".
+on:
+  push:
+    branches: [claude/project-thread-lls3io]
+    paths: [".github/migracao/pedido.txt"]
+
+jobs:
+  migrar:
+    runs-on: ubuntu-latest
+    env:
+      BACKUP_URL: ${{ secrets.LOVABLE_BACKUP_URL }}
+      PGPASSWORD: ${{ secrets.RESTORE_DB_PASSWORD }}
+      PGHOST: aws-0-us-west-1.pooler.supabase.com,aws-1-us-west-1.pooler.supabase.com
+      PGPORT: "5432,5432"
+      PGUSER: postgres.gjftrodlmttuyvqnftou
+      PGDATABASE: postgres
+      PGSSLMODE: require
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instala o cliente do Postgres 17
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Baixa a cópia do Lovable
+        run: |
+          [ -n "$BACKUP_URL" ] || { echo "Falta o segredo LOVABLE_BACKUP_URL"; exit 1; }
+          curl -sf "$BACKUP_URL" -o /tmp/banco.backup || { echo "Download falhou (link vencido?)"; exit 1; }
+          ls -l /tmp/banco.backup | awk '{print "Tamanho:", $5, "bytes"}'
+
+      - name: Lista o conteúdo da cópia (sem dados)
+        run: |
+          pg_restore -l /tmp/banco.backup > /tmp/toc.txt
+          echo "== Tipos de objeto por esquema =="
+          grep -v '^;' /tmp/toc.txt | awk '{print $4, $5, $6}' | sort | uniq -c | sort -rn | head -80 || true
+          echo "== Tabelas com dados =="
+          grep ' TABLE DATA ' /tmp/toc.txt | awk '{print $6"."$7}' | sort
+
+      - name: Testa a conexão com o banco novo
+        run: |
+          [ -n "$PGPASSWORD" ] || { echo "Falta o segredo RESTORE_DB_PASSWORD"; exit 1; }
+          psql -tAc "select 'conexao ok, tabelas em public: ' || count(*) from pg_tables where schemaname='public'" 2>/dev/null || echo "conexao falhou"
