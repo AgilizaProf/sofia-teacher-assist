@@ -14,8 +14,8 @@ jobs:
     env:
       BACKUP_URL: ${{ secrets.LOVABLE_BACKUP_URL }}
       PGPASSWORD: ${{ secrets.RESTORE_DB_PASSWORD }}
-      PGHOST: aws-0-us-west-1.pooler.supabase.com,aws-1-us-west-1.pooler.supabase.com
-      PGPORT: "5432,5432"
+      PGHOST: aws-1-us-west-1.pooler.supabase.com
+      PGPORT: "5432"
       PGUSER: postgres.gjftrodlmttuyvqnftou
       PGDATABASE: postgres
       PGSSLMODE: require
@@ -53,9 +53,36 @@ jobs:
 
       - name: Testa a conexão com o banco novo
         run: |
-          [ -n "$PGPASSWORD" ] || { echo "Falta o segredo RESTORE_DB_PASSWORD"; exit 1; }
-          echo "Tamanho da senha: ${#PGPASSWORD} caracteres" >> "$GITHUB_STEP_SUMMARY"
-          for h in aws-0-us-west-1.pooler.supabase.com aws-1-us-west-1.pooler.supabase.com; do
-            echo "== $h ==" >> "$GITHUB_STEP_SUMMARY"
-            (PGHOST=$h PGPORT=5432 psql -tAc "select 'conexao ok, tabelas em public: ' || count(*) from pg_tables where schemaname='public'" 2>&1 | head -3) >> "$GITHUB_STEP_SUMMARY" || true
-          done
+          psql -tAc "select 'conexao ok, tabelas em public: ' || count(*) from pg_tables where schemaname='public'" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Restaura no banco novo
+        run: |
+          pedido=$(cat .github/migracao/pedido.txt)
+          case "$pedido" in restaurar*) ;; *) echo "Pedido: $pedido (só conferência)"; exit 0;; esac
+          ja=$(psql -tAc "select count(*) from pg_tables where schemaname='public'")
+          [ "$ja" = "0" ] || { echo "public já tem $ja tabelas; não restauro por cima" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+          python3 .github/migracao/selecionar.py /tmp/toc.txt > /tmp/sel.list
+          { echo '```'; cat /tmp/resumo-selecao.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          pg_restore --no-owner -L /tmp/sel.list -d postgres /tmp/banco.backup 2> /tmp/erros.txt || true
+          {
+            echo '## Erros do restore (só a primeira linha de cada, cortada)'
+            echo '```'
+            grep -c '^pg_restore: error' /tmp/erros.txt || true
+            grep '^pg_restore: error' /tmp/erros.txt | cut -c1-170 | head -60
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Confere tabela por tabela (cópia x banco novo)
+        run: |
+          {
+            echo '```'
+            printf "%-40s %8s %8s\n" tabela copia banco
+            grep ' TABLE DATA ' /tmp/toc.txt | awk '{print $6"."$7}' | sort | while read t; do
+              case "$t" in public.*|drizzle.*|auth.users|auth.identities|storage.buckets) ;; *) continue;; esac
+              copia=$(pg_restore -a -t "${t#*.}" -n "${t%%.*}" -f - /tmp/banco.backup | awk '/^COPY /{d=1;next} /^\\\.$/{d=0} d{n++} END{print n+0}')
+              banco=$(psql -tAc "select count(*) from $t" 2>/dev/null || echo "-")
+              marca=""; [ "$copia" = "$banco" ] || marca="  <-- diferente"
+              printf "%-40s %8s %8s%s\n" "$t" "$copia" "$banco" "$marca"
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
