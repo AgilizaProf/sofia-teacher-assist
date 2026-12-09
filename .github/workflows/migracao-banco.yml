@@ -72,6 +72,35 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Complementa (contas sociais, buckets, permissões)
+        run: |
+          pedido=$(cat .github/migracao/pedido.txt)
+          case "$pedido" in complementar*) ;; *) echo "Pedido: $pedido (sem complemento)"; exit 0;; esac
+          # 1) Logins por Google/Apple: só entram depois das contas.
+          pg_restore --no-owner -a -n auth -t identities -d postgres /tmp/banco.backup 2>/tmp/e1.txt || true
+          # 2) Buckets que faltam (o documentos-professor já existia).
+          {
+            echo "begin;"
+            echo "create temp table b (like storage.buckets including defaults);"
+            pg_restore -a -n storage -t buckets -f - /tmp/banco.backup | sed -n '/^COPY /,/^\\\.$/p' | sed '1s/^COPY storage\.buckets /COPY b /'
+            echo "insert into storage.buckets select * from b where id <> 'database_export_08_12_26'"
+            echo "  on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;"
+            echo "commit;"
+          } > /tmp/buckets.sql
+          psql -q -f /tmp/buckets.sql 2>/tmp/e2.txt >/dev/null || true
+          # 3) Permissões (GRANT) de novo, sem o papel sandbox_exec, que só existe no Lovable.
+          grep -E '; [0-9]+ [0-9]+ ACL (public|drizzle) ' /tmp/toc.txt > /tmp/acl.list
+          pg_restore --no-owner -L /tmp/acl.list -f - /tmp/banco.backup | grep -v sandbox_exec > /tmp/acl.sql
+          psql -q -f /tmp/acl.sql 2>/tmp/e3.txt >/dev/null || true
+          {
+            echo '## Complemento'
+            echo '```'
+            for f in /tmp/e1.txt /tmp/e2.txt /tmp/e3.txt; do echo "$f: $(grep -ci error $f) erro(s)"; grep -i error $f | cut -c1-170 | head -10; done
+            psql -tAc "select 'buckets: ' || string_agg(id || case when public then ' (publico)' else ' (privado)' end, ', ') from storage.buckets"
+            psql -tAc "select 'tabelas de public sem permissao para authenticated: ' || count(*) from pg_tables t where schemaname='public' and not has_table_privilege('authenticated', format('public.%I', tablename), 'select')"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Confere tabela por tabela (cópia x banco novo)
         run: |
           {
