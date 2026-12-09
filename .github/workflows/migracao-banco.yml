@@ -139,6 +139,25 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Remove regras de storage que sobraram dos testes
+        run: |
+          pedido=$(cat .github/migracao/pedido.txt)
+          case "$pedido" in limpeza*) ;; *) echo "Pedido: $pedido (sem limpeza)"; exit 0;; esac
+          # Estas 8 regras deixavam qualquer conta ler e apagar os documentos de
+          # todos os professores. As regras certas ("Users can ... own" e
+          # "Cadernos: ...") vieram da cópia do Lovable e ficam.
+          for p in "Authenticated can delete documentos-professor" "Authenticated can insert documentos-professor" \
+                   "Authenticated can select documentos-professor" "Authenticated can update documentos-professor" \
+                   atualizacao_propria delecao_propria leitura_propria upload_proprio; do
+            psql -q -c "drop policy if exists \"$p\" on storage.objects"
+          done
+          {
+            echo '## Regras do storage depois da limpeza'
+            echo '```'
+            psql -tAc "select policyname from pg_policies where schemaname='storage' order by 1"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Confere tabela por tabela (cópia x banco novo)
         run: |
           {
