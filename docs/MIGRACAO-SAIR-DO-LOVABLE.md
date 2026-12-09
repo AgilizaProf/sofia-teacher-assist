@@ -38,3 +38,15 @@ sugestões da Sofia já usam o Google direto quando `GOOGLE_API_KEY` existe.
 - Authentication → Providers → Google: Client ID e Secret criados no Google Cloud,
   com o callback `https://<projeto>.supabase.co/auth/v1/callback`.
 - Apple: só se for mantido o login com Apple (exige conta Apple Developer).
+
+## Versão de teste (dezembro de 2026)
+
+- O ramo `claude/project-thread-lls3io` monta o app sem Lovable e usa o
+  Supabase novo (`gjftrodlmttuyvqnftou`). Quem liga isso é o `vite.config.ts`,
+  pela variável `WORKERS_CI_BRANCH` que a Cloudflare define no build.
+- Endereço: https://claude-project-thread-lls3io-agilizaprof.pedrojr-ferreiraa.workers.dev
+- Chaves só das versões de teste (Cloudflare, Settings, Runtime variables,
+  aba "Previews Base"): `SUPABASE_SERVICE_ROLE_KEY` e `GOOGLE_API_KEY`.
+- O ramo `main` e o site oficial continuam no Lovable até a troca.
+- Banco copiado do Lovable em 08/12/2026 pelo fluxo
+  `.github/workflows/migracao-banco.yml` (contagem por tabela bateu).
