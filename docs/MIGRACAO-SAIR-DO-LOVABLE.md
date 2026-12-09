@@ -50,3 +50,22 @@ sugestões da Sofia já usam o Google direto quando `GOOGLE_API_KEY` existe.
 - O ramo `main` e o site oficial continuam no Lovable até a troca.
 - Banco copiado do Lovable em 08/12/2026 pelo fluxo
   `.github/workflows/migracao-banco.yml` (contagem por tabela bateu).
+
+## Onde paramos (08/12/2026, à noite)
+
+Feito: banco copiado e conferido, 18 funções publicadas, 2 tarefas agendadas,
+permissões iguais às do Lovable, versão de teste no ar com as duas chaves.
+
+Falta para a troca:
+1. E-mails de senha: o Supabase novo não tem SMTP próprio (configurar Resend
+   ou parecido em Authentication, Emails, SMTP Settings).
+2. Pedro testar a versão de teste (login Google, Sofia, gerar atividade).
+3. Chaves do Mercado Pago na Cloudflare (`MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`).
+4. Copiar os PDFs dos buckets `documentos-professor` e `cadernos`.
+5. No dia da troca: manutenção, nova exportação do Lovable (uma a cada 24h),
+   restaurar de novo, pôr as chaves em Production, apontar o domínio.
+
+Depois da troca: apagar o backup no Lovable e os segredos
+`LOVABLE_BACKUP_URL` e `RESTORE_DB_PASSWORD` do GitHub, remover o fluxo
+`migracao-banco.yml`, tirar os endereços do Lovable e de teste da lista de
+Redirect URLs do Supabase.
