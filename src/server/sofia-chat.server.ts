@@ -5,6 +5,7 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import { buildSofiaPrompt } from "@/lib/sofia-constitution";
 import { validateSofiaOutput } from "@/lib/sofia-validator";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { CUSTOS } from "@/lib/creditos/policy";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 export type SofiaIssues = Array<{ term: string; suggestion: string; principle: string }> | null;
@@ -34,8 +35,12 @@ type Supa = SupabaseClient<Database>;
 
 const GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
 
-/** Modelo padrão do chat. Pode ser trocado sem mexer no código (variável SOFIA_CHAT_MODEL). */
-const DEFAULT_MODEL = "google/gemini-2.5-flash";
+/**
+ * Modelo padrão do chat. Pode ser trocado sem mexer no código (variável SOFIA_CHAT_MODEL).
+ * Flash-Lite: cada mensagem leva as regras da Sofia (~26 mil caracteres); no Flash
+ * a mensagem custava ~R$ 0,02 e não cabia no teto de custo por crédito.
+ */
+const DEFAULT_MODEL = "google/gemini-2.5-flash-lite";
 
 /**
  * "Chave" do modelo avançado: se SOFIA_CHAT_MODEL_DOCS estiver definida
@@ -255,7 +260,8 @@ export async function exigirSaldoChat(supabase: Supa, userId: string): Promise<v
     console.warn("[sofia.chat] consulta de saldo falhou:", e);
     return;
   }
-  if (disponiveis !== null && disponiveis <= 0) throw new SofiaChatError(MSG_SEM_CREDITOS, 402);
+  if (disponiveis !== null && disponiveis < CHAT_CUSTO_MENSAGEM)
+    throw new SofiaChatError(MSG_SEM_CREDITOS, 402);
 }
 
 /** Garante a conversa, grava a mensagem do usuário e monta o pedido para a IA. */
@@ -470,13 +476,15 @@ export async function finalizeSofiaChat(
 
 /** Respostas com 1500+ caracteres contam como geração longa (CUSTOS.chat_sofia_longa). */
 export const CHAT_LIMIAR_LONGA = 1500;
-export const CHAT_CUSTO_LONGA = 5;
+export const CHAT_CUSTO_LONGA = CUSTOS.chat_sofia_longa;
+/** Cada mensagem curta (CUSTOS.chat_sofia_mensagem). */
+export const CHAT_CUSTO_MENSAGEM = CUSTOS.chat_sofia_mensagem;
 
 /**
  * Cobrança do chat, feita no servidor (antes era o navegador que descontava,
  * e quem chamasse a rota direto conversava de graça):
- * - geração longa: 5 créditos nesta mensagem;
- * - chat curto: registrar_mensagem_sofia (1 crédito a cada 10 mensagens).
+ * - geração longa: CHAT_CUSTO_LONGA créditos nesta mensagem;
+ * - chat curto: CHAT_CUSTO_MENSAGEM créditos por mensagem.
  * Roda com o login da própria professora; as funções do banco conferem
  * auth.uid(). Nunca lança: uma falha fica no log e não apaga a resposta.
  */
@@ -498,8 +506,12 @@ export async function cobrarMensagemChat(
       if (error) console.warn("[sofia.chat] cobrança (longa) falhou:", error.message);
     } else {
       const { error } = await supabase.rpc(
-        "registrar_mensagem_sofia" as never,
-        { _user_id: userId } as never,
+        "consumir_creditos" as never,
+        {
+          _user_id: userId,
+          _quantidade: CHAT_CUSTO_MENSAGEM,
+          _descricao: "Chat com a Sofia",
+        } as never,
       );
       if (error) console.warn("[sofia.chat] cobrança (mensagem) falhou:", error.message);
     }

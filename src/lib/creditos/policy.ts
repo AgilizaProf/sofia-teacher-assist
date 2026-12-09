@@ -4,24 +4,28 @@
 export type PlanoAtual = "anual" | "mensal" | "free";
 
 export const CUSTOS = {
-  parecer_descritivo: 20,
-  relatorio_inclusao: 20,
-  pei_completo: 50,
-  pei_modelo_rede: 10, // preencher o modelo de PEI da rede da professora
-  plano_aula: 10,
-  adaptacao_pcd: 10,
-  anamnese: 20,
-  atividade_gerada: 10,
-  atividade_pcd: 10,
-  planejamento_semanal: 10,
-  trilha_semestral: 10, // + créditos das atividades geradas na trilha
-  chat_sofia_bloco: 1, // 1 crédito a cada 10 mensagens (chat curto)
-  chat_sofia_msgs_por_bloco: 10,
-  chat_sofia_longa: 5, // geração longa no chat
-  anexar_rede: 100, // anexar arquivo de Rede (currículo municipal)
-  anexar_agenda: 30, // anexar arquivo de Agenda (calendário escolar)
-  leitura_avaliada: 5, // a Sofia ouve a leitura de um aluno (cobrado na função)
-  texto_corrigido: 10, // a Sofia corrige a foto de um texto (cobrado na função)
+  // Tabela de dez/2026: cada crédito cobre no máximo R$ 0,00277 de IA, para que
+  // gastar todos os créditos do plano pago fique em até R$ 4,50 por mês
+  // (média do anual, 1.625 créditos/mês). Custos medidos em ai_usage.
+  parecer_descritivo: 16,
+  relatorio_inclusao: 16,
+  pei_completo: 36,
+  pei_modelo_rede: 31, // preencher o modelo de PEI da rede da professora
+  plano_aula: 21,
+  adaptacao_pcd: 16,
+  anamnese: 16, // sem cobrança ativa no app (fora da tabela)
+  atividade_gerada: 21,
+  atividade_pcd: 16, // sem cobrança ativa no app (fora da tabela)
+  planejamento_semanal: 21,
+  trilha_semestral: 36, // + créditos de cada semana detalhada depois
+  chat_sofia_mensagem: 4, // cada mensagem curta no chat
+  chat_sofia_longa: 6, // geração longa no chat (resposta com 1500+ caracteres)
+  anexar_rede: 225, // anexar arquivo de Rede (currículo municipal)
+  anexar_agenda: 10, // anexar arquivo de Agenda (calendário escolar)
+  leitura_avaliada: 7, // a Sofia ouve a leitura de um aluno (cobrado na função)
+  texto_corrigido: 21, // a Sofia corrige a foto de um texto (cobrado na função)
+  jogo_sofia: 13, // a Sofia monta as perguntas de um jogo
+  analise_diario: 14, // a Sofia analisa o diário (M6)
   exportacao: 0,
 } as const;
 
@@ -174,15 +178,10 @@ export function horasAteRenovacaoSemanal(now: Date = new Date()): number {
 export type LinhaCusto = { nome: string; custo: number; obs?: string };
 
 export const TABELA_CUSTOS: LinhaCusto[] = [
-  {
-    nome: "Chat com a Sofia",
-    custo: CUSTOS.chat_sofia_bloco,
-    obs: `a cada ${CUSTOS.chat_sofia_msgs_por_bloco} mensagens`,
-  },
+  { nome: "Chat com a Sofia", custo: CUSTOS.chat_sofia_mensagem, obs: "por mensagem" },
   { nome: "Geração longa no chat", custo: CUSTOS.chat_sofia_longa },
   { nome: "Parecer descritivo", custo: CUSTOS.parecer_descritivo },
   { nome: "Relatório de inclusão", custo: CUSTOS.relatorio_inclusao },
-  { nome: "Anamnese", custo: CUSTOS.anamnese },
   { nome: "PEI completo", custo: CUSTOS.pei_completo },
   { nome: "PEI no modelo da rede", custo: CUSTOS.pei_modelo_rede },
   { nome: "Plano de aula", custo: CUSTOS.plano_aula },
@@ -193,12 +192,15 @@ export const TABELA_CUSTOS: LinhaCusto[] = [
     obs: "mais os créditos de cada atividade gerada na trilha",
   },
   { nome: "Atividade gerada", custo: CUSTOS.atividade_gerada },
-  { nome: "Atividade PCD", custo: CUSTOS.atividade_pcd },
   { nome: "Adaptação PCD", custo: CUSTOS.adaptacao_pcd },
   { nome: "Ouvir a leitura de um aluno", custo: CUSTOS.leitura_avaliada },
   { nome: "Corrigir um texto pela foto", custo: CUSTOS.texto_corrigido },
+  { nome: "Jogo montado pela Sofia", custo: CUSTOS.jogo_sofia },
+  { nome: "Análise do diário pela Sofia", custo: CUSTOS.analise_diario },
   { nome: "Anexar calendário na Agenda", custo: CUSTOS.anexar_agenda },
   { nome: "Anexar currículo da rede", custo: CUSTOS.anexar_rede },
+  { nome: "Jogos e simulados prontos", custo: 0 },
+  { nome: "Ler o QR code e a foto da folha da turma", custo: 0 },
   { nome: "Exportar PDF ou Word", custo: CUSTOS.exportacao },
 ];
 
@@ -234,6 +236,10 @@ export function categoriaDoLancamento(descricao: string, tipo?: string | null): 
   if (d.startsWith("adaptação")) return "Adaptação PCD";
   if (d.startsWith("atividade pcd")) return "Atividade PCD";
   if (d.startsWith("atividade")) return "Atividade gerada";
+  if (d.startsWith("avaliação de leitura")) return "Ouvir a leitura de um aluno";
+  if (d.startsWith("correção de texto")) return "Corrigir um texto pela foto";
+  if (d.startsWith("jogo")) return "Jogo montado pela Sofia";
+  if (d.startsWith("análise do diário")) return "Análise do diário pela Sofia";
   if (d.startsWith("anexo de agenda")) return "Anexar calendário na Agenda";
   if (d.startsWith("anexo de rede")) return "Anexar currículo da rede";
   return "Outros";

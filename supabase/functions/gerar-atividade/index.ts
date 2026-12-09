@@ -495,8 +495,10 @@ serve(async (req) => {
     };
 
     const useOpcoes = etapa === "opcoes";
-    // Sugerir opções de aula é grátis; o plano/atividade completo custa 10.
-    const custo = useOpcoes ? 0 : CUSTOS.atividade_gerada;
+    // Sugerir opções de aula é grátis (o custo dessa etapa já entra no preço do
+    // plano). Plano/atividade completo: CUSTOS.atividade_gerada; adaptação
+    // inclusiva de um aluno (modo "pcd"): CUSTOS.adaptacao_pcd.
+    const custo = useOpcoes ? 0 : modo === "pcd" ? CUSTOS.adaptacao_pcd : CUSTOS.atividade_gerada;
     if (custo > 0 && saldoCreditos < custo) {
       return new Response(
         JSON.stringify({

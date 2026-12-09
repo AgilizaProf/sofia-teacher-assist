@@ -24,7 +24,7 @@ import { useCurriculoMunicipal } from "@/hooks/useCurriculoMunicipal";
 import { SeletorCurriculo } from "@/components/shared/SeletorCurriculo";
 import { acumularTempo } from "@/lib/tempo/acumular";
 import { useCreditosGate } from "@/lib/creditos/CreditosGate";
-import { CUSTOS } from "@/lib/creditos/policy";
+import { CUSTOS, custoTexto } from "@/lib/creditos/policy";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { PlanoAtividadeEditor } from "@/components/atividade/PlanoAtividadeEditor";
@@ -3079,7 +3079,7 @@ export function Planejamento() {
     // Sofia interpreta o registro e propõe um ajuste para a próxima aula.
     const sugestao = gerarSugestaoSofia(entry);
     setM6JustSaved({ entryId: entry.id, ...sugestao, iaLoading: true });
-    showToast("✓ Diário salvo.");
+    showToast(`✓ Diário salvo. A Sofia analisa o registro (${custoTexto(CUSTOS.analise_diario)}).`);
     void analisarM6ComIA(entry, entry.id);
   };
 

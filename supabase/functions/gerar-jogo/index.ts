@@ -3,7 +3,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { callAI, aiErrorResponse, corsHeaders as cors, parseAiJson, jsonTruncado, erroSimples } from "../_shared/sofia-router.ts";
 import { userIdFromAuthHeader } from "../_shared/ai-budget.ts";
-import { respostaSemLogin } from "../_shared/cobranca.ts";
+import { CUSTOS, cobrarCreditos, descricaoCobranca, respostaSemLogin } from "../_shared/cobranca.ts";
 
 function texto(v: unknown, max = 200): string {
   return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
@@ -42,7 +42,7 @@ Crie ${qtd} itens diferentes. Cada item tem "${rotuloP}" (até ${maxP} caractere
 Responda APENAS em JSON:
 { "itens": [ { "pergunta": "...", "resposta": "..." } ] }`;
 
-    const r = await callAI({ userId, tipo: "jogo_conteudo", system: sys, user, json: true, maxTokens: 2000 });
+    const r = await callAI({ userId, tipo: "jogo_conteudo", system: sys, user, json: true, maxTokens: 2000, custoCreditos: CUSTOS.jogo_sofia });
     if (!r.ok) return aiErrorResponse(r);
     const bruto = parseAiJson<{ itens?: unknown }>(r.text || "{}");
     if (r.truncated || jsonTruncado(bruto)) {
@@ -62,6 +62,7 @@ Responda APENAS em JSON:
       })
       .slice(0, qtd);
     if (!itens.length) return json({ ok: false, error: "A Sofia não conseguiu montar o jogo agora. Tente outro tema." });
+    await cobrarCreditos(userId, CUSTOS.jogo_sofia, descricaoCobranca(body, "Jogo montado pela Sofia"));
     return json({ itens, model: r.model });
   } catch (e) {
     console.error("[gerar-jogo] erro interno", e);
