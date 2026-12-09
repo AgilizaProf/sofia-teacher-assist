@@ -35,17 +35,23 @@ jobs:
         run: |
           [ -n "$BACKUP_URL" ] || { echo "Falta o segredo LOVABLE_BACKUP_URL"; exit 1; }
           curl -sf "$BACKUP_URL" -o /tmp/banco.backup || { echo "Download falhou (link vencido?)"; exit 1; }
-          ls -l /tmp/banco.backup | awk '{print "Tamanho:", $5, "bytes"}'
+          ls -l /tmp/banco.backup | awk '{print "Tamanho:", $5, "bytes"}' | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Lista o conteúdo da cópia (sem dados)
         run: |
           pg_restore -l /tmp/banco.backup > /tmp/toc.txt
-          echo "== Tipos de objeto por esquema =="
-          grep -v '^;' /tmp/toc.txt | awk '{print $4, $5, $6}' | sort | uniq -c | sort -rn | head -80 || true
-          echo "== Tabelas com dados =="
-          grep ' TABLE DATA ' /tmp/toc.txt | awk '{print $6"."$7}' | sort
+          {
+            echo '```'
+            echo "== Cabecalho =="
+            grep '^;' /tmp/toc.txt | head -20
+            echo "== Tipos de objeto =="
+            grep -v '^;' /tmp/toc.txt | awk '{print $4, $5, $6}' | sort | uniq -c | sort -rn | head -80 || true
+            echo "== Tabelas com dados =="
+            grep ' TABLE DATA ' /tmp/toc.txt | awk '{print $6"."$7}' | sort
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Testa a conexão com o banco novo
         run: |
           [ -n "$PGPASSWORD" ] || { echo "Falta o segredo RESTORE_DB_PASSWORD"; exit 1; }
-          psql -tAc "select 'conexao ok, tabelas em public: ' || count(*) from pg_tables where schemaname='public'" 2>/dev/null || echo "conexao falhou"
+          (psql -tAc "select 'conexao ok, tabelas em public: ' || count(*) from pg_tables where schemaname='public'" 2>/dev/null || echo "conexao falhou") | tee -a "$GITHUB_STEP_SUMMARY"
