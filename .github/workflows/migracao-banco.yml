@@ -97,7 +97,7 @@ jobs:
             echo '```'
             for f in /tmp/e1.txt /tmp/e2.txt /tmp/e3.txt; do echo "$f: $(grep -ci error $f) erro(s)"; grep -i error $f | cut -c1-170 | head -10; done
             psql -tAc "select 'buckets: ' || string_agg(id || case when public then ' (publico)' else ' (privado)' end, ', ') from storage.buckets"
-            psql -tAc "select 'tabelas de public sem permissao para authenticated: ' || count(*) from pg_tables t where schemaname='public' and not has_table_privilege('authenticated', format('public.%I', tablename), 'select')"
+            psql -tAc "select 'tabelas de public sem permissao para authenticated: ' || count(*) from pg_tables t where schemaname='public' and not has_table_privilege('authenticated', quote_ident(schemaname)||'.'||quote_ident(tablename), 'select')"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
