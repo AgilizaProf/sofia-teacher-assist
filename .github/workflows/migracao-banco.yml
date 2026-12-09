@@ -101,6 +101,35 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Lista tarefas agendadas e chaves do Lovable (só nomes)
+        run: |
+          {
+            echo '## Tarefas agendadas e chaves do projeto antigo'
+            echo '```'
+            pg_restore -a -n cron -t job -f - /tmp/banco.backup | python3 -I .github/migracao/tarefas.py
+            pg_restore -a -n vault -t secrets -f - /tmp/banco.backup | python3 -I .github/migracao/tarefas.py
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Publica as funções no Supabase novo
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          pedido=$(cat .github/migracao/pedido.txt)
+          case "$pedido" in funcoes*) ;; *) echo "Pedido: $pedido (sem publicar funções)"; exit 0;; esac
+          {
+            echo '## Funções'
+            echo '```'
+            supabase functions deploy --project-ref gjftrodlmttuyvqnftou --use-api 2>&1 | grep -iE 'deployed|error|fail' | cut -c1-160 | head -40
+            echo "== chaves das funções (só nomes) =="
+            supabase secrets list --project-ref gjftrodlmttuyvqnftou 2>&1 | awk -F'|' 'NR>2 {gsub(/ /,"",$1); print $1}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Confere tabela por tabela (cópia x banco novo)
         run: |
           {
