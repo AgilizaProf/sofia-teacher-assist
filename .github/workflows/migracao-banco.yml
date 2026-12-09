@@ -124,7 +124,14 @@ jobs:
           {
             echo '## Funções'
             echo '```'
-            supabase functions deploy --project-ref gjftrodlmttuyvqnftou --use-api 2>&1 | cut -c1-160 | tail -40
+            supabase functions deploy --project-ref gjftrodlmttuyvqnftou --use-api --yes 2>&1 | cut -c1-160 | tail -40
+            echo "== IA direto no Google =="
+            supabase secrets set AI_PROVIDER=google --project-ref gjftrodlmttuyvqnftou 2>&1 | tail -2
+            echo "== tarefas agendadas =="
+            pg_restore -a -n cron -t job -f - /tmp/banco.backup | python3 -I .github/migracao/tarefas.py --sql > /tmp/cron.sql
+            psql -q -c "select cron.unschedule(jobname) from cron.job" >/dev/null 2>&1 || true
+            psql -q -f /tmp/cron.sql >/dev/null 2>/tmp/e4.txt; grep -ci error /tmp/e4.txt || true
+            psql -tAc "select jobname || ' | ' || schedule || ' | ativa: ' || active from cron.job order by 1"
             echo "== chaves das funções (só nomes) =="
             supabase secrets list --project-ref gjftrodlmttuyvqnftou 2>&1 | awk -F'|' 'NR>2 {gsub(/ /,"",$1); print $1}'
             echo '```'
