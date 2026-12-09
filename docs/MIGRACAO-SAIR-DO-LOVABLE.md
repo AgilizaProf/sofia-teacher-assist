@@ -69,3 +69,10 @@ Depois da troca: apagar o backup no Lovable e os segredos
 `LOVABLE_BACKUP_URL` e `RESTORE_DB_PASSWORD` do GitHub, remover o fluxo
 `migracao-banco.yml`, tirar os endereços do Lovable e de teste da lista de
 Redirect URLs do Supabase.
+
+6. Custo da IA (aviso do PR 49, tabela de créditos com teto de R$ 4,50 por
+   assinante por mês): nas chamadas diretas ao Google (`sofia-router.ts`,
+   `gerar-atividade`, chat), desligar o raciocínio do modelo
+   (`thinkingBudget: 0` ou equivalente), senão o custo pode passar do teto.
+   O chat passou a usar `gemini-2.5-flash-lite` por padrão. Conferir as 18
+   funções já publicadas no Supabase novo antes da troca.
