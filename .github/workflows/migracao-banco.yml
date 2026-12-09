@@ -158,6 +158,35 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Deixa as permissões iguais às do Lovable
+        run: |
+          pedido=$(cat .github/migracao/pedido.txt)
+          case "$pedido" in permissoes*) ;; *) echo "Pedido: $pedido (sem ajuste de permissões)"; exit 0;; esac
+          # Na restauração, as regras padrão do esquema public deram acesso a
+          # anon/authenticated em tudo. Aqui tiro esse acesso e aplico só as
+          # permissões que a cópia do Lovable tinha, tudo numa transação.
+          grep -E '; [0-9]+ [0-9]+ ACL public ' /tmp/toc.txt > /tmp/acl.list
+          {
+            echo "begin;"
+            echo "revoke all on all tables in schema public from anon, authenticated;"
+            echo "revoke all on all sequences in schema public from anon, authenticated;"
+            echo "revoke all on all functions in schema public from anon, authenticated, public;"
+            pg_restore --no-owner -L /tmp/acl.list -f - /tmp/banco.backup | grep -v sandbox_exec | grep -vE '^(--|SET |SELECT pg_catalog.set_config)'
+            echo "commit;"
+          } > /tmp/permissoes.sql
+          psql -v ON_ERROR_STOP=1 -q -f /tmp/permissoes.sql >/dev/null 2>/tmp/e5.txt && r="ok" || r="falhou (nada mudou)"
+          {
+            echo '## Permissões'
+            echo '```'
+            echo "resultado: $r"
+            grep -i error /tmp/e5.txt | cut -c1-170 | head -5
+            psql -tAc "select 'funcoes que anon executa: ' || count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and has_function_privilege('anon', p.oid, 'execute')"
+            psql -tAc "select 'funcoes que authenticated executa: ' || count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and has_function_privilege('authenticated', p.oid, 'execute')"
+            psql -tAc "select 'tabelas que anon le: ' || count(*) from pg_tables t where schemaname='public' and has_table_privilege('anon', quote_ident(schemaname)||'.'||quote_ident(tablename), 'select')"
+            psql -tAc "select 'tabelas que authenticated le: ' || count(*) from pg_tables t where schemaname='public' and has_table_privilege('authenticated', quote_ident(schemaname)||'.'||quote_ident(tablename), 'select')"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Confere tabela por tabela (cópia x banco novo)
         run: |
           {
