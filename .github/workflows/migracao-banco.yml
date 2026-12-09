@@ -54,4 +54,8 @@ jobs:
       - name: Testa a conexão com o banco novo
         run: |
           [ -n "$PGPASSWORD" ] || { echo "Falta o segredo RESTORE_DB_PASSWORD"; exit 1; }
-          (psql -tAc "select 'conexao ok, tabelas em public: ' || count(*) from pg_tables where schemaname='public'" 2>/dev/null || echo "conexao falhou") | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Tamanho da senha: ${#PGPASSWORD} caracteres" >> "$GITHUB_STEP_SUMMARY"
+          for h in aws-0-us-west-1.pooler.supabase.com aws-1-us-west-1.pooler.supabase.com; do
+            echo "== $h ==" >> "$GITHUB_STEP_SUMMARY"
+            (PGHOST=$h PGPORT=5432 psql -tAc "select 'conexao ok, tabelas em public: ' || count(*) from pg_tables where schemaname='public'" 2>&1 | head -3) >> "$GITHUB_STEP_SUMMARY" || true
+          done
