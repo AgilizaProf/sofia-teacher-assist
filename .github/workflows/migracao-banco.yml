@@ -126,7 +126,9 @@ jobs:
             echo '```'
             supabase functions deploy --project-ref gjftrodlmttuyvqnftou --use-api --yes 2>&1 | cut -c1-160 | tail -40
             echo "== IA direto no Google =="
-            supabase secrets set AI_PROVIDER=google --project-ref gjftrodlmttuyvqnftou 2>&1 | tail -2
+            supabase secrets set AI_PROVIDER=google --project-ref gjftrodlmttuyvqnftou --yes 2>&1 | tail -2
+            echo "== remove função antiga que o app não usa mais =="
+            supabase functions delete banco-questoes --project-ref gjftrodlmttuyvqnftou --yes 2>&1 | tail -2
             echo "== tarefas agendadas =="
             pg_restore -a -n cron -t job -f - /tmp/banco.backup | python3 -I .github/migracao/tarefas.py --sql > /tmp/cron.sql
             psql -q -c "select cron.unschedule(jobname) from cron.job" >/dev/null 2>&1 || true
