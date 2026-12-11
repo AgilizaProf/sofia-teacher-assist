@@ -33,6 +33,25 @@ export function imagemValida(v: unknown): string | undefined {
 type Supa = SupabaseClient<Database>;
 
 const GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
+/** Gemini direto no Google, no mesmo formato (compatível com OpenAI). */
+const GOOGLE_OPENAI_URL =
+  "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+
+/**
+ * Provedor de IA. Padrão: gateway do Lovable (como sempre foi).
+ * Com AI_PROVIDER=google, chama o Gemini direto com GOOGLE_API_KEY,
+ * para rodar fora do Lovable.
+ */
+export function aiTarget(model: string) {
+  if (process.env.AI_PROVIDER === "google") {
+    return {
+      url: GOOGLE_OPENAI_URL,
+      apiKey: process.env.GOOGLE_API_KEY ?? process.env.GOOGLE_AI_API_KEY,
+      model: model.replace(/^google\//, ""),
+    };
+  }
+  return { url: GATEWAY_URL, apiKey: process.env.LOVABLE_API_KEY, model };
+}
 
 /** Modelo padrão do chat. Pode ser trocado sem mexer no código (variável SOFIA_CHAT_MODEL). */
 const DEFAULT_MODEL = "google/gemini-2.5-flash";
@@ -330,7 +349,10 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
   const model = pickModel(lastUser);
   const chatMessages: Array<{ role: "system" | "user" | "assistant"; content: GatewayContent }> = [
     { role: "system" as const, content: buildSystemPrompt(data.routeContext, data.userContext) },
-    ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content as GatewayContent })),
+    ...history.map((m) => ({
+      role: m.role as "user" | "assistant",
+      content: m.content as GatewayContent,
+    })),
   ];
   // A foto vai junto só da última pergunta (o histórico guarda só o texto).
   if (data.imagem && chatMessages.length > 1) {
@@ -375,7 +397,8 @@ export async function callGateway(
   stream: boolean,
   signal?: AbortSignal,
 ) {
-  const apiKey = process.env.LOVABLE_API_KEY;
+  const alvo = aiTarget(model);
+  const apiKey = alvo.apiKey;
   if (!apiKey)
     throw new SofiaChatError("A Sofia está sem a chave de IA configurada no servidor.", 500);
   const ctrl = new AbortController();
@@ -394,10 +417,10 @@ export async function callGateway(
   }
   let res: Response;
   try {
-    res = await fetch(GATEWAY_URL, {
+    res = await fetch(alvo.url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: gatewayBody(model, messages, stream),
+      body: gatewayBody(alvo.model, messages, stream),
       signal: ctrl.signal,
     });
     // Sem streaming, o corpo também precisa chegar dentro do prazo.
