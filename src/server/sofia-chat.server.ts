@@ -503,7 +503,22 @@ export async function cobrarMensagemChat(
           _descricao: "Chat — geração longa",
         } as never,
       );
-      if (error) console.warn("[sofia.chat] cobrança (longa) falhou:", error.message);
+      if (error) {
+        console.warn("[sofia.chat] cobrança (longa) falhou:", error.message);
+        // Saldo entre o preço da mensagem curta e o da longa: a resposta já
+        // saiu, então cobra ao menos a mensagem curta em vez de nada.
+        if (/creditos_insuficientes/.test(error.message)) {
+          const { error: e2 } = await supabase.rpc(
+            "consumir_creditos" as never,
+            {
+              _user_id: userId,
+              _quantidade: CHAT_CUSTO_MENSAGEM,
+              _descricao: "Chat com a Sofia",
+            } as never,
+          );
+          if (e2) console.warn("[sofia.chat] cobrança (mensagem) falhou:", e2.message);
+        }
+      }
     } else {
       const { error } = await supabase.rpc(
         "consumir_creditos" as never,

@@ -18,7 +18,7 @@ export const CUSTOS = {
   atividade_pcd: 16, // sem cobrança ativa no app (fora da tabela)
   planejamento_semanal: 21,
   trilha_semestral: 36, // + créditos de cada semana detalhada depois
-  chat_sofia_mensagem: 4, // cada mensagem curta no chat
+  chat_sofia_mensagem: 3, // cada mensagem curta no chat (~R$ 0,006 no Flash-Lite)
   chat_sofia_longa: 6, // geração longa no chat (resposta com 1500+ caracteres)
   anexar_rede: 225, // anexar arquivo de Rede (currículo municipal)
   anexar_agenda: 10, // anexar arquivo de Agenda (calendário escolar)

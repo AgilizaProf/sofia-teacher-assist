@@ -2504,6 +2504,8 @@ export function Planejamento() {
     abertura: string;
     sinais: string[];
     iaLoading?: boolean;
+    /** A análise com IA já veio para este registro (o botão some). */
+    iaFeita?: boolean;
   };
   const [m6JustSaved, setM6JustSaved] = useState<M6NextSuggestion | null>(null);
   // Relatório gerado pela Sofia (IA) a partir dos registros do diário.
@@ -2945,11 +2947,25 @@ export function Planejamento() {
         validar: (d) => !!d?.sugestao,
       });
       const s = data.sugestao as M6NextSuggestion;
-      setM6JustSaved((prev) => prev?.entryId === entryId ? { ...prev, ...s, entryId, iaLoading: false } : prev);
+      setM6JustSaved((prev) => prev?.entryId === entryId ? { ...prev, ...s, entryId, iaLoading: false, iaFeita: true } : prev);
     } catch (err) {
       console.warn("[M6] analisarM6ComIA falhou, mantendo sugestão local:", err);
       setM6JustSaved((prev) => prev?.entryId === entryId ? { ...prev, iaLoading: false } : prev);
+      showToast(err instanceof Error && err.message ? err.message : "A Sofia não conseguiu analisar agora. Tente de novo.");
     }
+  };
+
+  // A análise com IA custa créditos, então só roda quando a professora pede
+  // (botão no cartão "Sofia entendeu"), depois de ver o preço.
+  const m6PedirAnaliseIA = async () => {
+    const atual = m6JustSaved;
+    if (!atual || atual.iaLoading || atual.iaFeita) return;
+    const entry = m6Entries.find((e) => e.id === atual.entryId);
+    if (!entry) return;
+    const okGate = await creditosGate.checar({ custo: CUSTOS.analise_diario, acao: "Análise do diário pela Sofia" });
+    if (!okGate) return;
+    setM6JustSaved((prev) => prev?.entryId === entry.id ? { ...prev, iaLoading: true } : prev);
+    await analisarM6ComIA(entry, entry.id);
   };
 
   const m6GerarRelatorioSofia = async () => {
@@ -3078,9 +3094,9 @@ export function Planejamento() {
     m6ResetForm();
     // Sofia interpreta o registro e propõe um ajuste para a próxima aula.
     const sugestao = gerarSugestaoSofia(entry);
-    setM6JustSaved({ entryId: entry.id, ...sugestao, iaLoading: true });
-    showToast(`✓ Diário salvo. A Sofia analisa o registro (${custoTexto(CUSTOS.analise_diario)}).`);
-    void analisarM6ComIA(entry, entry.id);
+    // A análise com IA fica num botão do cartão, com o preço à vista.
+    setM6JustSaved({ entryId: entry.id, ...sugestao });
+    showToast("✓ Diário salvo.");
   };
 
   // M2 — Sequência didática
@@ -4878,6 +4894,15 @@ export function Planejamento() {
                         </div>
                         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
                           <button className="pl-btn ghost" onClick={() => setM6JustSaved(null)}>Agora não</button>
+                          {!m6JustSaved.iaFeita && (
+                            <button
+                              className="pl-btn ghost"
+                              onClick={() => void m6PedirAnaliseIA()}
+                              disabled={!!m6JustSaved.iaLoading}
+                            >
+                              <Sparkles size={14} /> Análise da Sofia ({custoTexto(CUSTOS.analise_diario)})
+                            </button>
+                          )}
                           <button className="pl-btn primary" onClick={m6IrParaProxima}>
                             <ArrowRight size={14} /> Aplicar na próxima aula
                           </button>
