@@ -39,7 +39,7 @@ window.AprofSofiaConteudo=function(p){
   var nuvem=null;try{nuvem=window.parent!==window&&window.parent.aprofNuvem||null;}catch(x){}
   R.useEffect(function(){if(aberto&&nuvem&&nuvem.aulas&&aulas===null)nuvem.aulas().then(function(l){setAulas(Array.isArray(l)?l:[]);}).catch(function(){setAulas([]);});},[aberto]);
   if(!nuvem||!nuvem.sofiaJogo)return null;
-  if(!aberto)return h("div",{className:"dm-botoes",style:{marginBottom:10}},h("button",{type:"button",className:"jg-btn small",onClick:function(){setAberto(true);}},"\u2728 Sofia preenche o jogo"));
+  if(!aberto)return h("div",{className:"dm-botoes",style:{marginBottom:10}},h("button",{type:"button",className:"jg-btn small",onClick:function(){setAberto(true);}},"\u2728 Sofia preenche o jogo"+(nuvem.custoSofiaJogo>0?" ("+nuvem.custoSofiaJogo+" cr\u00e9ditos)":"")));
   function gerar(t,ano){var tt=(t||"").trim();if(tt.length<3){setMsg("Escreva o tema do jogo.");return;}
     setGerando(true);setMsg("");
     nuvem.sofiaJogo({tema:tt,ano:ano||"",jogo:p.jogo,rotuloPergunta:p.rotuloPergunta,rotuloResposta:p.rotuloResposta,quantidade:Math.min(10,p.max||10),maxPergunta:p.maxP,maxResposta:p.maxR}).then(function(r){
