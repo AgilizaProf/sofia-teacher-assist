@@ -111,9 +111,12 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Com o token, a busca pela versão mais nova não esbarra no limite de
+      # acessos anônimos à API do GitHub (falhou assim em 09/12/2026).
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+          github-token: ${{ github.token }}
 
       - name: Publica as funções no Supabase novo
         env:
