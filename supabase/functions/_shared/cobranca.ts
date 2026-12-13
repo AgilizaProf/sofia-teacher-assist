@@ -15,17 +15,21 @@ const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: 
 
 /** Custos em créditos (mesma tabela de src/lib/creditos/policy.ts → CUSTOS). */
 export const CUSTOS = {
-  parecer_descritivo: 20,
-  relatorio_inclusao: 20,
-  pei_completo: 50,
-  pei_modelo_rede: 10,
-  plano_aula: 10,
-  adaptacao_pcd: 10,
-  atividade_gerada: 10,
-  planejamento_semanal: 10,
-  trilha_semestral: 10,
-  anexar_rede: 100,
-  anexar_agenda: 30,
+  parecer_descritivo: 16,
+  relatorio_inclusao: 16,
+  pei_completo: 36,
+  pei_modelo_rede: 31,
+  plano_aula: 21,
+  adaptacao_pcd: 16,
+  atividade_gerada: 21,
+  planejamento_semanal: 21,
+  trilha_semestral: 36,
+  anexar_rede: 225,
+  anexar_agenda: 10,
+  leitura_avaliada: 7,
+  texto_corrigido: 21,
+  jogo_sofia: 13,
+  analise_diario: 14,
 } as const;
 
 /** Resposta padrão quando não há login válido (o app mostra a mensagem). */

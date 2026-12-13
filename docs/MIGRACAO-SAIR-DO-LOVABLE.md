@@ -76,3 +76,26 @@ Redirect URLs do Supabase.
    (`thinkingBudget: 0` ou equivalente), senão o custo pode passar do teto.
    O chat passou a usar `gemini-2.5-flash-lite` por padrão. Conferir as 18
    funções já publicadas no Supabase novo antes da troca.
+
+## Conferência de 13/12/2026
+
+O que foi olhado e como estava:
+
+- Site no ar: `agilizaprof.app.br` tem o DNS na Cloudflare, mas o endereço
+  ainda aponta para o Lovable (185.158.133.1). O projeto no Lovable segue
+  publicado. O domínio `.app.br` não tem registro de e-mail (sem MX e sem SPF).
+- Supabase novo: 95 contas, 54 migrações registradas e a estrutura das
+  migrações de novembro conferida (tabelas, gatilho, índices e regras do
+  bucket `cadernos` presentes). 2 tarefas agendadas rodando sem falha.
+  As 18 funções são de 09/12, anteriores ao PR 49 (tabela de créditos).
+  Nenhum uso de IA na versão de teste ainda.
+- Código: `main` foi juntado a este ramo em 13/12 (sem conflito, tipos ok).
+  Falta republicar as funções no Supabase novo depois do ajuste do item 6.
+- Locaweb: plano "Hospedagem Compartilhada I Linux" ativo para
+  `agilizaprof.com.br` (outro domínio). O DNS do `.com.br` fica na Locaweb,
+  com e-mail (MX e SPF) da Locaweb, e o site do `.com.br` aponta para a
+  Vercel. Não há caixa de e-mail criada. Dá para criar uma caixa (por
+  exemplo `nao-responda@agilizaprof.com.br`) e usar o SMTP da Locaweb no
+  Supabase novo, sem contratar Resend (item 1).
+- Cloudflare: a sessão no Chrome estava deslogada neste dia, então as chaves
+  de Production e o domínio do worker não foram reconferidos.

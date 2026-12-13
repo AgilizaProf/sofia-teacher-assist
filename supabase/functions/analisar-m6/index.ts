@@ -4,7 +4,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { callAI, aiErrorResponse, corsHeaders as cors, parseAiJson, jsonTruncado, erroSimples } from "../_shared/sofia-router.ts";
 import { userIdFromAuthHeader } from "../_shared/ai-budget.ts";
-import { respostaSemLogin } from "../_shared/cobranca.ts";
+import { CUSTOS, cobrarCreditos, respostaSemLogin } from "../_shared/cobranca.ts";
 
 type Registro = { emoji?: string; title?: string; text?: string; tags?: string[]; date?: string };
 
@@ -70,7 +70,7 @@ Responda APENAS em JSON:
   "sinais": ["até 3 sinais para observar na próxima aula"]
 }`;
 
-    const r = await callAI({ userId, tipo: "diario_analise", system: sys, user, json: true, maxTokens: 1000 });
+    const r = await callAI({ userId, tipo: "diario_analise", system: sys, user, json: true, maxTokens: 1000, custoCreditos: CUSTOS.analise_diario });
     if (!r.ok) return aiErrorResponse(r);
     const bruto = parseAiJson<Record<string, unknown>>(r.text || "{}");
     if (r.truncated || jsonTruncado(bruto)) {
@@ -94,6 +94,7 @@ Responda APENAS em JSON:
         headers: { ...cors, "Content-Type": "application/json" },
       });
     }
+    await cobrarCreditos(userId, CUSTOS.analise_diario, "Análise do diário (Sofia)");
     return new Response(JSON.stringify({ sugestao, model: r.model }), {
       headers: { ...cors, "Content-Type": "application/json" },
     });

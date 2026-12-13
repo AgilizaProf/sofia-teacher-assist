@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { PainelNav, painelTokensCss } from "@/components/painel/PainelNav";
 import { TempoChip, tempoChipCss } from "@/components/painel/TempoChip";
 import { supabase } from "@/integrations/supabase/client";
+import { CUSTOS } from "@/lib/creditos/policy";
 import { anoDaTurma, guardarNaBiblioteca, type ResultadoGuardar, type TipoBiblioteca } from "@/lib/biblioteca";
 
 // Página do app que abriga uma ferramenta completa (Jogos e atividades interativas, Questões)
@@ -66,6 +67,8 @@ type AprofNuvem = {
   alunos: () => Promise<AlunosDaTurma[]>;
   aulas: () => Promise<AulaPlanejada[]>;
   sofiaJogo: (pedido: unknown) => Promise<{ itens: Array<{ pergunta: string; resposta: string }> } | { erro: string }>;
+  /** Créditos que o jogo montado pela Sofia custa (o botão dos Jogos mostra). */
+  custoSofiaJogo: number;
   bancoQuestoes: () => Promise<ArrayBuffer>;
 };
 
@@ -148,6 +151,7 @@ async function usuarioId(): Promise<string | null> {
 }
 
 const aprofNuvem: AprofNuvem = {
+  custoSofiaJogo: CUSTOS.jogo_sofia,
   async get(key) {
     if (!chavePermitida(key)) throw new Error("Chave não permitida");
     const uid = await usuarioId();

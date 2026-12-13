@@ -13,12 +13,15 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isBudgetExceeded, muitasChamadasRecentes, recordUsage, userIdFromAuthHeader } from "../_shared/ai-budget.ts";
 import { corsHeaders as cors, parseAiJson, jsonTruncado } from "../_shared/sofia-router.ts";
+import { CUSTOS } from "../_shared/cobranca.ts";
 import { CATEGORIAS_ERRO } from "./categorias.ts";
 
-const CUSTO = { leitura: 5, texto: 10 } as const;
+const CUSTO = { leitura: CUSTOS.leitura_avaliada, texto: CUSTOS.texto_corrigido } as const;
 
 const MODELO_LEITURA = Deno.env.get("ALFA_MODELO_LEITURA") || "gemini-2.5-flash";
-const MODELO_TEXTO = Deno.env.get("ALFA_MODELO_TEXTO") || "gemini-2.5-pro";
+// Flash (não o Pro): o Pro passou a custar o dobro em jan/2027 e estouraria
+// o teto de custo por crédito. Dá para voltar ao Pro pela variável ALFA_MODELO_TEXTO.
+const MODELO_TEXTO = Deno.env.get("ALFA_MODELO_TEXTO") || "gemini-2.5-flash";
 const MODELO_RESERVA = "gemini-2.5-flash";
 
 const MAX_BASE64 = 7_000_000; // ~5 MB de arquivo

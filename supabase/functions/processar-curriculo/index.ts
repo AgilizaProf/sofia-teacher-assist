@@ -34,6 +34,15 @@ async function reprocessoGratis(userId: string): Promise<boolean> {
   return (count ?? 0) < MAX_REPROCESSOS_GRATIS;
 }
 import { corsHeaders as cors } from "../_shared/sofia-router.ts";
+// Teto de resposta (~600 habilidades) e raciocínio desligado: mantém o custo de
+// uma leitura dentro do que CUSTOS.anexar_rede cobre. JSON cortado é recuperado
+// por recuperarHabilidadesTruncadas.
+const GEN_CONFIG = {
+  maxOutputTokens: 30000,
+  responseMimeType: "application/json",
+  thinkingConfig: { thinkingBudget: 0 },
+};
+
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const EdgeRuntime: { waitUntil: (p: Promise<unknown>) => void };
@@ -99,12 +108,10 @@ async function processarComGemini(curriculo_id: string, arquivo_path: string, mu
     const bytes = new Uint8Array(buffer);
 
     // 3. Escolher modelo e estratégia de envio
-    // PDFs > 2 MB tendem a ter muitas tabelas/anos distintos → usa Pro para preservar agrupamentos.
     const pdfSizeMB = bytes.length / (1024 * 1024);
-    const initialModel =
-      pdfSizeMB <= 2 ? "gemini-2.5-flash-lite"
-      : pdfSizeMB <= 4 ? "gemini-2.5-flash"
-      : "gemini-2.5-pro";
+    // Sem o Pro: ele passou a custar o dobro em jan/2027 e uma leitura de PDF
+    // grande custava mais que os créditos cobrados. Acima de 2 MB usa o Flash.
+    const initialModel = pdfSizeMB <= 2 ? "gemini-2.5-flash-lite" : "gemini-2.5-flash";
     console.log(`[processar-curriculo:bg] PDF size: ${pdfSizeMB.toFixed(2)} MB → modelo inicial: ${initialModel}`);
 
     const prompt = `Você é um assistente especializado em currículos educacionais brasileiros.
@@ -191,7 +198,7 @@ OUTRAS REGRAS:
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               contents: [{ role: "user", parts: [{ file_data: { mime_type: "application/pdf", file_uri: fileUri } }, { text: prompt }] }],
-              generationConfig: { maxOutputTokens: 65536, responseMimeType: "application/json" },
+              generationConfig: GEN_CONFIG,
             }),
           }
         );
@@ -211,7 +218,7 @@ OUTRAS REGRAS:
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ inline_data: { mime_type: "application/pdf", data: base64 } }, { text: prompt }] }],
-            generationConfig: { maxOutputTokens: 65536, responseMimeType: "application/json" },
+            generationConfig: GEN_CONFIG,
           }),
         }
       );
