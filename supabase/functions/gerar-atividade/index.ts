@@ -533,6 +533,8 @@ serve(async (req) => {
           messages,
           tools: [tool],
           tool_choice: { type: "function", function: { name: toolName } },
+          // No Gemini direto, desliga o raciocínio do modelo (custo).
+          ...(IA_DIRETO ? { reasoning_effort: "none" } : {}),
         }),
       });
       return r;

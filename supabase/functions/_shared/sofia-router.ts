@@ -169,6 +169,9 @@ export async function callAI(args: CallAIArgs): Promise<CallAIResult> {
     ],
     max_tokens: maxTokens,
     ...(args.json ? { response_format: { type: "json_object" } } : {}),
+    // No Gemini direto, o raciocínio do modelo é cobrado como resposta e pode
+    // passar do teto de custo. Desliga (o Pro não deixa: fica no mínimo).
+    ...(direto ? { reasoning_effort: /pro/i.test(route.model) ? "low" : "none" } : {}),
   };
 
   const resp = await fetch(url, {

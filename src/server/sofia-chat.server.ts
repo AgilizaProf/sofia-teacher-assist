@@ -49,9 +49,18 @@ export function aiTarget(model: string) {
       url: GOOGLE_OPENAI_URL,
       apiKey: process.env.GOOGLE_API_KEY ?? process.env.GOOGLE_AI_API_KEY,
       model: model.replace(/^google\//, ""),
+      direto: true,
     };
   }
-  return { url: GATEWAY_URL, apiKey: process.env.LOVABLE_API_KEY, model };
+  return { url: GATEWAY_URL, apiKey: process.env.LOVABLE_API_KEY, model, direto: false };
+}
+
+/**
+ * No Gemini direto, o raciocínio do modelo é cobrado como resposta e pode
+ * multiplicar o custo. Desliga (o Pro não deixa desligar: fica no mínimo).
+ */
+export function raciocinioMinimo(model: string): "none" | "low" {
+  return /pro/i.test(model) ? "low" : "none";
 }
 
 /**
@@ -375,6 +384,7 @@ export function gatewayBody(
   model: string,
   messages: Array<{ role: string; content: GatewayContent }>,
   stream: boolean,
+  direto = false,
 ) {
   return JSON.stringify({
     model,
@@ -382,6 +392,7 @@ export function gatewayBody(
     temperature: 0.6,
     max_tokens: 16000,
     stream,
+    ...(direto ? { reasoning_effort: raciocinioMinimo(model) } : {}),
   });
 }
 
@@ -426,7 +437,7 @@ export async function callGateway(
     res = await fetch(alvo.url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: gatewayBody(alvo.model, messages, stream),
+      body: gatewayBody(alvo.model, messages, stream, alvo.direto),
       signal: ctrl.signal,
     });
     // Sem streaming, o corpo também precisa chegar dentro do prazo.
