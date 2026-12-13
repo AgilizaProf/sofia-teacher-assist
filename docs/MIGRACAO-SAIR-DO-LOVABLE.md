@@ -99,3 +99,11 @@ O que foi olhado e como estava:
   Supabase novo, sem contratar Resend (item 1).
 - Cloudflare: a sessão no Chrome estava deslogada neste dia, então as chaves
   de Production e o domínio do worker não foram reconferidos.
+
+Ainda em 13/12: funções republicadas no Supabase novo com o raciocínio do
+modelo desligado (fluxo `publicar-funcoes-novo.yml`, disparado ao mudar
+`.github/migracao/publicar.txt`). Caixa `contato@agilizaprof.com.br` criada
+na Locaweb e SMTP próprio ligado no Supabase novo (servidor
+`email-ssl.com.br`, porta 465). Falta provar o envio com um "esqueci minha
+senha" na versão de teste. Cloudflare reconferida: sem domínio próprio e sem
+chaves secretas em Production, como esperado antes da troca.
