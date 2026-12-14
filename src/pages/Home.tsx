@@ -178,8 +178,9 @@ select.hm-pill{cursor:pointer;padding-right:6px;}
 .hm-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
 .hm-card{display:flex;flex-direction:column;gap:10px;padding:16px;background:var(--pn-surface);border:1.5px solid var(--pn-line);border-radius:18px;text-decoration:none;color:var(--pn-ink);
   transition:border-color .15s,box-shadow .15s,transform .15s;min-width:0;}
-a.hm-card:hover{border-color:var(--pn-ink);box-shadow:4px 4px 0 var(--pn-ink);transform:translate(-2px,-2px);}
+a.hm-card:hover,button.hm-card:hover{border-color:var(--pn-ink);box-shadow:4px 4px 0 var(--pn-ink);transform:translate(-2px,-2px);}
 .hm-card.soon{opacity:.75;}
+.hm-card-btn{font:inherit;text-align:left;cursor:pointer;width:100%;}
 .hm-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;}
 .hm-tag{padding:4px 8px;border-radius:6px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;background:var(--pn-bg);color:var(--pn-ink);white-space:nowrap;}
 .hm-card h3{margin:0;font-family:var(--pn-display);font-weight:700;font-size:17px;letter-spacing:-.01em;}
@@ -403,11 +404,11 @@ export function Home() {
               <span className="bar" aria-hidden>
                 <span style={{ width: `${credPct}%` }} />
               </span>
-              <b>
-                {cred.disponiveis.toLocaleString("pt-BR")}
-              </b>
+              <b>{cred.disponiveis.toLocaleString("pt-BR")}</b>
               <span className="hm-cred-eq">
-                · dá para uns {Math.floor(cred.disponiveis / CUSTOS.plano_aula).toLocaleString("pt-BR")} planos de aula
+                · dá para uns{" "}
+                {Math.floor(cred.disponiveis / CUSTOS.plano_aula).toLocaleString("pt-BR")} planos de
+                aula
               </span>
             </button>
           )}
@@ -525,7 +526,7 @@ export function Home() {
 
         <div className="hm-sec">
           <h2>Suas ferramentas</h2>
-          <span>{CARDS.length + (pendentes > 0 ? 1 : 0)} funções</span>
+          <span>{CARDS.length + 1 + (pendentes > 0 ? 1 : 0)} funções</span>
         </div>
         <nav className="hm-cards" aria-label="Funcionalidades">
           {pendentes > 0 && cardWa}
@@ -563,6 +564,33 @@ export function Home() {
               </div>
             );
           })}
+          <button type="button" className="hm-card hm-card-btn" onClick={() => setModalCurr(true)}>
+            <span className="hm-card-top">
+              <span className="hm-badge" style={{ background: "var(--pn-blue-soft)" }}>
+                <Svg>
+                  <path d="M3 21h18" />
+                  <path d="M5 21V10l7-5 7 5v11" />
+                  <path d="M10 21v-5h4v5" />
+                </Svg>
+              </span>
+              {padrao && <span className="hm-tag">Ativo</span>}
+            </span>
+            <span>
+              <h3>Currículo da rede</h3>
+              <p>
+                {padrao
+                  ? `${padrao.municipio}: a Sofia usa os códigos do seu município`
+                  : "Anexe o PDF e a Sofia usa os códigos do seu município"}
+              </p>
+            </span>
+            <span className="hm-go">
+              {curriculos.length === 0 ? "Anexar" : "Gerenciar"}
+              <Svg w={2.5}>
+                <line x1="5" y1="12" x2="19" y2="12" />
+                <polyline points="12 5 19 12 12 19" />
+              </Svg>
+            </span>
+          </button>
           {/* Sem mensagens esperando, o "Para confirmar" fica só no topo e no menu,
               e a grade fecha em linhas completas. "Indique e ganhe" também fica no topo. */}
         </nav>
@@ -581,43 +609,6 @@ export function Home() {
         )}
         {baixar && <InstalarApp onClose={() => setBaixar(false)} />}
         {extrato && <ExtratoCreditos cred={cred} onClose={() => setExtrato(false)} />}
-
-        <section className="hm-curr" aria-labelledby="hm-curr-h">
-          <span className="hm-badge" style={{ background: "var(--pn-blue-soft)" }}>
-            <Svg>
-              <path d="M3 21h18" />
-              <path d="M5 21V10l7-5 7 5v11" />
-              <path d="M10 21v-5h4v5" />
-            </Svg>
-          </span>
-          <div className="hm-curr-txt">
-            <b id="hm-curr-h">Currículo da sua rede</b>
-            <span>
-              Com o currículo ativo, a Sofia troca os códigos da BNCC pelos do seu município nos
-              planos, relatórios e pareceres.
-            </span>
-          </div>
-          {curriculos.map((c) => (
-            <span
-              key={c.id}
-              className={
-                "hm-slot" +
-                (c.status === "processando" ? " proc" : c.status === "erro" ? " err" : "")
-              }
-            >
-              {c.municipio || c.arquivo_nome}
-              {c.status === "processando" ? " · processando" : c.status === "erro" ? " · erro" : ""}
-              {c.eh_padrao && c.status === "ativo" && <em>Padrão</em>}
-            </span>
-          ))}
-          <button type="button" className="hm-add" onClick={() => setModalCurr(true)}>
-            {curriculos.length === 0
-              ? "+ Anexar currículo (PDF)"
-              : curriculos.length < 2
-                ? "+ Anexar outro currículo (PDF)"
-                : "Gerenciar currículos"}
-          </button>
-        </section>
       </main>
 
       {modalCurr && (
