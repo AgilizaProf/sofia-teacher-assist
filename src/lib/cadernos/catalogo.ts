@@ -471,7 +471,8 @@ export function sugestoesDaConversa(
         else if (temTermo(desc, t)) pontos += 2;
       }
     }
-    if (pontos > 0) achadas.push({ a, pontos });
+    // Só entra quem divide a habilidade ou tem o assunto no título (4 pontos ou mais).
+    if (pontos >= 4) achadas.push({ a, pontos });
   }
   achadas.sort((x, y) => y.pontos - x.pontos || x.a.ano.localeCompare(y.a.ano) || x.a.n - y.a.n);
   return { prontas, parecidas: achadas.slice(0, 4).map((x) => x.a) };
