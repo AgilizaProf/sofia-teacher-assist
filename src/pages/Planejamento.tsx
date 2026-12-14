@@ -1309,11 +1309,13 @@ export function Planejamento() {
   // página. Abre sozinho quando a professora escolhe uma turma ou ano da
   // Educação Infantil; se ela voltar ao plano comum, só reabre depois que a
   // etapa sair da Educação Infantil e voltar.
-  const [eiInline, setEiInline] = useState(search.ei === "1");
+  // 14/12/2026: o roteiro separado da Educação Infantil saiu. No plano de
+  // atividade a professora escolhe o ano ou o segmento da Educação Infantil e
+  // encontra as atividades do mesmo jeito. Por isso ele não abre mais sozinho.
+  const [eiInline, setEiInline] = useState(false);
   const eiDispensado = useRef(false);
   const aoMudarEtapaEi = useCallback((ei: boolean) => {
-    if (!ei) { eiDispensado.current = false; return; }
-    if (!eiDispensado.current) setEiInline(true);
+    if (!ei) eiDispensado.current = false;
   }, []);
   const fecharRoteiroEi = useCallback(() => {
     eiDispensado.current = true;
@@ -3534,8 +3536,8 @@ export function Planejamento() {
             <div className="pn-strip">
               <TempoChip />
             </div>
-            <h1 className="pl-title">{isEi ? "Roteiros de experiência" : "Planejamento"}</h1>
-            {isEi && (
+            <h1 className="pl-title">Planejamento</h1>
+            {false && isEi && (
               <div className="pl-ei-note">
                 🌱 <strong>Modo Educação Infantil ativo.</strong> Para roteiros com Campos de Experiência, abra o{" "}
                 <button type="button" className="pl-ei-btn" onClick={abrirRoteiroEi}>Roteiro EI</button>
@@ -3564,7 +3566,7 @@ export function Planejamento() {
                 );
               })}
             </div>
-            {!isEi && !eiInline && (
+            {false && !isEi && !eiInline && (
               <p className="pl-ei-link">
                 🌱 Dá aula na Educação Infantil?{" "}
                 <button type="button" className="pl-ei-btn" onClick={abrirRoteiroEi}>

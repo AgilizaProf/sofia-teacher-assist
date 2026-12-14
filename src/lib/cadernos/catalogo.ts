@@ -444,6 +444,39 @@ export function sugerirParaConversa(cat: Catalogo, texto: string, max = 4): Ativ
   return achadas.slice(0, max).map((x) => x.a);
 }
 
+/**
+ * Para a conversa: as fichas que batem com o pedido e, separadas, as parecidas
+ * (mesma habilidade da BNCC, ou do mesmo ano e disciplina com o assunto no
+ * texto oficial da habilidade). As parecidas aparecem sinalizadas na tela.
+ */
+export function sugestoesDaConversa(
+  cat: Catalogo,
+  texto: string,
+): { prontas: Atividade[]; parecidas: Atividade[] } {
+  const prontas = sugerirParaConversa(cat, texto, 4);
+  if (!prontas.length) return { prontas, parecidas: [] };
+  const jaTem = new Set(prontas.map((a) => a.chave));
+  const codigos = new Set(prontas.flatMap((a) => a.habilidades));
+  const grupos = new Set(prontas.map((a) => `${a.ano}|${a.componente}`));
+  const termos = raizes(prontas[0].titulo).filter((t) => t.length > 3 && !PALAVRAS_VAZIAS.has(t));
+  const achadas: Array<{ a: Atividade; pontos: number }> = [];
+  for (const a of atividadesDoCatalogo(cat)) {
+    if (jaTem.has(a.chave) || a.componente === "Jogos") continue;
+    let pontos = 10 * a.habilidades.filter((h) => codigos.has(h)).length;
+    if (grupos.has(`${a.ano}|${a.componente}`)) {
+      const desc = raizes(a.habilidades.map((h) => cat.bncc[h] ?? "").join(" "));
+      const tit = raizes(a.titulo);
+      for (const t of termos) {
+        if (temTermo(tit, t)) pontos += 4;
+        else if (temTermo(desc, t)) pontos += 2;
+      }
+    }
+    if (pontos > 0) achadas.push({ a, pontos });
+  }
+  achadas.sort((x, y) => y.pontos - x.pontos || x.a.ano.localeCompare(y.a.ano) || x.a.n - y.a.n);
+  return { prontas, parecidas: achadas.slice(0, 4).map((x) => x.a) };
+}
+
 // ---------------------------------------------------------------------------
 // Sugestão para o Planejamento (bloco "Atividades em folha")
 
@@ -522,4 +555,90 @@ export async function abrirPdf(arquivo: string, pagina?: number | null): Promise
     aba?.close();
     throw e;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Várias fichas em um PDF só (conceito, atividade, fixação, adaptado, caderno
+// do professor e aprofundamento da mesma atividade, ou várias atividades):
+// a professora manda imprimir tudo de uma vez.
+
+export type FichaParaJuntar = { arquivo: string; pagina: number };
+
+async function bytesDaFicha(f: FichaParaJuntar): Promise<ArrayBuffer> {
+  const { data, error } = await supabase.functions.invoke("abrir-ficha", {
+    body: { arquivo: f.arquivo, pagina: f.pagina },
+  });
+  if (error) throw error;
+  if (!(data instanceof Blob)) throw new Error("Não foi possível abrir a ficha.");
+  return data.arrayBuffer();
+}
+
+/** Baixa as fichas (3 por vez), junta na ordem dada e devolve o endereço do PDF. */
+export async function urlDeVariasFichas(
+  fichas: FichaParaJuntar[],
+  aoAvancar?: (prontas: number, total: number) => void,
+): Promise<string> {
+  const unicas = fichas.filter(
+    (f, i) => fichas.findIndex((g) => g.arquivo === f.arquivo && g.pagina === f.pagina) === i,
+  );
+  if (!unicas.length) throw new Error("Nenhuma ficha escolhida.");
+  const partes: ArrayBuffer[] = new Array(unicas.length);
+  let proxima = 0;
+  let prontas = 0;
+  const trabalhar = async () => {
+    while (proxima < unicas.length) {
+      const i = proxima++;
+      partes[i] = await bytesDaFicha(unicas[i]);
+      aoAvancar?.(++prontas, unicas.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, unicas.length) }, trabalhar));
+
+  const { PDFDocument } = await import("pdf-lib");
+  const tudo = await PDFDocument.create();
+  for (const parte of partes) {
+    const doc = await PDFDocument.load(parte, { updateMetadata: false });
+    for (const pg of await tudo.copyPages(doc, doc.getPageIndices())) tudo.addPage(pg);
+  }
+  tudo.setTitle("Atividades AgilizaProf");
+  const bytes = await tudo.save();
+  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/pdf" }));
+  setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+  return url;
+}
+
+/** Abre as fichas juntas numa aba nova, já chamando a impressão quando o navegador deixa. */
+export async function imprimirVariasFichas(
+  fichas: FichaParaJuntar[],
+  aoAvancar?: (prontas: number, total: number) => void,
+): Promise<void> {
+  const aba = typeof window !== "undefined" ? window.open("", "_blank") : null;
+  try {
+    if (aba) {
+      aba.document.title = "Preparando as fichas…";
+      aba.document.body.innerHTML =
+        '<p style="font-family:sans-serif;font-size:18px;padding:32px">Preparando as fichas para imprimir. Aguarde um instante…</p>';
+    }
+    const url = await urlDeVariasFichas(fichas, aoAvancar);
+    if (aba) {
+      aba.location.href = url;
+      setTimeout(() => {
+        try {
+          aba.print();
+        } catch {
+          // Alguns navegadores não deixam: a professora usa o botão de imprimir do PDF.
+        }
+      }, 1800);
+    } else window.location.href = url;
+  } catch (e) {
+    aba?.close();
+    throw e;
+  }
+}
+
+/** Todas as fichas (de todos os tipos) de uma lista de atividades, na ordem. */
+export function fichasDasAtividades(atividades: Atividade[]): FichaParaJuntar[] {
+  return atividades.flatMap((a) =>
+    a.pdfs.filter((p) => p.pagina).map((p) => ({ arquivo: p.arquivo, pagina: p.pagina as number })),
+  );
 }

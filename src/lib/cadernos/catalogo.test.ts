@@ -95,3 +95,23 @@ describe("atividade pronta dentro da conversa com a Sofia", () => {
     expect(sugerirParaConversa(cat, "quero uma atividade")).toEqual([]);
   });
 });
+
+import { fichasDasAtividades, sugestoesDaConversa } from "./catalogo";
+
+describe("atividades prontas e parecidas na conversa", () => {
+  it("separa as prontas das parecidas, sem repetir", () => {
+    const r = sugestoesDaConversa(cat, "atividade de frações 4º ano");
+    expect(r.prontas.length).toBeGreaterThan(0);
+    const chaves = new Set(r.prontas.map((a) => a.chave));
+    expect(r.parecidas.every((a) => !chaves.has(a.chave))).toBe(true);
+  });
+  it("imprimir tudo leva todos os cadernos da atividade", () => {
+    const r = sugestoesDaConversa(cat, "atividade de frações 4º ano");
+    const a = r.prontas[0];
+    const fichas = fichasDasAtividades([a]);
+    expect(fichas.length).toBe(a.pdfs.length);
+    expect(a.pdfs.map((p) => p.tipo)).toEqual(
+      expect.arrayContaining(["atividades", "conceito", "fixacao", "pcd", "caderno_professor"]),
+    );
+  });
+});

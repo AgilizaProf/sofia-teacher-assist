@@ -42,7 +42,12 @@ import { baixarRespostaWord, imprimirResposta, tituloDaResposta } from "@/lib/so
 import { guardarNaBiblioteca } from "@/lib/biblioteca";
 import { SofiaMarkdown } from "@/components/sofia/SofiaMarkdown";
 import { AtividadesProntasChat } from "@/components/cadernos/AtividadesProntasChat";
-import { cadernosLiberados } from "@/lib/cadernos/catalogo";
+import {
+  cadernosLiberados,
+  carregarCatalogo,
+  sugerirParaConversa,
+  type Catalogo,
+} from "@/lib/cadernos/catalogo";
 import { useIsAdmin } from "@/lib/admin/useIsAdmin";
 import { useDashClasses, useDashStudents, type LegacyDashStudent } from "@/hooks/useDashLegacyData";
 
@@ -250,6 +255,33 @@ export function Assistente() {
   const [collapsed, setCollapsed] = useState(true);
   const adminCadernos = useIsAdmin();
   const cadernosAbertos = cadernosLiberados() || (adminCadernos.ready && adminCadernos.isAdmin);
+  // Atividades prontas dos Cadernos dentro da conversa. Antes de mandar o
+  // pedido para a Sofia, a conversa pergunta: atividade pronta ou do zero?
+  const [catCadernos, setCatCadernos] = useState<Catalogo | null>(null);
+  useEffect(() => {
+    if (!cadernosAbertos) return;
+    let vivo = true;
+    carregarCatalogo()
+      .then((c) => {
+        if (vivo) setCatCadernos(c);
+      })
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [cadernosAbertos]);
+  const cacheProntas = useRef(new Map<string, boolean>());
+  const temProntas = (texto: string): boolean => {
+    if (!catCadernos || !texto) return false;
+    let r = cacheProntas.current.get(texto);
+    if (r === undefined) {
+      r = sugerirParaConversa(catCadernos, texto, 1).length > 0;
+      cacheProntas.current.set(texto, r);
+    }
+    return r;
+  };
+  const [pergunta, setPergunta] = useState<{ texto: string; fase: "escolha" | "prontas" } | null>(null);
+  const [prontasAbertas, setProntasAbertas] = useState<number[]>([]);
   const [mobileHistOpen, setMobileHistOpen] = useState(false);
   const [tab, setTab] = useState<TaskTab>("Mais usadas");
   const [search, setSearch] = useState("");
@@ -595,10 +627,14 @@ export function Assistente() {
 
   const handleNew = () => {
     sofia.startNew();
+    setPergunta(null);
+    setProntasAbertas([]);
     setMobileHistOpen(false);
   };
   const pickConversation = (id: string) => {
     sofia.loadConversation(id);
+    setPergunta(null);
+    setProntasAbertas([]);
     setMobileHistOpen(false);
   };
 
@@ -607,11 +643,33 @@ export function Assistente() {
     // Atalhos (raw) não levam o anexo; só a mensagem escrita no campo.
     const comAnexo = raw === undefined ? anexo : null;
     if ((!texto && !comAnexo) || sofia.busy) return;
+    // Pedido de atividade com fichas prontas nos Cadernos: pergunta antes de gastar a IA.
+    if (raw === undefined && !comAnexo && temProntas(texto)) {
+      setPergunta({ texto, fase: "escolha" });
+      sofia.setDraft("");
+      return;
+    }
+    setPergunta(null);
     const content = mensagemComAnexo(texto, comAnexo);
     sofia.send(content, comAnexo?.tipo === "imagem" ? { imagem: comAnexo.dataUrl } : undefined);
     if (comAnexo) setAnexo(null);
     void import("@/lib/admin/track").then(({ trackEvent }) =>
       trackEvent("sofia_chat_mensagem", { origin: raw ? "shortcut" : "manual" }),
+    );
+  };
+  // Mostra a pergunta (pronta ou do zero) e a lista de fichas sem precisar rolar.
+  useEffect(() => {
+    if (!pergunta) return;
+    const el = scrollRef.current;
+    if (el) requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight }));
+  }, [pergunta]);
+  const criarDoZero = () => {
+    if (!pergunta || sofia.busy) return;
+    const texto = pergunta.texto;
+    setPergunta(null);
+    sofia.send(texto);
+    void import("@/lib/admin/track").then(({ trackEvent }) =>
+      trackEvent("sofia_chat_mensagem", { origin: "manual" }),
     );
   };
   // Agrupa conversas por data
@@ -771,7 +829,7 @@ export function Assistente() {
 
           <div className="as-scroll" ref={scrollRef}>
             <div className="as-inner">
-              {messages.length > 0 ? (
+              {messages.length > 0 || pergunta ? (
                 <div className="as-list" aria-live="polite">
                   {messages.map((m, i) => {
                     if (m.role === "user") {
@@ -895,14 +953,32 @@ export function Assistente() {
                                       {naSemanaIdx === i ? <Check size={14} /> : <CalendarPlus size={14} />}{" "}
                                       {naSemanaIdx === i ? "Na semana" : "Colocar na minha semana"}
                                     </button>
+                                    {messages[i - 1]?.role === "user" &&
+                                      temProntas(semBlocoContexto(messages[i - 1].content)) && (
+                                        <button
+                                          type="button"
+                                          className={"as-tool" + (prontasAbertas.includes(i) ? " ok" : "")}
+                                          onClick={() =>
+                                            setProntasAbertas((xs) =>
+                                              xs.includes(i) ? xs.filter((x) => x !== i) : [...xs, i],
+                                            )
+                                          }
+                                          title="Fichas prontas dos Cadernos sobre este assunto"
+                                        >
+                                          <Printer size={14} /> Atividade pronta
+                                        </button>
+                                      )}
                                   </div>
                                 )}
                               </>
                             )}
                           </div>
                         </div>
-                        {cadernosAbertos && !streaming && !m.error && messages[i - 1]?.role === "user" && (
-                          <AtividadesProntasChat pedido={semBlocoContexto(messages[i - 1].content)} />
+                        {prontasAbertas.includes(i) && messages[i - 1]?.role === "user" && (
+                          <AtividadesProntasChat
+                            pedido={semBlocoContexto(messages[i - 1].content)}
+                            onFechar={() => setProntasAbertas((xs) => xs.filter((x) => x !== i))}
+                          />
                         )}
                         {isLast && !sofia.busy && !m.error && parsed.options.length > 0 && (
                           <div className="as-quick" role="group" aria-label="Respostas rápidas">
@@ -920,6 +996,36 @@ export function Assistente() {
                       </React.Fragment>
                     );
                   })}
+                  {pergunta && (
+                    <>
+                      <div className="as-msg user">
+                        <div className="as-bubble">{pergunta.texto}</div>
+                      </div>
+                      {pergunta.fase === "escolha" ? (
+                        <>
+                          <div className="as-msg assistant">
+                            <span className="as-msg-av" aria-hidden>
+                              <Sparkles size={14} />
+                            </span>
+                            <div className="as-bubble">
+                              Tenho atividades prontas sobre isso nos Cadernos, já para imprimir. Você
+                              quer uma atividade pronta ou prefere que eu crie uma do zero?
+                            </div>
+                          </div>
+                          <div className="as-quick" role="group" aria-label="Atividade pronta ou do zero">
+                            <button type="button" onClick={() => setPergunta({ ...pergunta, fase: "prontas" })}>
+                              Quero a atividade pronta
+                            </button>
+                            <button type="button" onClick={criarDoZero}>
+                              Criar uma do zero
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <AtividadesProntasChat pedido={pergunta.texto} onCriarDoZero={criarDoZero} />
+                      )}
+                    </>
+                  )}
                   {loading && (
                     <div className="as-msg assistant">
                       <span className="as-msg-av" aria-hidden>
