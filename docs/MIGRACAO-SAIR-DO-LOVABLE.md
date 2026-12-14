@@ -130,3 +130,10 @@ chaves secretas em Production, como esperado antes da troca.
   um a um contra `catalogo.json`; em 6 PDFs de amostra, 109 fichas com título
   e código BNCC na página indicada. Não precisa reenviar na troca. Lembrete:
   professores só abrem a partir de 13/03/2027 (regra do bucket e do app).
+
+### Cadernos: abrir só a ficha (14/12/2026)
+
+- O botão de cada ficha chama a função `abrir-ficha`, que recorta as páginas na hora e devolve um PDF só com a ficha. Testado no Supabase novo: caderno de 12,7 MB vira ficha de 1,4 MB em 2 a 4 segundos.
+- Guardar as fichas já separadas ocuparia cerca de 900 MB (60% a mais que os 563 MB dos cadernos), o que não cabe no plano gratuito. Rever quando passar para o plano pago.
+- O botão "Abrir PDF" do caderno inteiro continua igual (link temporário do Storage). Se o Pedro quiser que a professora só consiga fichas, falta trocar a regra de leitura do bucket para só admin.
+- Quando o catálogo mudar: `node scripts/gerar-indice-fichas.mjs` e publicar as funções de novo.
