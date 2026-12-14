@@ -273,11 +273,20 @@ export function limiteDePdf(enviadosHoje: number, enviadosNoMes: number): "ok" |
   return "ok";
 }
 
+/** "Ok, Ana. " com o primeiro nome da professora; sem nome no cadastro, só "Ok. ". */
+export function saudacao(nomeCompleto: string | null | undefined): string {
+  const primeiro = (nomeCompleto || "").trim().split(/\s+/)[0] || "";
+  // E-mail ou apelido estranho no lugar do nome: melhor não chamar por ele.
+  if (!primeiro || primeiro.length > 20 || /[@\d]/.test(primeiro)) return "Ok. ";
+  return `Ok, ${primeiro.charAt(0).toUpperCase()}${primeiro.slice(1)}. `;
+}
+
 /** Frase que acompanha (ou substitui) o PDF. */
 export function respostaDoPdf(
   situacao: "enviado" | "dia" | "mes",
-  dados: { titulo: string; outras: number },
+  dados: { titulo: string; outras: number; nome?: string | null },
 ): string {
+  const ok = saudacao(dados.nome);
   if (situacao === "enviado") {
     const resto =
       dados.outras === 1
@@ -285,27 +294,30 @@ export function respostaDoPdf(
         : dados.outras > 1
           ? ` Tenho mais ${dados.outras} atividades prontas sobre isso no AgilizaProf.`
           : "";
-    return `Aqui está: ${dados.titulo} (atividade e conceito). A fixação, a versão adaptada e o caderno do professor estão no AgilizaProf.${resto}`;
+    return `${ok}Aqui está: ${dados.titulo} (atividade e conceito). A fixação, a versão adaptada e o caderno do professor estão no AgilizaProf.${resto}`;
   }
   const limite =
     situacao === "dia"
       ? `Você já recebeu os ${LIMITE_PDF_DIA} PDFs de hoje por aqui.`
       : `Você já recebeu os ${LIMITE_PDF_MES} PDFs deste mês por aqui.`;
-  return `Pedido guardado. ${limite} A atividade "${dados.titulo}" está te esperando no AgilizaProf.`;
+  return `${ok}O pedido foi guardado. ${limite} A atividade "${dados.titulo}" está te esperando no AgilizaProf.`;
 }
 
 /** A frase que a professora recebe de volta no WhatsApp. */
 export function respostaPara(
   tipo: TipoDeMensagem,
-  dados: { alunoNome?: string | null; prontas?: number },
+  dados: { alunoNome?: string | null; prontas?: number; nome?: string | null },
 ): string {
+  const ok = saudacao(dados.nome);
   if (tipo === "atividade") {
     const n = dados.prontas ?? 0;
-    if (n === 1) return "Pedido guardado. Tenho 1 atividade pronta te esperando no AgilizaProf.";
-    if (n > 1) return `Pedido guardado. Tenho ${n} atividades prontas te esperando no AgilizaProf.`;
-    return "Pedido guardado. Quando você abrir o AgilizaProf, a Sofia monta essa atividade com você.";
+    if (n === 1)
+      return `${ok}O pedido foi guardado. Tenho 1 atividade pronta te esperando no AgilizaProf.`;
+    if (n > 1)
+      return `${ok}O pedido foi guardado. Tenho ${n} atividades prontas te esperando no AgilizaProf.`;
+    return `${ok}O pedido foi guardado. Quando você abrir o AgilizaProf, a Sofia monta essa atividade com você.`;
   }
   if (tipo === "aula")
-    return "Pedido guardado. Sua aula já estará separada te esperando no AgilizaProf.";
-  return `Anotação guardada${dados.alunoNome ? ` (${dados.alunoNome})` : ""}. Ela está te esperando no AgilizaProf, em "Para confirmar".`;
+    return `${ok}O pedido foi guardado. Sua aula já estará separada te esperando no AgilizaProf.`;
+  return `${ok}O registro foi guardado${dados.alunoNome ? ` (${dados.alunoNome})` : ""}. Ele está te esperando no AgilizaProf, em "Para confirmar".`;
 }

@@ -141,7 +141,9 @@ describe("prontasParaPedido", () => {
 
 describe("respostaPara", () => {
   it("tem uma frase para cada caso", () => {
-    expect(respostaPara("anotacao", { alunoNome: "Bento" })).toContain("Anotação guardada (Bento)");
+    expect(respostaPara("anotacao", { alunoNome: "Bento" })).toContain(
+      "O registro foi guardado (Bento)",
+    );
     expect(respostaPara("atividade", { prontas: 2 })).toContain("2 atividades prontas");
     expect(respostaPara("atividade", { prontas: 1 })).toContain("1 atividade pronta ");
     expect(respostaPara("atividade", { prontas: 0 })).toContain("a Sofia monta");
@@ -190,5 +192,23 @@ describe("PDF pelo WhatsApp", () => {
     expect(respostaDoPdf("mes", { titulo: "Frações unitárias", outras: 0 })).toContain(
       "20 PDFs deste mês",
     );
+  });
+});
+
+import { saudacao } from "../../../supabase/functions/whatsapp-webhook/logica";
+
+describe("saudacao", () => {
+  it("chama a professora pelo primeiro nome", () => {
+    expect(saudacao("ana paula souza")).toBe("Ok, Ana. ");
+    expect(respostaPara("anotacao", { nome: "Pedro Ferreira", alunoNome: "Bento Xavier" })).toBe(
+      'Ok, Pedro. O registro foi guardado (Bento Xavier). Ele está te esperando no AgilizaProf, em "Para confirmar".',
+    );
+    expect(respostaPara("atividade", { nome: "Ana", prontas: 2 })).toMatch(
+      /^Ok, Ana\. O pedido foi guardado\./,
+    );
+  });
+  it("sem nome no cadastro (ou com e-mail no lugar), fica só Ok", () => {
+    expect(saudacao(null)).toBe("Ok. ");
+    expect(saudacao("ana@escola.com")).toBe("Ok. ");
   });
 });

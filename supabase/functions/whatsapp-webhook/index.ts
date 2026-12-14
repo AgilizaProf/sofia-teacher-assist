@@ -126,12 +126,14 @@ async function transcrever(audio: { base64: string; mime: string }): Promise<str
   return t || null;
 }
 
-async function professoraDoTelefone(de: string): Promise<string | null> {
+async function professoraDoTelefone(
+  de: string,
+): Promise<{ userId: string; nome: string | null } | null> {
   const alvo = chaveTelefone(de);
   if (!alvo) return null;
   const { data, error } = await admin
     .from("profiles")
-    .select("user_id, telefone")
+    .select("user_id, telefone, display_name")
     .not("telefone", "is", null)
     .limit(5000);
   if (error) {
@@ -140,7 +142,9 @@ async function professoraDoTelefone(de: string): Promise<string | null> {
   }
   const donos = (data ?? []).filter((p) => chaveTelefone(p.telefone) === alvo);
   // Dois cadastros com o mesmo telefone: não dá para saber de quem é.
-  return donos.length === 1 ? donos[0].user_id : null;
+  return donos.length === 1
+    ? { userId: donos[0].user_id, nome: donos[0].display_name ?? null }
+    : null;
 }
 
 // A mesma regra do app para abrir os cadernos (função abrir-ficha): admin
@@ -185,6 +189,7 @@ async function enviarFicha(
   m: MensagemRecebida,
   a: AtividadePronta,
   outras: number,
+  nome: string | null,
 ): Promise<boolean> {
   const token = Deno.env.get("WHATSAPP_TOKEN");
   if (!token || !m.numeroId) return false;
@@ -239,7 +244,7 @@ async function enviarFicha(
         document: {
           id: midia.id,
           filename: nome,
-          caption: respostaDoPdf("enviado", { titulo: a[2], outras }),
+          caption: respostaDoPdf("enviado", { titulo: a[2], outras, nome }),
         },
       }),
     });
@@ -253,7 +258,9 @@ async function enviarFicha(
 }
 
 async function tratar(m: MensagemRecebida): Promise<void> {
-  const userId = await professoraDoTelefone(m.de);
+  const professora = await professoraDoTelefone(m.de);
+  const userId = professora?.userId;
+  const nome = professora?.nome ?? null;
   if (!userId) {
     await responder(
       m.numeroId,
@@ -327,10 +334,14 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       const usados = await pdfsEnviados(userId);
       const limite = usados ? limiteDePdf(usados.hoje, usados.mes) : "ok";
       if (limite !== "ok") {
-        await responder(m.numeroId, m.de, respostaDoPdf(limite, { titulo: melhor[2], outras: 0 }));
+        await responder(
+          m.numeroId,
+          m.de,
+          respostaDoPdf(limite, { titulo: melhor[2], outras: 0, nome }),
+        );
         return;
       }
-      const enviado = usados ? await enviarFicha(m, melhor, prontas - 1) : false;
+      const enviado = usados ? await enviarFicha(m, melhor, prontas - 1, nome) : false;
       if (enviado) {
         await admin
           .from("whatsapp_entradas")
@@ -348,7 +359,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         return;
       }
     }
-    await responder(m.numeroId, m.de, respostaPara(tipo, { prontas }));
+    await responder(m.numeroId, m.de, respostaPara(tipo, { prontas, nome }));
     return;
   }
 
@@ -376,7 +387,11 @@ async function tratar(m: MensagemRecebida): Promise<void> {
     );
     return;
   }
-  await responder(m.numeroId, m.de, respostaPara("anotacao", { alunoNome: aluno.aluno_nome }));
+  await responder(
+    m.numeroId,
+    m.de,
+    respostaPara("anotacao", { alunoNome: aluno.aluno_nome, nome }),
+  );
 }
 
 Deno.serve(async (req) => {
