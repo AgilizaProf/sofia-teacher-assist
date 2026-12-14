@@ -9,7 +9,7 @@
 // Quem pode: a mesma regra do bucket (admin sempre; professora com Pro ativo
 // a partir da data de liberação).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { PDFDocument } from "npm:pdf-lib@1.17.1";
+import { PDFDocument } from "https://esm.sh/pdf-lib@1.17.1";
 import { userIdFromAuthHeader } from "../_shared/ai-budget.ts";
 import { corsHeaders } from "../_shared/sofia-router.ts";
 import { INDICE } from "./_gerado/indice.ts";

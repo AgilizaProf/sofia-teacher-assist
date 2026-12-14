@@ -1,1 +1,1 @@
-publicar-2 (14/12/2026: função abrir-ficha, que entrega só as páginas da ficha)
+publicar-3 (14/12/2026: abrir-ficha importa o pdf-lib pelo esm.sh, como as outras funções)
