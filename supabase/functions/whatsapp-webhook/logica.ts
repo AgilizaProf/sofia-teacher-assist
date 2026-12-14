@@ -149,3 +149,113 @@ export async function assinaturaConfere(
   for (let i = 0; i < esperado.length; i++) dif |= esperado.charCodeAt(i) ^ recebido.charCodeAt(i);
   return dif === 0;
 }
+
+// ---------------------------------------------------------------------------
+// Pedidos: a professora adianta pelo celular o que quer encontrar no app.
+
+export type TipoDeMensagem = "anotacao" | "atividade" | "aula";
+
+const VERBO_DE_PEDIDO =
+  /\b(quero|queria|preciso|precisava|crie|criar|cria|monte|montar|monta|prepare|preparar|prepara|faca|fazer|faz|gere|gerar|separe|separar|separa|sugira|sugerir|sugestao|sugestoes|me (manda|mande|envia|envie|arruma|arrume))\b/;
+const PEDE_ATIVIDADE =
+  /\b(atividades?|exercicios?|fichas?|folh(a|inha)s?|tarefas?|licao de casa)\b/;
+const PEDE_AULA = /\b(aulas?|plano de aula|planejamento|sequencia didatica)\b/;
+
+function semAcento(s: string): string {
+  return (s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/**
+ * Anotação ("o Bento fez a atividade") ou pedido ("quero uma atividade de
+ * frações")? Só é pedido quando tem um verbo de pedir junto.
+ */
+export function tipoDaMensagem(texto: string): TipoDeMensagem {
+  const t = semAcento(texto);
+  if (!VERBO_DE_PEDIDO.test(t)) return "anotacao";
+  if (PEDE_ATIVIDADE.test(t)) return "atividade";
+  if (PEDE_AULA.test(t)) return "aula";
+  return "anotacao";
+}
+
+const ORDINAIS_ANO: Record<string, string> = {
+  primeiro: "1",
+  segundo: "2",
+  terceiro: "3",
+  quarto: "4",
+  quinto: "5",
+};
+
+function anoDoPedido(t: string): string | null {
+  if (/\b(educacao infantil|creche|maternal|pre[- ]?escola|pre\s*(i{1,2}|[12]))\b/.test(t))
+    return "Educação Infantil";
+  const n = /\b([1-5])\s*[ºo°]?\s*ano\b/.exec(t);
+  if (n) return `${n[1]}º ano`;
+  const o = /\b(primeiro|segundo|terceiro|quarto|quinto)\s+ano\b/.exec(t);
+  return o ? `${ORDINAIS_ANO[o[1]]}º ano` : null;
+}
+
+const SEM_PESO = new Set(
+  (
+    "para com uma uns umas que por sobre como mais dos das nos nas aos pelo pela quero queria preciso " +
+    "precisava crie criar cria monte montar monta prepare preparar prepara faca fazer gere gerar separe " +
+    "separar separa sugira sugerir sugestao sugestoes manda mande envia envie atividade atividades " +
+    "exercicio exercicios ficha fichas folha folhas folhinha tarefa tarefas licao casa aula aulas plano " +
+    "turma alunos aluno ano anos primeiro segundo terceiro quarto quinto imprimir pronta prontas " +
+    "amanha hoje semana minha meus minhas sala favor"
+  ).split(" "),
+);
+
+function raizDe(p: string): string {
+  if (p.length <= 4) return p;
+  return p
+    .replace(/(oes|aes)$/, "ao")
+    .replace(/ais$/, "al")
+    .replace(/(es|s)$/, "");
+}
+
+function raizesDe(texto: string): string[] {
+  return semAcento(texto)
+    .split(/[^a-z0-9]+/)
+    .filter((p) => p.length > 3 && !SEM_PESO.has(p))
+    .map(raizDe);
+}
+
+/**
+ * Quantas atividades prontas dos Cadernos falam do assunto pedido. Quando a
+ * mensagem diz o ano, só contam as daquele ano. Sem IA: é uma busca no título.
+ */
+export function prontasParaPedido(
+  texto: string,
+  atividades: Array<[string, string, string, string]>,
+): number {
+  const t = semAcento(texto);
+  const termos = [...new Set(raizesDe(texto))];
+  if (!termos.length) return 0;
+  const ano = anoDoPedido(t);
+  let total = 0;
+  for (const [anoDaFicha, , titulo, tema] of atividades) {
+    if (ano && anoDaFicha !== ano) continue;
+    const palavrasDaFicha = new Set(raizesDe(`${titulo} ${tema}`));
+    if (termos.some((x) => palavrasDaFicha.has(x))) total++;
+  }
+  return total;
+}
+
+/** A frase que a professora recebe de volta no WhatsApp. */
+export function respostaPara(
+  tipo: TipoDeMensagem,
+  dados: { alunoNome?: string | null; prontas?: number },
+): string {
+  if (tipo === "atividade") {
+    const n = dados.prontas ?? 0;
+    if (n === 1) return "Pedido guardado. Tenho 1 atividade pronta te esperando no AgilizaProf.";
+    if (n > 1) return `Pedido guardado. Tenho ${n} atividades prontas te esperando no AgilizaProf.`;
+    return "Pedido guardado. Quando você abrir o AgilizaProf, a Sofia monta essa atividade com você.";
+  }
+  if (tipo === "aula")
+    return "Pedido guardado. Sua aula já estará separada te esperando no AgilizaProf.";
+  return `Anotação guardada${dados.alunoNome ? ` (${dados.alunoNome})` : ""}. Ela está te esperando no AgilizaProf, em "Para confirmar".`;
+}

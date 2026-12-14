@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useNavigate } from "@tanstack/react-router";
+import { guardarPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { supabase } from "@/integrations/supabase/client";
 import { PainelNav, painelTokensCss } from "@/components/painel/PainelNav";
 import {
@@ -9,11 +11,7 @@ import {
   destinoLabel,
   type DestinoId,
 } from "@/components/painel/whatsapp";
-import {
-  nomeDaPergunta,
-  resolverAluno,
-  type AlunoSala,
-} from "@/lib/whatsapp/alunoDaMensagem";
+import { nomeDaPergunta, resolverAluno, type AlunoSala } from "@/lib/whatsapp/alunoDaMensagem";
 
 // "Para confirmar": mensagens que chegaram pelo WhatsApp (texto ou áudio
 // transcrito) e esperam a professora conferir o aluno, o texto e o destino.
@@ -136,7 +134,11 @@ export function Confirmar() {
           .order("recebido_em", { ascending: false })
           .limit(100),
         // Alunos da Minha sala, para saber quem é quem quando o nome se repete.
-        supabase.from("alunos_inclusao").select("id, nome, turma").eq("user_id", user.id).limit(2000),
+        supabase
+          .from("alunos_inclusao")
+          .select("id, nome, turma")
+          .eq("user_id", user.id)
+          .limit(2000),
       ]);
       setAlunos(
         (sala ?? [])
@@ -210,9 +212,13 @@ export function Confirmar() {
               destinos, a cópia automática chega numa próxima versão.
             </p>
             <div className="cf-list">
-              {itens.map((x) => (
-                <Item key={x.id} x={x} alunos={alunos} onFeito={tirar} />
-              ))}
+              {itens.map((x) =>
+                pedidoDe(x) ? (
+                  <Pedido key={x.id} x={x} onFeito={tirar} />
+                ) : (
+                  <Item key={x.id} x={x} alunos={alunos} onFeito={tirar} />
+                ),
+              )}
             </div>
           </>
         )}
@@ -264,6 +270,95 @@ function Vazio() {
   );
 }
 
+/** Pedido de atividade ou de aula adiantado pelo WhatsApp (não é anotação de aluno). */
+function pedidoDe(x: Entrada): { tipo: "atividade" | "aula"; prontas: number } | null {
+  const p = x.payload;
+  if (!p || typeof p !== "object" || Array.isArray(p)) return null;
+  const { pedido, prontas } = p as { pedido?: unknown; prontas?: unknown };
+  if (pedido !== "atividade" && pedido !== "aula") return null;
+  return { tipo: pedido, prontas: typeof prontas === "number" ? prontas : 0 };
+}
+
+function Pedido({ x, onFeito }: { x: Entrada; onFeito: (id: string) => void }) {
+  const navigate = useNavigate();
+  const [ocupado, setOcupado] = useState(false);
+  const pedido = pedidoDe(x);
+  const marcar = async (status: "confirmado" | "descartado") => {
+    setOcupado(true);
+    const { error } = await supabase
+      .from("whatsapp_entradas")
+      .update(
+        status === "confirmado"
+          ? { status, destino_final: "planejamento", confirmado_em: new Date().toISOString() }
+          : { status },
+      )
+      .eq("id", x.id);
+    setOcupado(false);
+    if (error) {
+      toast.error("Não consegui salvar. Tente de novo.");
+      return false;
+    }
+    onFeito(x.id);
+    return true;
+  };
+  // A página da Sofia recebe o pedido e pergunta: atividade pronta ou do zero?
+  const abrir = async () => {
+    if (!guardarPedidoPendente({ texto: x.texto, envio: x.texto })) {
+      toast.error("Não consegui abrir o pedido neste aparelho.");
+      return;
+    }
+    if (await marcar("confirmado")) navigate({ to: "/assistente" });
+  };
+  return (
+    <article className="cf-item">
+      <div className="cf-top">
+        <span className="cf-ava" aria-hidden="true">
+          {pedido?.tipo === "aula" ? "AU" : "AT"}
+        </span>
+        <div className="cf-who">
+          <b>{pedido?.tipo === "aula" ? "Pedido de aula" : "Pedido de atividade"}</b>
+          <span>
+            {new Date(x.recebido_em).toLocaleString("pt-BR", {
+              day: "2-digit",
+              month: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}{" "}
+            · pelo WhatsApp
+          </span>
+        </div>
+        <span className="cf-tag">{x.tipo === "audio" ? "Áudio" : "Texto"}</span>
+      </div>
+      <p className="cf-txt">“{x.texto}”</p>
+      {pedido && pedido.prontas > 0 && (
+        <p className="cf-note" style={{ margin: 0 }}>
+          {pedido.prontas === 1
+            ? "Tenho 1 atividade pronta sobre isso nos Cadernos."
+            : `Tenho ${pedido.prontas} atividades prontas sobre isso nos Cadernos.`}
+        </p>
+      )}
+      <div className="cf-act">
+        <button
+          type="button"
+          className="pn-btn primary"
+          disabled={ocupado}
+          onClick={() => void abrir()}
+        >
+          {pedido && pedido.prontas > 0 ? "Ver as prontas ou criar do zero" : "Abrir com a Sofia"}
+        </button>
+        <button
+          type="button"
+          className="pn-btn"
+          disabled={ocupado}
+          onClick={() => void marcar("descartado")}
+        >
+          Descartar
+        </button>
+      </div>
+    </article>
+  );
+}
+
 function Item({
   x,
   alunos,
@@ -289,7 +384,11 @@ function Item({
   // Nome repetido (dois Bentos) e ninguém escolhido ainda: pergunta antes de confirmar.
   const emDuvida = !aluno && alunoEscolhido === undefined && resolvido.candidatos.length > 1;
   const foraDaSala =
-    !aluno && alunoEscolhido === undefined && !!nomeMsg && alunos.length > 0 && resolvido.candidatos.length === 0;
+    !aluno &&
+    alunoEscolhido === undefined &&
+    !!nomeMsg &&
+    alunos.length > 0 &&
+    resolvido.candidatos.length === 0;
   const nome = aluno?.nome || nomeMsg;
   const escolher = (id: string | null) => {
     setAlunoEscolhido(id);
@@ -461,7 +560,9 @@ function Item({
           type="button"
           className="pn-btn primary"
           disabled={ocupado || emDuvida || !destino || !texto.trim()}
-          title={emDuvida ? `Escolha qual ${nomeDaPergunta(nomeMsg)} antes de confirmar` : undefined}
+          title={
+            emDuvida ? `Escolha qual ${nomeDaPergunta(nomeMsg)} antes de confirmar` : undefined
+          }
           onClick={() => void salvar("confirmado")}
         >
           Confirmar

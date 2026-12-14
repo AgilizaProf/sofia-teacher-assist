@@ -19,8 +19,12 @@ import {
   chaveTelefone,
   destinoSugerido,
   mensagensDoAviso,
+  prontasParaPedido,
+  respostaPara,
+  tipoDaMensagem,
   type MensagemRecebida,
 } from "./logica.ts";
+import { ATIVIDADES } from "./_gerado/atividades.ts";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 const MODELO_AUDIO = "gemini-2.5-flash-lite";
@@ -177,6 +181,30 @@ async function tratar(m: MensagemRecebida): Promise<void> {
   if (!conteudo) return;
   conteudo = conteudo.slice(0, 4000);
 
+  // Pedido de atividade ou de aula: fica guardado para ela abrir no app.
+  const tipo = tipoDaMensagem(conteudo);
+  if (tipo !== "anotacao") {
+    const prontas = tipo === "atividade" ? prontasParaPedido(conteudo, ATIVIDADES) : 0;
+    const { error } = await admin.from("whatsapp_entradas").insert({
+      user_id: userId,
+      tipo: m.tipo,
+      texto: conteudo,
+      destino_sugerido: "planejamento",
+      payload: { wa_id: m.id, origem: "whatsapp", pedido: tipo, prontas },
+    });
+    if (error) {
+      console.error("[whatsapp] não gravou o pedido:", error.message);
+      await responder(
+        m.numeroId,
+        m.de,
+        "Tive um problema para guardar o seu pedido. Tente de novo em instantes.",
+      );
+      return;
+    }
+    await responder(m.numeroId, m.de, respostaPara(tipo, { prontas }));
+    return;
+  }
+
   const { data: alunos } = await admin
     .from("alunos_inclusao")
     .select("id, nome")
@@ -201,11 +229,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
     );
     return;
   }
-  await responder(
-    m.numeroId,
-    m.de,
-    `Anotado${aluno.aluno_nome ? ` (${aluno.aluno_nome})` : ""}. Abra o AgilizaProf e toque em "Para confirmar" para conferir e salvar.`,
-  );
+  await responder(m.numeroId, m.de, respostaPara("anotacao", { alunoNome: aluno.aluno_nome }));
 }
 
 Deno.serve(async (req) => {

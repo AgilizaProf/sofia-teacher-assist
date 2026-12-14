@@ -36,11 +36,64 @@ export function textoDoIndice(cat) {
   );
 }
 
-export const CAMINHO_INDICE = join(raiz, "supabase", "functions", "abrir-ficha", "_gerado", "indice.ts");
+export const CAMINHO_INDICE = join(
+  raiz,
+  "supabase",
+  "functions",
+  "abrir-ficha",
+  "_gerado",
+  "indice.ts",
+);
+
+/** Uma linha por atividade: [ano, componente, título, tema]. Para o WhatsApp contar as prontas. */
+export function atividadesDoCatalogo(cat) {
+  const mapa = new Map();
+  for (const c of cat.cadernos) {
+    const grupo =
+      c.etapa === "infantil" || c.tipo === "jogos"
+        ? c.arquivo
+        : `${c.etapa}|${c.ano}|${c.componente}`;
+    for (const f of c.fichas) {
+      const chave = `${grupo}#${f.n}`;
+      let a = mapa.get(chave);
+      if (!a) {
+        a = [c.ano, c.componente, f.t ?? "", f.tema ?? c.tema ?? ""];
+        mapa.set(chave, a);
+      }
+      if (c.tipo === "atividades" && f.t) a[2] = f.t;
+      if (!a[3] && f.tema) a[3] = f.tema;
+    }
+  }
+  return [...mapa.values()];
+}
+
+export function textoDasAtividades(cat) {
+  return (
+    "// ARQUIVO GERADO por scripts/gerar-indice-fichas.mjs. Não edite aqui.\n" +
+    "// Uma linha por atividade pronta dos Cadernos: [ano, componente, título, tema].\n" +
+    "export const ATIVIDADES: Array<[string, string, string, string]> = " +
+    JSON.stringify(atividadesDoCatalogo(cat)) +
+    ";\n"
+  );
+}
+
+export const CAMINHO_ATIVIDADES = join(
+  raiz,
+  "supabase",
+  "functions",
+  "whatsapp-webhook",
+  "_gerado",
+  "atividades.ts",
+);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const cat = JSON.parse(readFileSync(join(raiz, "src", "lib", "cadernos", "catalogo.json"), "utf8"));
+  const cat = JSON.parse(
+    readFileSync(join(raiz, "src", "lib", "cadernos", "catalogo.json"), "utf8"),
+  );
   mkdirSync(dirname(CAMINHO_INDICE), { recursive: true });
   writeFileSync(CAMINHO_INDICE, textoDoIndice(cat));
   console.log("Índice gerado:", CAMINHO_INDICE);
+  mkdirSync(dirname(CAMINHO_ATIVIDADES), { recursive: true });
+  writeFileSync(CAMINHO_ATIVIDADES, textoDasAtividades(cat));
+  console.log("Atividades geradas:", CAMINHO_ATIVIDADES);
 }

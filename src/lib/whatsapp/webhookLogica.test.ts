@@ -107,3 +107,44 @@ describe("assinaturaConfere", () => {
     expect(await assinaturaConfere(corpo, `sha256=${hex}`, "")).toBe(false);
   });
 });
+
+import { ATIVIDADES } from "../../../supabase/functions/whatsapp-webhook/_gerado/atividades";
+import {
+  prontasParaPedido,
+  respostaPara,
+  tipoDaMensagem,
+} from "../../../supabase/functions/whatsapp-webhook/logica";
+
+describe("tipoDaMensagem", () => {
+  it("separa pedido de anotação", () => {
+    expect(tipoDaMensagem("Quero uma atividade de frações para o 4º ano")).toBe("atividade");
+    expect(tipoDaMensagem("preciso de uns exercícios de divisão")).toBe("atividade");
+    expect(tipoDaMensagem("monte uma aula sobre sistema solar para o terceiro ano")).toBe("aula");
+    expect(tipoDaMensagem("O Bento fez a atividade sozinho hoje")).toBe("anotacao");
+    expect(tipoDaMensagem("hoje a aula foi tranquila")).toBe("anotacao");
+    expect(tipoDaMensagem("lembrar da reunião amanhã")).toBe("anotacao");
+  });
+});
+
+describe("prontasParaPedido", () => {
+  it("conta fichas do assunto no ano pedido", () => {
+    const quarto = prontasParaPedido("Quero uma atividade de frações para o 4º ano", ATIVIDADES);
+    const todos = prontasParaPedido("Quero uma atividade de frações", ATIVIDADES);
+    expect(quarto).toBeGreaterThan(0);
+    expect(todos).toBeGreaterThanOrEqual(quarto);
+  });
+  it("sem assunto ou com assunto que não existe, não conta nada", () => {
+    expect(prontasParaPedido("quero uma atividade para o 4º ano", ATIVIDADES)).toBe(0);
+    expect(prontasParaPedido("quero uma atividade de xilofonologia", ATIVIDADES)).toBe(0);
+  });
+});
+
+describe("respostaPara", () => {
+  it("tem uma frase para cada caso", () => {
+    expect(respostaPara("anotacao", { alunoNome: "Bento" })).toContain("Anotação guardada (Bento)");
+    expect(respostaPara("atividade", { prontas: 2 })).toContain("2 atividades prontas");
+    expect(respostaPara("atividade", { prontas: 1 })).toContain("1 atividade pronta ");
+    expect(respostaPara("atividade", { prontas: 0 })).toContain("a Sofia monta");
+    expect(respostaPara("aula", {})).toContain("Sua aula já estará separada");
+  });
+});
