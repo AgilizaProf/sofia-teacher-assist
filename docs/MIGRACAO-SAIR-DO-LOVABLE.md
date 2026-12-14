@@ -125,3 +125,8 @@ chaves secretas em Production, como esperado antes da troca.
   `admin_grant`). Configurar o Webhook depois da troca, antes de vender.
 - A chave service_role usada é a "legacy"; o Supabase avisa que as legacy
   acabam no início de 2027. Trocar pelas chaves novas depois da troca.
+- Cadernos (14/12): Pedro enviou os 142 PDFs pelo Admin para o bucket
+  `cadernos` do Supabase novo (562.866.677 bytes). Nomes e tamanhos conferidos
+  um a um contra `catalogo.json`; em 6 PDFs de amostra, 109 fichas com título
+  e código BNCC na página indicada. Não precisa reenviar na troca. Lembrete:
+  professores só abrem a partir de 13/03/2027 (regra do bucket e do app).
