@@ -119,3 +119,9 @@ chaves secretas em Production, como esperado antes da troca.
 - Cloudflare, Production: formulário preparado para as 4 chaves secretas
   (`MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`,
   `GOOGLE_API_KEY`); Pedro cola os valores.
+- Cloudflare, Production (14/12): salvos como secretos `MP_ACCESS_TOKEN`,
+  `SUPABASE_SERVICE_ROLE_KEY` e `GOOGLE_API_KEY`. `MP_WEBHOOK_SECRET` ficou
+  de fora: o Mercado Pago não tem Webhook configurado (as 95 assinaturas são
+  `admin_grant`). Configurar o Webhook depois da troca, antes de vender.
+- A chave service_role usada é a "legacy"; o Supabase avisa que as legacy
+  acabam no início de 2027. Trocar pelas chaves novas depois da troca.
