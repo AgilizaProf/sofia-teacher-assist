@@ -412,21 +412,39 @@ export function atividadesParaPlano(
 }
 
 // ---------------------------------------------------------------------------
-// Abrir o PDF (link temporário do Storage, já na página da ficha)
+// Abrir o PDF.
+// Ficha: a função abrir-ficha devolve um PDF só com as páginas daquela ficha.
+// Caderno inteiro (sem página): link temporário do Storage.
 
-export async function urlDoPdf(arquivo: string, pagina?: number | null): Promise<string> {
+export async function urlDoPdf(arquivo: string): Promise<string> {
   const { data, error } = await supabase.storage
     .from(CADERNOS_BUCKET)
     .createSignedUrl(arquivo, 60 * 60);
   if (error || !data?.signedUrl) throw new Error(error?.message || "Não foi possível abrir o PDF.");
-  return pagina ? `${data.signedUrl}#page=${pagina}` : data.signedUrl;
+  return data.signedUrl;
 }
 
-/** Abre o PDF numa aba nova. A aba abre antes do pedido para o navegador não bloquear. */
+/** Endereço (só neste aparelho) de um PDF com apenas as páginas da ficha. */
+export async function urlDaFicha(arquivo: string, pagina: number): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("abrir-ficha", {
+    body: { arquivo, pagina },
+  });
+  if (error) throw error;
+  if (!(data instanceof Blob)) throw new Error("Não foi possível abrir a ficha.");
+  const url = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
+  // Libera a memória depois; a aba já carregou o PDF bem antes disso.
+  setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+  return url;
+}
+
+/**
+ * Abre numa aba nova: com página, só a ficha; sem página, o caderno inteiro.
+ * A aba abre antes do pedido para o navegador não bloquear.
+ */
 export async function abrirPdf(arquivo: string, pagina?: number | null): Promise<void> {
   const aba = typeof window !== "undefined" ? window.open("", "_blank") : null;
   try {
-    const url = await urlDoPdf(arquivo, pagina);
+    const url = pagina ? await urlDaFicha(arquivo, pagina) : await urlDoPdf(arquivo);
     if (aba) aba.location.href = url;
     else window.location.href = url;
   } catch (e) {

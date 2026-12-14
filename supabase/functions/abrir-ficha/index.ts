@@ -1,0 +1,98 @@
+// Entrega só as páginas de uma ficha, em vez do caderno inteiro.
+//
+// Os cadernos ficam inteiros no Storage (bucket privado "cadernos"). Guardar
+// cada ficha separada ocuparia cerca de 60% a mais e não cabe no plano atual,
+// então a ficha é recortada na hora em que a professora abre.
+//
+// Pedido: POST { arquivo, pagina } com o login da professora.
+// Resposta: um PDF só com as páginas daquela ficha.
+// Quem pode: a mesma regra do bucket (admin sempre; professora com Pro ativo
+// a partir da data de liberação).
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { PDFDocument } from "npm:pdf-lib@1.17.1";
+import { userIdFromAuthHeader } from "../_shared/ai-budget.ts";
+import { corsHeaders } from "../_shared/sofia-router.ts";
+import { INDICE } from "./_gerado/indice.ts";
+
+// A mesma data de CADERNOS_LIBERA_ISO (src/lib/cadernos/catalogo.ts) e da
+// regra do bucket (migração 20261123235000_cadernos_storage.sql).
+const LIBERA_EM = new Date("2027-03-13T00:00:00-03:00").getTime();
+
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  auth: { persistSession: false },
+});
+
+function erro(status: number, mensagem: string): Response {
+  return new Response(JSON.stringify({ ok: false, error: mensagem }), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+async function podeAbrir(userId: string): Promise<boolean> {
+  const { data: ehAdmin } = await admin.rpc("has_role", { _user_id: userId, _role: "admin" });
+  if (ehAdmin === true) return true;
+  if (Date.now() < LIBERA_EM) return false;
+  const { data } = await admin
+    .from("subscriptions")
+    .select("current_period_end")
+    .eq("user_id", userId)
+    .eq("plano", "pro")
+    .eq("status", "active");
+  return (data ?? []).some(
+    (s) => !s.current_period_end || new Date(s.current_period_end).getTime() > Date.now(),
+  );
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return erro(405, "Pedido inválido.");
+
+  const userId = await userIdFromAuthHeader(req.headers.get("Authorization"));
+  if (!userId) return erro(401, "Sua sessão expirou. Entre de novo para abrir a ficha.");
+
+  let corpo: { arquivo?: unknown; pagina?: unknown };
+  try {
+    corpo = await req.json();
+  } catch {
+    return erro(400, "Pedido inválido.");
+  }
+  const arquivo = typeof corpo.arquivo === "string" ? corpo.arquivo : "";
+  const pagina = Number(corpo.pagina);
+  // Só abre o que está no índice: o nome do arquivo nunca vira caminho livre.
+  const fichas = Object.hasOwn(INDICE, arquivo) ? INDICE[arquivo] : null;
+  const quantas = fichas && Number.isInteger(pagina) ? fichas[String(pagina)] : undefined;
+  if (!quantas) return erro(404, "Não achei essa ficha.");
+
+  if (!(await podeAbrir(userId))) return erro(403, "Os cadernos ainda não estão liberados para a sua conta.");
+
+  const { data: blob, error } = await admin.storage.from("cadernos").download(arquivo);
+  if (error || !blob) {
+    console.error("[abrir-ficha] download:", arquivo, error?.message);
+    return erro(404, "Esse caderno ainda não foi enviado.");
+  }
+
+  try {
+    const origem = await PDFDocument.load(await blob.arrayBuffer(), { updateMetadata: false });
+    const total = origem.getPageCount();
+    const indices: number[] = [];
+    for (let i = pagina - 1; i < pagina - 1 + quantas && i < total; i++) indices.push(i);
+    if (!indices.length) return erro(404, "Não achei essa ficha.");
+
+    const ficha = await PDFDocument.create();
+    for (const p of await ficha.copyPages(origem, indices)) ficha.addPage(p);
+    ficha.setTitle(`${arquivo.replace(/\.pdf$/i, "")} - página ${pagina}`);
+    const bytes = await ficha.save();
+
+    return new Response(new Uint8Array(bytes), {
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/pdf",
+        "Cache-Control": "private, no-store",
+      },
+    });
+  } catch (e) {
+    console.error("[abrir-ficha] recorte:", arquivo, pagina, e);
+    return erro(500, "Não consegui separar essa ficha agora.");
+  }
+});
