@@ -45,7 +45,11 @@ export const CAMINHO_INDICE = join(
   "indice.ts",
 );
 
-/** Uma linha por atividade: [ano, componente, título, tema]. Para o WhatsApp contar as prontas. */
+/**
+ * Uma linha por atividade: [ano, componente, título, tema, ficha de atividades, ficha de conceito].
+ * Cada ficha é [arquivo, página inicial, quantas páginas] ou null. Para o WhatsApp
+ * contar as prontas e mandar o PDF.
+ */
 export function atividadesDoCatalogo(cat) {
   const mapa = new Map();
   for (const c of cat.cadernos) {
@@ -57,11 +61,14 @@ export function atividadesDoCatalogo(cat) {
       const chave = `${grupo}#${f.n}`;
       let a = mapa.get(chave);
       if (!a) {
-        a = [c.ano, c.componente, f.t ?? "", f.tema ?? c.tema ?? ""];
+        a = [c.ano, c.componente, f.t ?? "", f.tema ?? c.tema ?? "", null, null];
         mapa.set(chave, a);
       }
       if (c.tipo === "atividades" && f.t) a[2] = f.t;
       if (!a[3] && f.tema) a[3] = f.tema;
+      const ficha = f.p ? [c.arquivo, f.p, f.np ?? 1] : null;
+      if (c.tipo === "atividades" && ficha && !a[4]) a[4] = ficha;
+      if (c.tipo === "conceito" && ficha && !a[5]) a[5] = ficha;
     }
   }
   return [...mapa.values()];
@@ -70,8 +77,10 @@ export function atividadesDoCatalogo(cat) {
 export function textoDasAtividades(cat) {
   return (
     "// ARQUIVO GERADO por scripts/gerar-indice-fichas.mjs. Não edite aqui.\n" +
-    "// Uma linha por atividade pronta dos Cadernos: [ano, componente, título, tema].\n" +
-    "export const ATIVIDADES: Array<[string, string, string, string]> = " +
+    "// Uma linha por atividade pronta: [ano, componente, título, tema, ficha de atividades, ficha de conceito].\n" +
+    "// Ficha: [arquivo, página inicial, quantas páginas] ou null.\n" +
+    "export type Ficha = [string, number, number] | null;\n" +
+    "export const ATIVIDADES: Array<[string, string, string, string, Ficha, Ficha]> = " +
     JSON.stringify(atividadesDoCatalogo(cat)) +
     ";\n"
   );

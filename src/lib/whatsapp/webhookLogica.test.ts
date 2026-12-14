@@ -148,3 +148,47 @@ describe("respostaPara", () => {
     expect(respostaPara("aula", {})).toContain("Sua aula já estará separada");
   });
 });
+
+import {
+  inicioDoDiaEDoMes,
+  limiteDePdf,
+  prontasDoPedido,
+  respostaDoPdf,
+  type AtividadePronta,
+} from "../../../supabase/functions/whatsapp-webhook/logica";
+
+describe("PDF pelo WhatsApp", () => {
+  it("a atividade mais próxima vem primeiro e traz atividade e conceito", () => {
+    const [melhor] = prontasDoPedido(
+      "Quero uma atividade de frações para o 4º ano",
+      ATIVIDADES as AtividadePronta[],
+    );
+    expect(melhor[0]).toBe("4º ano");
+    expect(melhor[2].toLowerCase()).toContain("fraç");
+    expect(melhor[4]?.[0]).toMatch(/\.pdf$/);
+    expect(melhor[5]?.[0]).toMatch(/\.pdf$/);
+  });
+  it("respeita 5 por dia e 20 por mês", () => {
+    expect(limiteDePdf(0, 0)).toBe("ok");
+    expect(limiteDePdf(4, 19)).toBe("ok");
+    expect(limiteDePdf(5, 5)).toBe("dia");
+    expect(limiteDePdf(1, 20)).toBe("mes");
+  });
+  it("o dia e o mês viram no horário de Brasília", () => {
+    // 01:30 UTC de 1º de janeiro ainda é 22:30 de 31 de dezembro no Brasil.
+    const r = inicioDoDiaEDoMes(new Date("2027-01-01T01:30:00Z"));
+    expect(r.dia).toBe("2026-12-31T03:00:00.000Z");
+    expect(r.mes).toBe("2026-12-01T03:00:00.000Z");
+  });
+  it("avisa o que foi junto e quando o limite acabou", () => {
+    expect(respostaDoPdf("enviado", { titulo: "Frações unitárias", outras: 2 })).toContain(
+      "mais 2 atividades prontas",
+    );
+    expect(respostaDoPdf("dia", { titulo: "Frações unitárias", outras: 0 })).toContain(
+      "5 PDFs de hoje",
+    );
+    expect(respostaDoPdf("mes", { titulo: "Frações unitárias", outras: 0 })).toContain(
+      "20 PDFs deste mês",
+    );
+  });
+});

@@ -223,25 +223,75 @@ function raizesDe(texto: string): string[] {
     .map(raizDe);
 }
 
-/**
- * Quantas atividades prontas dos Cadernos falam do assunto pedido. Quando a
- * mensagem diz o ano, só contam as daquele ano. Sem IA: é uma busca no título.
- */
-export function prontasParaPedido(
-  texto: string,
-  atividades: Array<[string, string, string, string]>,
-): number {
+export type FichaPronta = [string, number, number] | null;
+export type AtividadePronta = [string, string, string, string, FichaPronta, FichaPronta];
+
+/** Atividades prontas que falam do assunto pedido, as mais próximas primeiro. Sem IA. */
+export function prontasDoPedido(texto: string, atividades: AtividadePronta[]): AtividadePronta[] {
   const t = semAcento(texto);
   const termos = [...new Set(raizesDe(texto))];
-  if (!termos.length) return 0;
+  if (!termos.length) return [];
   const ano = anoDoPedido(t);
-  let total = 0;
-  for (const [anoDaFicha, , titulo, tema] of atividades) {
-    if (ano && anoDaFicha !== ano) continue;
-    const palavrasDaFicha = new Set(raizesDe(`${titulo} ${tema}`));
-    if (termos.some((x) => palavrasDaFicha.has(x))) total++;
+  const achadas: Array<{ a: AtividadePronta; pontos: number }> = [];
+  for (const a of atividades) {
+    if (ano && a[0] !== ano) continue;
+    const noTitulo = new Set(raizesDe(a[2]));
+    const noTema = new Set(raizesDe(a[3]));
+    // O título vale mais que o tema da unidade.
+    const pontos = termos.reduce((n, x) => n + (noTitulo.has(x) ? 2 : noTema.has(x) ? 1 : 0), 0);
+    if (pontos > 0) achadas.push({ a, pontos });
   }
-  return total;
+  return achadas.sort((x, y) => y.pontos - x.pontos).map((x) => x.a);
+}
+
+/**
+ * Quantas atividades prontas dos Cadernos falam do assunto pedido. Quando a
+ * mensagem diz o ano, só contam as daquele ano.
+ */
+export function prontasParaPedido(texto: string, atividades: AtividadePronta[]): number {
+  return prontasDoPedido(texto, atividades).length;
+}
+
+// ---------------------------------------------------------------------------
+// Envio do PDF pelo WhatsApp: limite por professora.
+
+export const LIMITE_PDF_DIA = 5;
+export const LIMITE_PDF_MES = 20;
+
+/** Começo do dia e do mês no horário de Brasília (UTC-3, sem horário de verão). */
+export function inicioDoDiaEDoMes(agora: Date): { dia: string; mes: string } {
+  const local = new Date(agora.getTime() - 3 * 3600_000);
+  const dia =
+    Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + 3 * 3600_000;
+  const mes = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) + 3 * 3600_000;
+  return { dia: new Date(dia).toISOString(), mes: new Date(mes).toISOString() };
+}
+
+export function limiteDePdf(enviadosHoje: number, enviadosNoMes: number): "ok" | "dia" | "mes" {
+  if (enviadosNoMes >= LIMITE_PDF_MES) return "mes";
+  if (enviadosHoje >= LIMITE_PDF_DIA) return "dia";
+  return "ok";
+}
+
+/** Frase que acompanha (ou substitui) o PDF. */
+export function respostaDoPdf(
+  situacao: "enviado" | "dia" | "mes",
+  dados: { titulo: string; outras: number },
+): string {
+  if (situacao === "enviado") {
+    const resto =
+      dados.outras === 1
+        ? " Tenho mais 1 atividade pronta sobre isso no AgilizaProf."
+        : dados.outras > 1
+          ? ` Tenho mais ${dados.outras} atividades prontas sobre isso no AgilizaProf.`
+          : "";
+    return `Aqui está: ${dados.titulo} (atividade e conceito). A fixação, a versão adaptada e o caderno do professor estão no AgilizaProf.${resto}`;
+  }
+  const limite =
+    situacao === "dia"
+      ? `Você já recebeu os ${LIMITE_PDF_DIA} PDFs de hoje por aqui.`
+      : `Você já recebeu os ${LIMITE_PDF_MES} PDFs deste mês por aqui.`;
+  return `Pedido guardado. ${limite} A atividade "${dados.titulo}" está te esperando no AgilizaProf.`;
 }
 
 /** A frase que a professora recebe de volta no WhatsApp. */
