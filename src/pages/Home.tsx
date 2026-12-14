@@ -36,9 +36,9 @@ const CARDS: Card[] = [
     icon: ICONS.cal,
   },
   {
-    to: "/planejamento/atividade",
-    title: "Nova atividade",
-    desc: "Atividade pronta e alinhada ao currículo",
+    to: "/cadernos",
+    title: "Atividades prontas",
+    desc: "Fichas para imprimir, por ano, disciplina e BNCC",
     bg: "var(--pn-cream)",
     icon: (
       <>

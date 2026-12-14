@@ -41,6 +41,9 @@ import { lerAnexo, mensagemComAnexo, type Anexo } from "@/lib/sofia/anexoChat";
 import { baixarRespostaWord, imprimirResposta, tituloDaResposta } from "@/lib/sofia/exportarResposta";
 import { guardarNaBiblioteca } from "@/lib/biblioteca";
 import { SofiaMarkdown } from "@/components/sofia/SofiaMarkdown";
+import { AtividadesProntasChat } from "@/components/cadernos/AtividadesProntasChat";
+import { cadernosLiberados } from "@/lib/cadernos/catalogo";
+import { useIsAdmin } from "@/lib/admin/useIsAdmin";
 import { useDashClasses, useDashStudents, type LegacyDashStudent } from "@/hooks/useDashLegacyData";
 
 function fallbackCopy(texto: string) {
@@ -243,7 +246,10 @@ export function Assistente() {
       : ctx.temporal.periodo === "tarde"
         ? "Boa tarde"
         : "Boa noite";
-  const [collapsed, setCollapsed] = useState(false);
+  // O histórico começa fechado: a conversa ocupa a tela toda. Abre pelo botão.
+  const [collapsed, setCollapsed] = useState(true);
+  const adminCadernos = useIsAdmin();
+  const cadernosAbertos = cadernosLiberados() || (adminCadernos.ready && adminCadernos.isAdmin);
   const [mobileHistOpen, setMobileHistOpen] = useState(false);
   const [tab, setTab] = useState<TaskTab>("Mais usadas");
   const [search, setSearch] = useState("");
@@ -895,6 +901,9 @@ export function Assistente() {
                             )}
                           </div>
                         </div>
+                        {cadernosAbertos && !streaming && !m.error && messages[i - 1]?.role === "user" && (
+                          <AtividadesProntasChat pedido={semBlocoContexto(messages[i - 1].content)} />
+                        )}
                         {isLast && !sofia.busy && !m.error && parsed.options.length > 0 && (
                           <div className="as-quick" role="group" aria-label="Respostas rápidas">
                             {parsed.options.map((opt) => (

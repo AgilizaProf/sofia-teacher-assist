@@ -74,3 +74,24 @@ describe("catálogo dos cadernos", () => {
     expect(cadernosLiberados(new Date("2027-03-13T00:00:00-03:00"))).toBe(true);
   });
 });
+
+import { pedeAtividade, sugerirParaConversa } from "./catalogo";
+
+describe("atividade pronta dentro da conversa com a Sofia", () => {
+  it("acha fichas quando a professora pede do jeito dela", () => {
+    const r = sugerirParaConversa(cat, "Crie uma atividade de frações para o 4º ano");
+    expect(r.length).toBeGreaterThan(0);
+    expect(r.every((a) => a.ano === "4º ano")).toBe(true);
+    expect(r[0].titulo.toLowerCase()).toContain("fraç");
+  });
+  it("acha pelo código da BNCC", () => {
+    const r = sugerirParaConversa(cat, "preciso trabalhar a EF03CI01");
+    expect(r.length).toBeGreaterThan(0);
+    expect(r[0].habilidades).toContain("EF03CI01");
+  });
+  it("não oferece nada quando a conversa não é sobre atividade", () => {
+    expect(pedeAtividade("como escrevo um parecer para um aluno com TDAH?")).toBe(false);
+    expect(sugerirParaConversa(cat, "como escrevo um parecer para um aluno com TDAH?")).toEqual([]);
+    expect(sugerirParaConversa(cat, "quero uma atividade")).toEqual([]);
+  });
+});
