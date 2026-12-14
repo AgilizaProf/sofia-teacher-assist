@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 // Os 1000 cartões de leitura, por nível, para ver e imprimir.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -52,7 +53,7 @@ export function CartoesLeitura() {
         <h2>1000 cartões de leitura, do mais fácil ao mais difícil</h2>
         <p className="dica">
           Escolha o nível, marque quantos cartões quiser, até de níveis diferentes, e imprima de uma
-          vez. Para a criança ler direto na tela, use "Ler em tela cheia". Dois cartões marcados saem na mesma folha. Os mesmos cartões são usados na avaliação
+          vez. Para a criança ler direto na tela, toque no cartão: ele abre em tela cheia. Para imprimir, use "Marcar para imprimir". Dois cartões marcados saem na mesma folha. Os mesmos cartões são usados na avaliação
           da leitura.
         </p>
         <div className="af-chips" style={{ marginTop: 0 }}>
@@ -109,25 +110,26 @@ export function CartoesLeitura() {
                 <button
                   type="button"
                   className="af-item"
-                  aria-pressed={on}
-                  onClick={() => alternar(c.id)}
+                  onClick={() => setLendo(c.id)}
+                  aria-label={`Abrir o cartão ${c.id} em tela cheia`}
+                  title="Toque para abrir em tela cheia"
                 >
                   <span className="cab">
                     <span>
                       {c.id}
                       {c.foco ? ` · ${c.foco}` : ""}
                     </span>
-                    <em>{on ? "✓ marcado" : "marcar"}</em>
+                    <em>tela cheia</em>
                   </span>
                   <CartaoVisual c={c} pequeno />
                 </button>
                 <button
                   type="button"
-                  className="af-mini af-cheia-btn"
-                  onClick={() => setLendo(c.id)}
-                  aria-label={`Ler o cartão ${c.id} em tela cheia`}
+                  className={"af-mini af-cheia-btn" + (on ? " on" : "")}
+                  aria-pressed={on}
+                  onClick={() => alternar(c.id)}
                 >
-                  Ler em tela cheia
+                  {on ? "✓ Marcado para imprimir" : "Marcar para imprimir"}
                 </button>
               </div>
             );
@@ -189,7 +191,8 @@ export function CartoesLeitura() {
 const cssCheia = `
 .af-cel{display:grid;gap:6px;align-content:start;}
 .af-cheia-btn{justify-self:start;}
-.af-cheia{position:fixed;inset:0;z-index:200;background:#fff;color:#111;display:grid;grid-template-rows:auto 1fr auto;font-family:'DM Sans',-apple-system,sans-serif;}
+.af-cheia-btn.on{background:#0B7A55;color:#fff;border-color:#0B7A55;}
+.af-cheia{position:fixed;inset:0;z-index:2147483000;background:#fff;color:#111;display:grid;grid-template-rows:auto 1fr auto;font-family:'DM Sans',-apple-system,sans-serif;}
 .af-cheia-topo{display:flex;justify-content:flex-end;padding:10px 12px;}
 .af-cheia-x{height:44px;padding:0 16px;border-radius:12px;border:2px solid #14161F;background:#fff;font:inherit;font-weight:700;font-size:15px;color:#14161F;cursor:pointer;}
 .af-cheia-meio{display:flex;align-items:center;justify-content:center;padding:8px clamp(16px,5vw,72px);overflow:auto;}
@@ -232,7 +235,8 @@ function LeituraTelaCheia(props: {
   const fecharRef = useRef(fechar);
   fecharRef.current = fechar;
 
-  return (
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div
       className="af-cheia"
       ref={caixa}
@@ -263,6 +267,7 @@ function LeituraTelaCheia(props: {
           Próximo
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
