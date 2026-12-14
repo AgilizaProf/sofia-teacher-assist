@@ -255,10 +255,10 @@ function CartaoAtividade(props: {
               className={"cb-pdf" + (i === 0 ? " prim" : "")}
               disabled={abrindo === chave}
               onClick={() => onAbrir(p.arquivo, p.pagina, chave)}
-              aria-label={`Abrir ${NOME_TIPO[p.tipo]}${p.pagina ? `, página ${p.pagina}` : ""}`}
+              aria-label={`Abrir a ficha: ${NOME_TIPO[p.tipo]}`}
             >
               {abrindo === chave ? "Abrindo…" : NOME_TIPO[p.tipo]}
-              {p.pagina && abrindo !== chave ? <small>p. {p.pagina}</small> : null}
+              {p.paginas > 1 && abrindo !== chave ? <small>{p.paginas} páginas</small> : null}
             </button>
           );
         })}
