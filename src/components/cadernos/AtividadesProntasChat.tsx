@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
-  abrirPdf,
   carregarCatalogo,
   fichasDasAtividades,
   imprimirVariasFichas,
@@ -28,13 +27,17 @@ const css = `
 .apc-sec{margin:14px 0 0;font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#596074;}
 .apc-lista{display:grid;gap:8px;margin-top:8px;}
 .apc-lista{gap:0;}
-.apc-item{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:12px 0;border-bottom:1px solid #D6DBE5;}
+.apc-item{display:grid;gap:4px;padding:12px 0;border-bottom:1px solid #D6DBE5;}
 .apc-item:last-child{border-bottom:0;}
-.apc-item input{width:22px;height:22px;margin:2px 0 0;accent-color:#0B7A55;cursor:pointer;}
+.apc-ops{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
+.apc-op{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 12px;border-radius:9px;border:1.5px solid #14161F;background:#fff;font-size:13.5px;font-weight:700;cursor:pointer;}
+.apc-op.on{background:#CDEFE2;}
+.apc-op input{width:19px;height:19px;margin:0;accent-color:#0B7A55;cursor:pointer;}
+.apc-link{border:0;background:none;padding:0 4px;min-height:38px;font:inherit;font-size:13.5px;font-weight:700;color:#0B7A55;text-decoration:underline;cursor:pointer;}
 .apc-corpo{display:grid;gap:4px;min-width:0;}
 .apc-meta{font-size:12.5px;font-weight:700;color:#0B7A55;}
 .apc-selo{display:inline-block;margin-right:6px;padding:1px 8px;border-radius:999px;background:#FFE2A8;border:1.5px solid #14161F;color:#14161F;font-size:11.5px;font-weight:700;}
-.apc-tit{font-size:15px;line-height:1.3;cursor:pointer;}
+.apc-tit{font-size:15px;line-height:1.3;}
 .apc-pdfs{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px;}
 .apc-pdfs button{min-height:36px;padding:0 12px;border-radius:9px;border:1.5px solid #14161F;background:#fff;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;color:#14161F;}
 .apc-pdfs button:hover{background:#CDEFE2;}
@@ -56,7 +59,9 @@ type Props = {
 export function AtividadesProntasChat({ pedido, onCriarDoZero, onFechar }: Props) {
   const [prontas, setProntas] = useState<Atividade[]>([]);
   const [parecidas, setParecidas] = useState<Atividade[]>([]);
-  const [marcadas, setMarcadas] = useState<string[]>([]);
+  // A seleção vale para um tópico por vez: marcar em outro tópico troca a escolha.
+  const [topico, setTopico] = useState<string | null>(null);
+  const [marcados, setMarcados] = useState<string[]>([]);
   const [abrindo, setAbrindo] = useState<string | null>(null);
   const [progresso, setProgresso] = useState("");
 
@@ -78,20 +83,16 @@ export function AtividadesProntasChat({ pedido, onCriarDoZero, onFechar }: Props
   const todas = [...prontas, ...parecidas];
   if (todas.length === 0) return null;
   const ocupado = abrindo !== null;
-  const todasMarcadas = marcadas.length === todas.length;
 
-  const alternar = (chave: string) =>
-    setMarcadas((xs) => (xs.includes(chave) ? xs.filter((x) => x !== chave) : [...xs, chave]));
+  const chaveDoPdf = (p: Atividade["pdfs"][number]) => `${p.arquivo}#${p.pagina}`;
 
-  const abrirUma = async (arquivo: string, pagina: number | null, chave: string) => {
-    setAbrindo(chave);
-    try {
-      await abrirPdf(arquivo, pagina);
-    } catch {
-      toast.error("Não consegui abrir essa ficha agora. Tente de novo em instantes.");
-    } finally {
-      setAbrindo(null);
+  const alternar = (a: Atividade, chave: string) => {
+    if (topico !== a.chave) {
+      setTopico(a.chave);
+      setMarcados([chave]);
+      return;
     }
+    setMarcados((xs) => (xs.includes(chave) ? xs.filter((x) => x !== chave) : [...xs, chave]));
   };
 
   const imprimir = async (lista: Atividade[], chave: string) => {
@@ -100,7 +101,9 @@ export function AtividadesProntasChat({ pedido, onCriarDoZero, onFechar }: Props
     setAbrindo(chave);
     setProgresso(`Preparando 0 de ${fichas.length}…`);
     try {
-      await imprimirVariasFichas(fichas, (n, total) => setProgresso(`Preparando ${n} de ${total}…`));
+      await imprimirVariasFichas(fichas, (n, total) =>
+        setProgresso(`Preparando ${n} de ${total}…`),
+      );
     } catch {
       toast.error("Não consegui juntar as fichas agora. Tente de novo em instantes.");
     } finally {
@@ -110,57 +113,81 @@ export function AtividadesProntasChat({ pedido, onCriarDoZero, onFechar }: Props
   };
 
   const linha = (a: Atividade, parecida: boolean) => {
-    const on = marcadas.includes(a.chave);
+    const doTopico = topico === a.chave ? marcados : [];
+    const comPagina = a.pdfs.filter((p) => p.pagina);
+    const todosMarcados = comPagina.length > 0 && doTopico.length === comPagina.length;
     const chaveTudo = `tudo:${a.chave}`;
+    const chaveMarcados = `marcados:${a.chave}`;
     return (
-      <div className={"apc-item" + (on ? " on" : "")} key={a.chave}>
-        <input
-          type="checkbox"
-          id={`apc-${a.chave}`}
-          checked={on}
-          onChange={() => alternar(a.chave)}
-          aria-label={`Marcar ${a.titulo}`}
-        />
-        <div className="apc-corpo">
-          <span className="apc-meta">
-            {parecida && <span className="apc-selo">Parecida</span>}
-            {a.etapa === "infantil" ? (a.tema ?? "Educação Infantil") : `${a.componente} · ${a.ano}`}
-            {a.habilidades.length ? ` · ${a.habilidades.join(", ")}` : ""}
-          </span>
-          <label className="apc-tit" htmlFor={`apc-${a.chave}`}>
-            <b>{a.titulo}</b>
-          </label>
-          <span className="apc-pdfs">
+      <div className={"apc-item" + (doTopico.length ? " on" : "")} key={a.chave}>
+        <span className="apc-meta">
+          {parecida && <span className="apc-selo">Parecida</span>}
+          {a.etapa === "infantil" ? (a.tema ?? "Educação Infantil") : `${a.componente} · ${a.ano}`}
+          {a.habilidades.length ? ` · ${a.habilidades.join(", ")}` : ""}
+        </span>
+        <b className="apc-tit">{a.titulo}</b>
+        <span className="apc-ops" role="group" aria-label={`Cadernos de ${a.titulo}`}>
+          {comPagina.map((p) => {
+            const chave = chaveDoPdf(p);
+            const on = doTopico.includes(chave);
+            return (
+              <label className={"apc-op" + (on ? " on" : "")} key={chave}>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  disabled={ocupado}
+                  onChange={() => alternar(a, chave)}
+                />
+                {NOME_TIPO[p.tipo]}
+              </label>
+            );
+          })}
+          {comPagina.length > 1 && (
             <button
               type="button"
-              className="tudo"
+              className="apc-link"
               disabled={ocupado}
-              onClick={() => imprimir([a], chaveTudo)}
-              title="Junta todos os cadernos desta atividade em um PDF só"
+              onClick={() => {
+                setTopico(a.chave);
+                setMarcados(todosMarcados ? [] : comPagina.map(chaveDoPdf));
+              }}
             >
-              {abrindo === chaveTudo ? progresso || "Preparando…" : "Imprimir tudo"}
+              {todosMarcados ? "Desmarcar todas" : "Selecionar todas"}
             </button>
-            {a.pdfs.map((p) => {
-              const chave = `${p.arquivo}#${p.pagina}`;
-              return (
-                <button
-                  type="button"
-                  key={chave}
-                  disabled={ocupado}
-                  onClick={() => abrirUma(p.arquivo, p.pagina, chave)}
-                  aria-label={`Abrir só: ${NOME_TIPO[p.tipo]}, ${a.titulo}`}
-                >
-                  {abrindo === chave ? "Abrindo…" : NOME_TIPO[p.tipo]}
-                </button>
-              );
-            })}
-          </span>
-        </div>
+          )}
+        </span>
+        <span className="apc-pdfs">
+          <button
+            type="button"
+            className="tudo"
+            disabled={ocupado}
+            onClick={() => imprimir([a], chaveTudo)}
+            title="Junta todos os cadernos deste tópico em um PDF só"
+          >
+            {abrindo === chaveTudo ? progresso || "Preparando…" : "Imprimir tudo"}
+          </button>
+          {doTopico.length > 0 && (
+            <button
+              type="button"
+              disabled={ocupado}
+              onClick={() =>
+                imprimir(
+                  [{ ...a, pdfs: a.pdfs.filter((p) => doTopico.includes(chaveDoPdf(p))) }],
+                  chaveMarcados,
+                )
+              }
+            >
+              {abrindo === chaveMarcados
+                ? progresso || "Preparando…"
+                : doTopico.length === 1
+                  ? "Imprimir a marcada"
+                  : `Imprimir as ${doTopico.length} marcadas juntas`}
+            </button>
+          )}
+        </span>
       </div>
     );
   };
-
-  const escolhidas = todas.filter((a) => marcadas.includes(a.chave));
 
   return (
     <div className="apc" role="group" aria-label="Atividades prontas para imprimir">
@@ -169,30 +196,8 @@ export function AtividadesProntasChat({ pedido, onCriarDoZero, onFechar }: Props
         {prontas.length === 1
           ? "Achei 1 atividade pronta nos Cadernos."
           : `Achei ${prontas.length} atividades prontas nos Cadernos.`}{" "}
-        Marque as que quiser e imprima tudo de uma vez.
+        Escolha um tópico e imprima os cadernos dele juntos.
       </p>
-      <div className="apc-barra">
-        <button
-          type="button"
-          className="apc-btn"
-          disabled={ocupado}
-          onClick={() => setMarcadas(todasMarcadas ? [] : todas.map((a) => a.chave))}
-        >
-          {todasMarcadas ? "Desmarcar todas" : "Selecionar todas"}
-        </button>
-        <button
-          type="button"
-          className="apc-btn sim"
-          disabled={ocupado || escolhidas.length === 0}
-          onClick={() => imprimir(escolhidas, "selecionadas")}
-        >
-          {abrindo === "selecionadas"
-            ? progresso || "Preparando…"
-            : escolhidas.length
-              ? `Imprimir as ${escolhidas.length} marcadas`
-              : "Imprimir as marcadas"}
-        </button>
-      </div>
 
       <div className="apc-lista">{prontas.map((a) => linha(a, false))}</div>
 
@@ -204,9 +209,9 @@ export function AtividadesProntasChat({ pedido, onCriarDoZero, onFechar }: Props
       )}
 
       <p className="apc-dica">
-        "Imprimir tudo" junta em um PDF só os cadernos da atividade: atividades, conceitos, fixação,
-        adaptado (PCD), caderno do professor e, quando houver, aprofundamento. Os outros botões abrem
-        um caderno por vez.
+        "Imprimir tudo" junta em um PDF só os cadernos do tópico: atividades, conceitos, fixação,
+        adaptado (PCD), caderno do professor e, quando houver, aprofundamento. Se quiser só alguns,
+        marque os cadernos do tópico e use "Imprimir as marcadas".
       </p>
       <div className="apc-barra">
         {onCriarDoZero && (
