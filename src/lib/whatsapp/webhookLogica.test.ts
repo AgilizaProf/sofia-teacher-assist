@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import {
+  alunoCitado,
+  assinaturaConfere,
+  chaveTelefone,
+  destinoSugerido,
+  mensagensDoAviso,
+} from "../../../supabase/functions/whatsapp-webhook/logica";
+
+const aviso = (mensagens: unknown[]) => ({
+  entry: [{ changes: [{ value: { metadata: { phone_number_id: "111" }, messages: mensagens } }] }],
+});
+
+describe("mensagensDoAviso", () => {
+  it("lê texto e áudio e marca o resto como outro", () => {
+    const ms = mensagensDoAviso(
+      aviso([
+        { id: "a", from: "5521999991234", type: "text", text: { body: "O Bento leu hoje" } },
+        { id: "b", from: "5521999991234", type: "audio", audio: { id: "midia1" } },
+        { id: "c", from: "5521999991234", type: "image", image: { id: "x" } },
+      ]),
+    );
+    expect(ms.map((m) => m.tipo)).toEqual(["texto", "audio", "outro"]);
+    expect(ms[0].texto).toBe("O Bento leu hoje");
+    expect(ms[1].midiaId).toBe("midia1");
+    expect(ms[0].numeroId).toBe("111");
+  });
+  it("ignora avisos sem mensagem (status de entrega) e lixo", () => {
+    expect(mensagensDoAviso({ entry: [{ changes: [{ value: { statuses: [{}] } }] }] })).toEqual([]);
+    expect(mensagensDoAviso(null)).toEqual([]);
+    expect(mensagensDoAviso("x")).toEqual([]);
+  });
+});
+
+describe("chaveTelefone", () => {
+  it("iguala as várias formas de escrever o mesmo celular", () => {
+    const k = chaveTelefone("(21) 99999-1234");
+    expect(k).toBe("2199991234");
+    expect(chaveTelefone("+55 21 99999 1234")).toBe(k);
+    expect(chaveTelefone("5521999991234")).toBe(k);
+    // O WhatsApp às vezes manda sem o 9 da frente.
+    expect(chaveTelefone("552199991234")).toBe(k);
+    expect(chaveTelefone("021 99999-1234")).toBe(k);
+  });
+  it("recusa número incompleto", () => {
+    expect(chaveTelefone("99999-1234")).toBeNull();
+    expect(chaveTelefone("")).toBeNull();
+    expect(chaveTelefone(null)).toBeNull();
+  });
+});
+
+describe("alunoCitado", () => {
+  const alunos = [
+    { id: "1", nome: "Bento Xavier" },
+    { id: "2", nome: "Bento da Cruz" },
+    { id: "3", nome: "Ana Júlia Souza" },
+  ];
+  it("acha o aluno único pelo primeiro nome, sem acento", () => {
+    expect(alunoCitado("a ana leu bem hoje", alunos)).toEqual({
+      aluno_id: "3",
+      aluno_nome: "Ana Júlia Souza",
+    });
+  });
+  it("com dois alunos de mesmo nome, manda só o nome para o app perguntar", () => {
+    expect(alunoCitado("O Bento leu hoje", alunos)).toEqual({
+      aluno_id: null,
+      aluno_nome: "Bento",
+    });
+  });
+  it("o sobrenome dito desempata", () => {
+    expect(alunoCitado("O Bento Cruz faltou", alunos).aluno_id).toBe("2");
+  });
+  it("sem aluno citado, fica vazio", () => {
+    expect(alunoCitado("reunião de pais amanhã", alunos)).toEqual({
+      aluno_id: null,
+      aluno_nome: null,
+    });
+  });
+});
+
+describe("destinoSugerido", () => {
+  it("sugere pelo assunto", () => {
+    expect(destinoSugerido("lembrar da reunião de pais amanhã", false)).toBe("agenda");
+    expect(destinoSugerido("o Bento chegou com o laudo de TEA", true)).toBe("inclusao_pei");
+    expect(destinoSugerido("o Bento leu a frase inteira", true)).toBe("registro");
+    expect(destinoSugerido("hoje foi tranquilo", false)).toBe("diario");
+  });
+});
+
+describe("assinaturaConfere", () => {
+  it("aceita só a assinatura feita com o segredo certo", async () => {
+    const corpo = '{"a":1}';
+    const enc = new TextEncoder();
+    const chave = await crypto.subtle.importKey(
+      "raw",
+      enc.encode("segredo"),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", chave, enc.encode(corpo)));
+    const hex = [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");
+    expect(await assinaturaConfere(corpo, `sha256=${hex}`, "segredo")).toBe(true);
+    expect(await assinaturaConfere(corpo, `sha256=${hex}`, "outro")).toBe(false);
+    expect(await assinaturaConfere(corpo + " ", `sha256=${hex}`, "segredo")).toBe(false);
+    expect(await assinaturaConfere(corpo, null, "segredo")).toBe(false);
+    expect(await assinaturaConfere(corpo, `sha256=${hex}`, "")).toBe(false);
+  });
+});
