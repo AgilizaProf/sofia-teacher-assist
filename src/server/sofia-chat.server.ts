@@ -400,6 +400,8 @@ export function gatewayBody(
 export const GATEWAY_IDLE_TIMEOUT_MS = 90_000;
 /** Sem streaming, a resposta inteira chega de uma vez: dá mais tempo. */
 const GATEWAY_TOTAL_TIMEOUT_MS = 150_000;
+/** Esperas antes de repetir a chamada quando o provedor responde 429 ou 503. */
+export const ESPERAS_NOVA_TENTATIVA_MS = [2_000, 5_000, 9_000];
 export const MSG_TEMPO_ESGOTADO = "A Sofia demorou demais para responder. Tente de novo.";
 
 /**
@@ -434,12 +436,36 @@ export async function callGateway(
   }
   let res: Response;
   try {
-    res = await fetch(alvo.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: gatewayBody(alvo.model, messages, stream, alvo.direto),
-      signal: ctrl.signal,
-    });
+    const corpo = gatewayBody(alvo.model, messages, stream, alvo.direto);
+    const chamar = () =>
+      fetch(alvo.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+        body: corpo,
+        signal: ctrl.signal,
+      });
+    res = await chamar();
+    // Limite por minuto do provedor (429) ou instabilidade passageira (503):
+    // espera um pouco e tenta de novo, em vez de mostrar o erro para a professora.
+    for (const espera of ESPERAS_NOVA_TENTATIVA_MS) {
+      if (res.status !== 429 && res.status !== 503) break;
+      const detalhe = await res.text().catch(() => "");
+      console.warn(
+        `[sofia.chat] gateway ${res.status}, nova tentativa em ${espera} ms: ${detalhe.slice(0, 200)}`,
+      );
+      await new Promise<void>((ok, falha) => {
+        const t = setTimeout(ok, espera);
+        ctrl.signal.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(t);
+            falha(new Error("abortado"));
+          },
+          { once: true },
+        );
+      });
+      res = await chamar();
+    }
     // Sem streaming, o corpo também precisa chegar dentro do prazo.
     if (!stream && res.ok) {
       const txt = await res.text();
