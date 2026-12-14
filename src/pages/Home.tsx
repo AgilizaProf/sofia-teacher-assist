@@ -2,6 +2,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useSofiaContext } from "@/lib/sofia/sofiaContext";
+import { pedeAtividade } from "@/lib/cadernos/catalogo";
+import { guardarPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { useSofiaOptional } from "@/components/sofia/SofiaProvider";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useTurmas } from "@/hooks/useTurmas";
@@ -352,7 +354,15 @@ export function Home() {
     const contexto = partes.join(" · ");
     const mensagem = contexto ? `${prompt}\n\n[Contexto: ${contexto}]` : prompt;
     // Abre a conversa já em tela cheia (página do Assistente), sem a janelinha.
-    if (sofia.busy) sofia.setDraft(mensagem);
+    // Pedido de atividade: a página da Sofia pergunta antes se a professora quer
+    // uma atividade pronta ou criar do zero.
+    const comPergunta =
+      !sofia.busy &&
+      pedeAtividade(prompt) &&
+      guardarPedidoPendente({ texto: prompt, envio: mensagem });
+    if (comPergunta) {
+      /* a página do Assistente assume daqui */
+    } else if (sofia.busy) sofia.setDraft(mensagem);
     else void sofia.send(mensagem);
     navigate({ to: "/assistente" });
     trackEvent("home_sofia_enviar", { location: "home", com_turma: !!turma });

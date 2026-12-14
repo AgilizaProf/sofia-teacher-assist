@@ -38,9 +38,14 @@ import { usePersistentState } from "@/lib/persist/usePersistentState";
 import { parseQuickOptions, isFreeTextOption } from "@/lib/sofia/quickOptions";
 import { textoParaCopiar } from "@/lib/sofia/markdownChat";
 import { lerAnexo, mensagemComAnexo, type Anexo } from "@/lib/sofia/anexoChat";
-import { baixarRespostaWord, imprimirResposta, tituloDaResposta } from "@/lib/sofia/exportarResposta";
+import {
+  baixarRespostaWord,
+  imprimirResposta,
+  tituloDaResposta,
+} from "@/lib/sofia/exportarResposta";
 import { guardarNaBiblioteca } from "@/lib/biblioteca";
 import { SofiaMarkdown } from "@/components/sofia/SofiaMarkdown";
+import { limparPedidoPendente, verPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { AtividadesProntasChat } from "@/components/cadernos/AtividadesProntasChat";
 import {
   cadernosLiberados,
@@ -258,6 +263,7 @@ export function Assistente() {
   // Atividades prontas dos Cadernos dentro da conversa. Antes de mandar o
   // pedido para a Sofia, a conversa pergunta: atividade pronta ou do zero?
   const [catCadernos, setCatCadernos] = useState<Catalogo | null>(null);
+  const [catFalhou, setCatFalhou] = useState(false);
   useEffect(() => {
     if (!cadernosAbertos) return;
     let vivo = true;
@@ -265,7 +271,9 @@ export function Assistente() {
       .then((c) => {
         if (vivo) setCatCadernos(c);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (vivo) setCatFalhou(true);
+      });
     return () => {
       vivo = false;
     };
@@ -280,7 +288,12 @@ export function Assistente() {
     }
     return r;
   };
-  const [pergunta, setPergunta] = useState<{ texto: string; fase: "escolha" | "prontas" } | null>(null);
+  const [pergunta, setPergunta] = useState<{
+    texto: string;
+    fase: "escolha" | "prontas";
+    /** Mensagem completa para a Sofia, quando o pedido veio com contexto (página inicial). */
+    envio?: string;
+  } | null>(null);
   const [prontasAbertas, setProntasAbertas] = useState<number[]>([]);
   const [mobileHistOpen, setMobileHistOpen] = useState(false);
   const [tab, setTab] = useState<TaskTab>("Mais usadas");
@@ -502,7 +515,8 @@ export function Assistente() {
   const colocarNaSemana = (markdown: string, idx: number) => {
     const d = new Date();
     d.setHours(12, 0, 0, 0);
-    do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6);
+    do d.setDate(d.getDate() + 1);
+    while (d.getDay() === 0 || d.getDay() === 6);
     const up = markdown.toUpperCase();
     const v = /MATEM|EF\d{2}MA/.test(up) ? "mat" : /CIÊNC|CIENC|EF\d{2}CI/.test(up) ? "ci" : "port";
     const bncc = [...new Set(up.match(/E[FI]\d{2}[A-Z]{2}\d{2}/g) ?? [])].slice(0, 3).join(", ");
@@ -519,9 +533,16 @@ export function Assistente() {
     });
     if (!ok) return;
     setNaSemanaIdx(idx);
-    const quando = d.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
+    const quando = d.toLocaleDateString("pt-BR", {
+      weekday: "long",
+      day: "2-digit",
+      month: "2-digit",
+    });
     toast.success(`Coloquei na sua semana: ${quando}.`, {
-      action: { label: "Ver semana", onClick: () => void navigate({ to: "/planejamento", search: { m: "m3" } }) },
+      action: {
+        label: "Ver semana",
+        onClick: () => void navigate({ to: "/planejamento", search: { m: "m3" } }),
+      },
     });
   };
   const guardarResposta = async (markdown: string, idx: number) => {
@@ -534,7 +555,9 @@ export function Assistente() {
       refId: sofia.conversationId,
       titulo: tituloDaResposta(markdown),
       ano: null,
-      habilidades: [...new Set(markdown.toUpperCase().match(/E[FI]\d{2}[A-Z]{2}\d{2}/g) ?? [])].slice(0, 12),
+      habilidades: [
+        ...new Set(markdown.toUpperCase().match(/E[FI]\d{2}[A-Z]{2}\d{2}/g) ?? []),
+      ].slice(0, 12),
     });
     if (r.ok) {
       setGuardadoIdx(idx);
@@ -663,9 +686,25 @@ export function Assistente() {
     const el = scrollRef.current;
     if (el) requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight }));
   }, [pergunta]);
+  // Pedido escrito na página inicial ou na janelinha: chega aqui para a mesma
+  // pergunta. Sem fichas sobre o assunto, segue direto para a Sofia.
+  useEffect(() => {
+    const p = verPedidoPendente();
+    if (!p) return;
+    if (!adminCadernos.ready) return;
+    if (cadernosAbertos && !catCadernos && !catFalhou) return;
+    limparPedidoPendente();
+    if (catCadernos && sugerirParaConversa(catCadernos, p.texto, 1).length > 0) {
+      setPergunta({ texto: p.texto, fase: "escolha", envio: p.envio });
+      return;
+    }
+    if (sofia.busy) sofia.setDraft(p.envio);
+    else sofia.send(p.envio);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adminCadernos.ready, cadernosAbertos, catCadernos, catFalhou]);
   const criarDoZero = () => {
     if (!pergunta || sofia.busy) return;
-    const texto = pergunta.texto;
+    const texto = pergunta.envio ?? pergunta.texto;
     setPergunta(null);
     sofia.send(texto);
     void import("@/lib/admin/track").then(({ trackEvent }) =>
@@ -810,10 +849,10 @@ export function Assistente() {
                   <b>{turmaFoco}</b>
                   {ctx.dataState.alunos_count ? ` · ${ctx.dataState.alunos_count} alunos` : ""}
                 </>
+              ) : ctx.dataState.turmas_count > 0 ? (
+                `todas as suas ${ctx.dataState.turmas_count} turmas · toque em Editar para focar em uma`
               ) : (
-                ctx.dataState.turmas_count > 0
-                  ? `todas as suas ${ctx.dataState.turmas_count} turmas · toque em Editar para focar em uma`
-                  : "nenhuma turma cadastrada"
+                "nenhuma turma cadastrada"
               )}
               {sofia.userContext ? " · preferências salvas" : ""}
             </span>
@@ -922,8 +961,15 @@ export function Assistente() {
                                       type="button"
                                       className="as-tool"
                                       onClick={() => {
-                                        if (!imprimirResposta(htmlDaResposta(i), tituloDaResposta(parsed.clean)))
-                                          toast.error("O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.");
+                                        if (
+                                          !imprimirResposta(
+                                            htmlDaResposta(i),
+                                            tituloDaResposta(parsed.clean),
+                                          )
+                                        )
+                                          toast.error(
+                                            "O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.",
+                                          );
                                       }}
                                     >
                                       <Printer size={14} /> Imprimir
@@ -931,7 +977,12 @@ export function Assistente() {
                                     <button
                                       type="button"
                                       className="as-tool"
-                                      onClick={() => baixarRespostaWord(htmlDaResposta(i), tituloDaResposta(parsed.clean))}
+                                      onClick={() =>
+                                        baixarRespostaWord(
+                                          htmlDaResposta(i),
+                                          tituloDaResposta(parsed.clean),
+                                        )
+                                      }
                                     >
                                       <FileText size={14} /> Word
                                     </button>
@@ -941,7 +992,11 @@ export function Assistente() {
                                       onClick={() => void guardarResposta(parsed.clean, i)}
                                       title="Guardar na Minha Biblioteca"
                                     >
-                                      {guardadoIdx === i ? <Check size={14} /> : <BookmarkPlus size={14} />}{" "}
+                                      {guardadoIdx === i ? (
+                                        <Check size={14} />
+                                      ) : (
+                                        <BookmarkPlus size={14} />
+                                      )}{" "}
                                       {guardadoIdx === i ? "Guardado" : "Guardar"}
                                     </button>
                                     <button
@@ -950,17 +1005,25 @@ export function Assistente() {
                                       onClick={() => colocarNaSemana(parsed.clean, i)}
                                       title="Coloca no próximo dia de aula da sua semana"
                                     >
-                                      {naSemanaIdx === i ? <Check size={14} /> : <CalendarPlus size={14} />}{" "}
+                                      {naSemanaIdx === i ? (
+                                        <Check size={14} />
+                                      ) : (
+                                        <CalendarPlus size={14} />
+                                      )}{" "}
                                       {naSemanaIdx === i ? "Na semana" : "Colocar na minha semana"}
                                     </button>
                                     {messages[i - 1]?.role === "user" &&
                                       temProntas(semBlocoContexto(messages[i - 1].content)) && (
                                         <button
                                           type="button"
-                                          className={"as-tool" + (prontasAbertas.includes(i) ? " ok" : "")}
+                                          className={
+                                            "as-tool" + (prontasAbertas.includes(i) ? " ok" : "")
+                                          }
                                           onClick={() =>
                                             setProntasAbertas((xs) =>
-                                              xs.includes(i) ? xs.filter((x) => x !== i) : [...xs, i],
+                                              xs.includes(i)
+                                                ? xs.filter((x) => x !== i)
+                                                : [...xs, i],
                                             )
                                           }
                                           title="Fichas prontas dos Cadernos sobre este assunto"
@@ -1008,12 +1071,19 @@ export function Assistente() {
                               <Sparkles size={14} />
                             </span>
                             <div className="as-bubble">
-                              Tenho atividades prontas sobre isso nos Cadernos, já para imprimir. Você
-                              quer uma atividade pronta ou prefere que eu crie uma do zero?
+                              Tenho atividades prontas sobre isso nos Cadernos, já para imprimir.
+                              Você quer uma atividade pronta ou prefere que eu crie uma do zero?
                             </div>
                           </div>
-                          <div className="as-quick" role="group" aria-label="Atividade pronta ou do zero">
-                            <button type="button" onClick={() => setPergunta({ ...pergunta, fase: "prontas" })}>
+                          <div
+                            className="as-quick"
+                            role="group"
+                            aria-label="Atividade pronta ou do zero"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setPergunta({ ...pergunta, fase: "prontas" })}
+                            >
                               Quero a atividade pronta
                             </button>
                             <button type="button" onClick={criarDoZero}>
@@ -1022,7 +1092,10 @@ export function Assistente() {
                           </div>
                         </>
                       ) : (
-                        <AtividadesProntasChat pedido={pergunta.texto} onCriarDoZero={criarDoZero} />
+                        <AtividadesProntasChat
+                          pedido={pergunta.texto}
+                          onCriarDoZero={criarDoZero}
+                        />
                       )}
                     </>
                   )}
