@@ -107,3 +107,15 @@ na Locaweb e SMTP próprio ligado no Supabase novo (servidor
 `email-ssl.com.br`, porta 465). Falta provar o envio com um "esqueci minha
 senha" na versão de teste. Cloudflare reconferida: sem domínio próprio e sem
 chaves secretas em Production, como esperado antes da troca.
+
+## Decisões de 14/12/2026
+
+- PDFs dos professores (bucket `documentos-professor`: 4 currículos, 14 MB,
+  mais calendários): Pedro decidiu NÃO copiar. Os dados já lidos ficam no
+  banco; quem precisar reenvia o arquivo. Depois da troca, a tela do
+  currículo e a da agenda podem mostrar que não há arquivo enviado.
+- Bucket `cadernos`: nada foi enviado ainda; Pedro envia direto no sistema
+  novo depois da troca (Admin, Cadernos).
+- Cloudflare, Production: formulário preparado para as 4 chaves secretas
+  (`MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`,
+  `GOOGLE_API_KEY`); Pedro cola os valores.
