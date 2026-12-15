@@ -25,6 +25,10 @@ import {
   limiteDePdf,
   mensagensDoAviso,
   prontasDoPedido,
+  pedidoVago,
+  simOuNao,
+  respostaDaOferta,
+  respostaDaRecusa,
   ehAgradecimento,
   respostaDoAgradecimento,
   respostaDoPdf,
@@ -250,6 +254,13 @@ async function tratar(m: MensagemRecebida): Promise<void> {
     .eq("payload->>wa_id", m.id)
     .limit(1);
   if (ja && ja.length > 0) return;
+  const { data: jaSim } = await admin
+    .from("whatsapp_entradas")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("payload->>sim_wa_id", m.id)
+    .limit(1);
+  if (jaSim && jaSim.length > 0) return;
 
   // Só mensagem escrita: áudio transcrito erra nome de aluno e gera ruído.
   if (m.tipo !== "texto") {
@@ -267,6 +278,57 @@ async function tratar(m: MensagemRecebida): Promise<void> {
   if (ehAgradecimento(conteudo)) {
     await responder(m.numeroId, m.de, respostaDoAgradecimento(nome, vez));
     return;
+  }
+
+  // Resposta à pergunta "quer que eu mande o PDF?" (feita quando o pedido foi vago).
+  const resposta = simOuNao(conteudo);
+  if (resposta) {
+    const desde = new Date(Date.now() - 12 * 3600_000).toISOString();
+    const { data: ofertas } = await admin
+      .from("whatsapp_entradas")
+      .select("id, payload")
+      .eq("user_id", userId)
+      .eq("payload->>pdf", "oferta")
+      .gte("recebido_em", desde)
+      .order("recebido_em", { ascending: false })
+      .limit(1);
+    const oferta = ofertas?.[0];
+    if (oferta) {
+      const dados = (oferta.payload ?? {}) as Record<string, unknown>;
+      const marcar = (extra: Record<string, unknown>) =>
+        admin
+          .from("whatsapp_entradas")
+          .update({ payload: { ...dados, ...extra, sim_wa_id: m.id } })
+          .eq("id", oferta.id);
+      if (resposta === "nao") {
+        await marcar({ pdf: "recusado" });
+        await responder(m.numeroId, m.de, respostaDaRecusa(nome, vez));
+        return;
+      }
+      const a = (ATIVIDADES as AtividadePronta[]).find(
+        (x) => x[0] === dados.pdf_ano && x[2] === dados.pdf_titulo,
+      );
+      const titulo = String(dados.pdf_titulo ?? "");
+      const outras = Math.max(0, Number(dados.prontas ?? 1) - 1);
+      const usados = a && (await temPlanoAtivo(userId)) ? await pdfsEnviados(userId) : null;
+      const limite = usados ? limiteDePdf(usados.hoje, usados.mes) : "ok";
+      if (usados && limite !== "ok") {
+        await marcar({ pdf: "limite" });
+        await responder(m.numeroId, m.de, respostaDoPdf(limite, { titulo, outras: 0, nome }, vez));
+        return;
+      }
+      if (a && usados && (await enviarFicha(m, a, outras, nome, primeira))) {
+        await marcar({ pdf: "enviado" });
+        return;
+      }
+      await marcar({ pdf: "falhou" });
+      await responder(
+        m.numeroId,
+        m.de,
+        `Não consegui mandar o PDF agora. A atividade "${titulo}" está te esperando no AgilizaProf.`,
+      );
+      return;
+    }
   }
 
   // Pedido de atividade ou de aula: fica guardado para ela abrir no app.
@@ -305,6 +367,29 @@ async function tratar(m: MensagemRecebida): Promise<void> {
           m.numeroId,
           m.de,
           respostaDoPdf(limite, { titulo: melhor[2], outras: 0, nome }, vez),
+        );
+        return;
+      }
+      // Pedido vago: pergunta antes, para não gastar um envio com a atividade errada.
+      if (usados && pedidoVago(conteudo, ATIVIDADES as AtividadePronta[])) {
+        await admin
+          .from("whatsapp_entradas")
+          .update({
+            payload: {
+              wa_id: m.id,
+              origem: "whatsapp",
+              pedido: tipo,
+              prontas,
+              pdf: "oferta",
+              pdf_titulo: melhor[2],
+              pdf_ano: melhor[0],
+            },
+          })
+          .eq("id", nova.id);
+        await responder(
+          m.numeroId,
+          m.de,
+          respostaDaOferta({ titulo: melhor[2], ano: melhor[0], outras: prontas - 1, nome }, vez),
         );
         return;
       }

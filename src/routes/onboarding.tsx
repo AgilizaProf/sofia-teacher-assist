@@ -7,6 +7,7 @@ import { trackEvent } from "@/lib/tracking";
 import { PencilLogo } from "@/components/painel/PainelNav";
 import { createTurma, listTurmas } from "@/lib/db/turmas";
 import { refreshEiMode } from "@/lib/ei/useEiMode";
+import { guardarPedidoPendente } from "@/lib/sofia/pedidoPendente";
 
 // Primeiro acesso: nome, WhatsApp, etapa e ano (com toques), e então a
 // primeira semana de aula já sugerida, pronta para montar com a Sofia.
@@ -182,7 +183,9 @@ function PrimeiroAcessoPage() {
 
   if (passo === 2) {
     const sug = primeiraSemana(etapa, ano);
-    const destino = `/planejamento/atividade?turma=${encodeURIComponent(turmaSalva)}&tema=${encodeURIComponent(sug.tema)}`;
+    // A Sofia recebe o pedido pronto e pergunta: atividade pronta ou do zero?
+    const pedido = `Atividade sobre ${sug.tema}`;
+    const envio = `${pedido}\n\n[Contexto: Turma: ${turmaSalva}${ano ? ` (${ano})` : ""}]`;
     return (
       <div className="pa-root">
         <style dangerouslySetInnerHTML={{ __html: css }} />
@@ -204,7 +207,8 @@ function PrimeiroAcessoPage() {
             type="button"
             onClick={() => {
               trackEvent("onboarding_primeira_semana", { location: "onboarding", etapa, ano });
-              window.location.assign(destino);
+              guardarPedidoPendente({ texto: pedido, envio });
+              window.location.assign("/assistente");
             }}
           >
             Montar agora com a Sofia

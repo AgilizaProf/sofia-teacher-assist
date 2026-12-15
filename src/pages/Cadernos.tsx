@@ -108,7 +108,7 @@ function CadernosAbertos({ admin }: { admin: boolean }) {
         <CadernosBusca />
         <p className="cd-sub" style={{ marginTop: 22 }}>
           Quer uma atividade nova sobre outro tema?{" "}
-          <Link to="/planejamento/atividade" style={{ color: "var(--pn-green)", fontWeight: 700 }}>
+          <Link to="/assistente" style={{ color: "var(--pn-green)", fontWeight: 700 }}>
             Criar com a Sofia
           </Link>
           .

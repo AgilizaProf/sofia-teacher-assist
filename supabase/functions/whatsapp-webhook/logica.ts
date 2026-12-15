@@ -367,8 +367,10 @@ function raizesDe(texto: string): string[] {
 export type FichaPronta = [string, number, number] | null;
 export type AtividadePronta = [string, string, string, string, FichaPronta, FichaPronta];
 
-/** Atividades prontas que falam do assunto pedido, as mais próximas primeiro. Sem IA. */
-export function prontasDoPedido(texto: string, atividades: AtividadePronta[]): AtividadePronta[] {
+function pontuadas(
+  texto: string,
+  atividades: AtividadePronta[],
+): Array<{ a: AtividadePronta; pontos: number }> {
   const t = semAcento(texto);
   const termos = [...new Set(raizesDe(texto))];
   if (!termos.length) return [];
@@ -382,7 +384,65 @@ export function prontasDoPedido(texto: string, atividades: AtividadePronta[]): A
     const pontos = termos.reduce((n, x) => n + (noTitulo.has(x) ? 2 : noTema.has(x) ? 1 : 0), 0);
     if (pontos > 0) achadas.push({ a, pontos });
   }
-  return achadas.sort((x, y) => y.pontos - x.pontos).map((x) => x.a);
+  return achadas.sort((x, y) => y.pontos - x.pontos);
+}
+
+/** Atividades prontas que falam do assunto pedido, as mais próximas primeiro. Sem IA. */
+export function prontasDoPedido(texto: string, atividades: AtividadePronta[]): AtividadePronta[] {
+  return pontuadas(texto, atividades).map((x) => x.a);
+}
+
+/**
+ * O pedido é vago? Vago = não diz o ano, ou mais de uma atividade pronta
+ * empata como a mais próxima. Nesse caso o WhatsApp pergunta antes de mandar o
+ * PDF, para não gastar um envio do limite com a atividade errada.
+ */
+export function pedidoVago(texto: string, atividades: AtividadePronta[]): boolean {
+  if (!anoDoPedido(semAcento(texto))) return true;
+  const comFicha = pontuadas(texto, atividades).filter((x) => x.a[4] || x.a[5]);
+  return comFicha.length > 1 && comFicha[0].pontos === comFicha[1].pontos;
+}
+
+const SIM_PURO =
+  /^(sim+|s|ss|pode|quero|manda|mande|envia|envie|isso|claro|ok|okay|blz|beleza|por favor|pfv|pf|uhum|aham|bora|positivo|com certeza)\b/;
+const NAO_PURO = /^(nao|n|nn|agora nao|deixa|depois|negativo|nem precisa|dispensa)\b/;
+
+/** Resposta curta à pergunta "quer que eu mande o PDF?". null = não é resposta. */
+export function simOuNao(texto: string): "sim" | "nao" | null {
+  const t = semAcento(texto)
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!t || t.split(" ").length > 5) return null;
+  if (NAO_PURO.test(t)) return "nao";
+  if (SIM_PURO.test(t)) return "sim";
+  return null;
+}
+
+/** Pergunta antes de mandar o PDF de um pedido vago. */
+export function respostaDaOferta(
+  dados: { titulo: string; ano: string; outras: number; nome?: string | null },
+  vez = 0,
+): string {
+  const ok = saudacao(dados.nome, vez);
+  const resto =
+    dados.outras === 1
+      ? " Tenho mais 1 parecida no AgilizaProf."
+      : dados.outras > 1
+        ? ` Tenho mais ${dados.outras} parecidas no AgilizaProf.`
+        : "";
+  const pergunta = [
+    "Quer que eu mande o PDF por aqui? É só responder sim.",
+    "Posso te enviar o PDF por aqui? Responda sim que eu mando.",
+    "Mando o PDF por aqui? É só me responder sim.",
+    "Quer receber o PDF aqui na conversa? Basta responder sim.",
+  ][forma(vez)];
+  return `${ok}Seu pedido está guardado. Achei a atividade "${dados.titulo}" (${dados.ano}).${resto} ${pergunta}`;
+}
+
+/** Quando a professora responde que não quer o PDF agora. */
+export function respostaDaRecusa(nomeCompleto: string | null | undefined, vez = 0): string {
+  return `${saudacao(nomeCompleto, vez)}Sem problema. A atividade continua te esperando no AgilizaProf, é só abrir quando quiser.`;
 }
 
 /**

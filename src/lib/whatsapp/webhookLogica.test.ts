@@ -5,6 +5,11 @@ import {
   chaveTelefone,
   destinoSugerido,
   mensagensDoAviso,
+  pedidoVago,
+  respostaDaOferta,
+  respostaDaRecusa,
+  simOuNao,
+  type AtividadePronta as AtividadeVaga,
 } from "../../../supabase/functions/whatsapp-webhook/logica";
 
 const aviso = (mensagens: unknown[]) => ({
@@ -541,5 +546,46 @@ describe("carinho na medida certa", () => {
     expect(respostaDaAgenda({ data: "2026-12-18", hora: null }, "ana", 7, false)).toBe(
       "Pronto, Ana. Já está na sua Agenda do AgilizaProf: sexta, 18/12.",
     );
+  });
+});
+
+describe("pedido vago: pergunta antes de mandar o PDF", () => {
+  const A: AtividadeVaga[] = [
+    ["4º ano", "Matemática", "Frações do dia a dia", "Frações", ["a.pdf", 1, 1], null],
+    ["4º ano", "Matemática", "Comparando frações", "Frações", ["a.pdf", 2, 1], null],
+    ["4º ano", "Matemática", "Medidas de tempo", "Medidas", ["a.pdf", 3, 1], null],
+    ["3º ano", "Matemática", "Frações do dia a dia", "Frações", ["b.pdf", 1, 1], null],
+  ];
+  it("sem ano é vago", () => {
+    expect(pedidoVago("quero atividade de medidas de tempo", A)).toBe(true);
+  });
+  it("com ano e empate entre duas é vago", () => {
+    expect(pedidoVago("atividade de frações 4º ano", A)).toBe(true);
+  });
+  it("com ano e uma vencedora clara não é vago", () => {
+    expect(pedidoVago("atividade comparando frações 4º ano", A)).toBe(false);
+    expect(pedidoVago("atividade de medidas de tempo quarto ano", A)).toBe(false);
+  });
+  it("entende sim e não curtos", () => {
+    for (const t of ["Sim", "sim, por favor", "pode mandar", "Quero!", "manda", "ok"])
+      expect(simOuNao(t)).toBe("sim");
+    for (const t of ["não", "Nao precisa", "agora não", "depois eu vejo"])
+      expect(simOuNao(t)).toBe("nao");
+    for (const t of [
+      "O João leu bem hoje",
+      "simulado do 5º ano na sexta feira dia 20 às 10h",
+      "podemos marcar reunião amanhã com os pais da turma",
+    ])
+      expect(simOuNao(t)).toBe(null);
+  });
+  it("a oferta diz a atividade e pede o sim", () => {
+    const r = respostaDaOferta(
+      { titulo: "Frações do dia a dia", ano: "4º ano", outras: 1, nome: "Ana Lima" },
+      0,
+    );
+    expect(r).toContain("Frações do dia a dia");
+    expect(r).toContain("4º ano");
+    expect(r.toLowerCase()).toContain("sim");
+    expect(respostaDaRecusa("Ana Lima", 0)).toContain("AgilizaProf");
   });
 });
