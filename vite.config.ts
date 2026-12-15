@@ -25,12 +25,16 @@ const SUPABASE_NOVO = {
   chavePublica:
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdqZnRyb2RsbXR0dXl2cW5mdG91Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzOTU1NjMsImV4cCI6MjA5NDk3MTU2M30.rlWzug9P07_j7eMnfIe1L8pz2XmIYDNH6J8JOC5Jono",
 };
+const GOOGLE_CLIENT_ID = "955686224145-2i3ogpognn86t4u045l4nv0d7t9kgt7k.apps.googleusercontent.com";
 const versaoDeTeste = process.env.WORKERS_CI_BRANCH === RAMO_DE_TESTE;
 if (versaoDeTeste) {
   process.env.VITE_SUPABASE_URL = SUPABASE_NOVO.url;
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY = SUPABASE_NOVO.chavePublica;
   process.env.VITE_SUPABASE_PROJECT_ID = SUPABASE_NOVO.projeto;
   process.env.VITE_OAUTH_DIRECT = "true";
+  // Botão oficial do Google na própria página (a tela do Google deixa de
+  // mostrar o endereço do Supabase). O ID do cliente é público.
+  process.env.VITE_GOOGLE_CLIENT_ID = GOOGLE_CLIENT_ID;
 }
 
 const semLovable = process.env.BUILD_SEM_LOVABLE === "1" || versaoDeTeste;
