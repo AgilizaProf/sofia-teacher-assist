@@ -283,3 +283,63 @@ describe("agradecimento", () => {
     );
   });
 });
+
+import {
+  falaDeLeituraEEscrita,
+  pareceCitarAlguem,
+  respostaSoTexto,
+  situacaoDoAluno,
+} from "../../../supabase/functions/whatsapp-webhook/logica";
+
+describe("só confirma quando há dúvida de quem é", () => {
+  it("um aluno só com o nome: vai direto para a ficha", () => {
+    expect(
+      situacaoDoAluno("o Bento leu sozinho", { aluno_id: "1", aluno_nome: "Bento Xavier" }),
+    ).toBe("certo");
+    const r = respostaPara("anotacao", {
+      nome: "Ana",
+      alunoNome: "Bento Xavier",
+      situacao: "certo",
+    });
+    expect(r).toContain("na ficha de Bento Xavier");
+    expect(r).not.toContain("Para confirmar");
+  });
+  it("dois alunos com o nome, ou nome fora da lista: fica para confirmar", () => {
+    expect(situacaoDoAluno("o Bento leu", { aluno_id: null, aluno_nome: "Bento" })).toBe("duvida");
+    expect(situacaoDoAluno("A Valentina chorou hoje", { aluno_id: null, aluno_nome: null })).toBe(
+      "duvida",
+    );
+    for (let vez = 0; vez < 30; vez++) {
+      const r = respostaPara("anotacao", { alunoNome: "Bento", situacao: "duvida" }, vez);
+      expect(r).toContain("mais de um aluno com o nome Bento");
+      expect(r).toContain("Para confirmar");
+      expect(respostaPara("anotacao", { situacao: "duvida" }, vez)).toContain(
+        "Não achei esse aluno",
+      );
+    }
+  });
+  it("sem citar ninguém: anotação da turma, também vai direto", () => {
+    expect(
+      situacaoDoAluno("a turma foi muito bem hoje", { aluno_id: null, aluno_nome: null }),
+    ).toBe("turma");
+    expect(situacaoDoAluno("Hoje a Turma fez a Prova", { aluno_id: null, aluno_nome: null })).toBe(
+      "turma",
+    );
+    expect(respostaPara("anotacao", { situacao: "turma" })).toContain("registro da turma");
+  });
+  it("reconhece quando a frase cita uma pessoa pelo nome", () => {
+    expect(pareceCitarAlguem("hoje o Heitor reconheceu as vogais")).toBe(true);
+    expect(pareceCitarAlguem("a aluna Júlia faltou")).toBe(true);
+    expect(pareceCitarAlguem("reunião com a Diretora na Sexta")).toBe(false);
+    expect(pareceCitarAlguem("terminamos o capítulo de frações")).toBe(false);
+  });
+  it("leitura e escrita aparece também em Criança alfabetizada", () => {
+    expect(falaDeLeituraEEscrita("O Bento leu a palavra bola sozinho")).toBe(true);
+    expect(falaDeLeituraEEscrita("Está no nível silábico")).toBe(true);
+    expect(falaDeLeituraEEscrita("O Bento chorou na entrada")).toBe(false);
+  });
+  it("áudio e foto recebem um pedido gentil para escrever", () => {
+    expect(respostaSoTexto("ana paula", 0)).toContain("Ana");
+    expect(respostaSoTexto(null, 1)).toMatch(/escrita|Escreve|texto/);
+  });
+});

@@ -51,6 +51,7 @@ import { wrapParecerPrintHtml as wrapStandardPrintHtml } from "@/lib/print/parec
 import { RelatorioDialog } from "@/components/documentos/RelatorioDialog";
 import { TempoChip, tempoChipCss } from "@/components/painel/TempoChip";
 import { nomeExibicao } from "@/lib/nomeExibicao";
+import { registrosComCelular, useAnotacoesCelular } from "@/lib/whatsapp/anotacoes";
 
 const css = `
 .rel-root{
@@ -784,6 +785,7 @@ const [anamByStudent] = usePersistentState<Record<string, Record<string, unknown
   const { dados: alfaDados } = useAlfaDados();
 const [peiByStudent] = usePersistentState<Record<string, Record<string, unknown>>>("inc_pei", {});
 const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; cat: string; body: string }>>>("inc_reg", {});
+  const anotacoesCelular = useAnotacoesCelular();
   // Inclusão guarda anamnese, PEI e registros pelo id do aluno no banco; aqui a
   // lista usa "db:<id>". Antes a busca era feita com "db:<id>" e nunca achava
   // nada, então o parecer saía sem PEI, anamnese e registros.
@@ -1044,7 +1046,15 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
           ? [resumoPeiPdi(peiPdi), peiResumo].filter(Boolean).join("\n")
           : peiResumo;
       // Registros do diário de inclusão (inc_reg) também só entram para PCD.
-      const registrosDoAluno = ehPcd ? (doInc(regByStudent, a.id) || []).slice(0, 50) : [];
+      // As anotações que a professora mandou pelo WhatsApp entram para todo aluno.
+      const registrosDoAluno = registrosComCelular(
+        ehPcd ? doInc(regByStudent, a.id) : [],
+        anotacoesCelular,
+        a.id,
+        a.nome,
+      )
+        .slice(0, 50)
+        .map((r) => ({ when: r.when, cat: r.cat, body: r.body }));
 
       // Parecer do período anterior (do histórico) p/ a IA descrever a evolução (longitudinal).
       const anteriores = (parecerHist[a.id] || []).filter((p) => p.periodoLabel && p.periodoLabel !== periodoLabel);

@@ -126,6 +126,58 @@ export function alunoCitado(
   return { aluno_id: null, aluno_nome: null };
 }
 
+const NAO_E_NOME = new Set(
+  (
+    "turma sala escola prova aula atividade hoje amanha ontem segunda terca quarta quinta sexta " +
+    "sabado domingo professora professor diretora diretor coordenadora coordenador reuniao pei " +
+    "bncc agilizaprof sofia deus brasil natal pascoa enem matematica portugues ciencias historia " +
+    "geografia arte ingles janeiro fevereiro marco abril maio junho julho agosto setembro outubro " +
+    "novembro dezembro"
+  ).split(" "),
+);
+
+/**
+ * A mensagem parece falar de uma pessoa pelo nome ("o Heitor leu sozinho",
+ * "aluna Júlia")? Serve para o caso em que o nome não está entre os alunos
+ * cadastrados: aí fica uma dúvida de quem é, e a professora resolve no app.
+ */
+export function pareceCitarAlguem(texto: string): boolean {
+  const re =
+    /(?:^|[\s,.;:!?])(?:[Oo]|[Aa]|[Dd]o|[Dd]a|[Pp]ro|[Pp]ra|[Cc]om o|[Cc]om a|[Pp]ara o|[Pp]ara a|[Aa]lun[oa]s?)\s+([A-ZÀ-Ý][a-zà-ÿ]{2,})/g;
+  for (const m of (texto || "").matchAll(re)) {
+    const nome = m[1]
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    if (!NAO_E_NOME.has(nome)) return true;
+  }
+  return false;
+}
+
+export type SituacaoDoAluno = "certo" | "duvida" | "turma";
+
+/**
+ * "certo": um aluno só com esse nome, vai direto para a ficha dele.
+ * "duvida": dois alunos com o nome, ou um nome que não está cadastrado.
+ * "turma": não cita ninguém; é anotação da turma e também vai direto.
+ */
+export function situacaoDoAluno(
+  texto: string,
+  achado: { aluno_id: string | null; aluno_nome: string | null },
+): SituacaoDoAluno {
+  if (achado.aluno_id) return "certo";
+  if (achado.aluno_nome) return "duvida";
+  return pareceCitarAlguem(texto) ? "duvida" : "turma";
+}
+
+const FALA_DE_LEITURA =
+  /\b(leu|le|lendo|leitura|escreveu|escrita|silaba|silabas|silabic[oa]|alfabetic[oa]|pre[- ]?silabic[oa]|vogais|vogal|letras?|alfabeto|ditado|soletr\w*)\b/;
+
+/** A anotação é sobre leitura e escrita? Aparece também em Criança alfabetizada. */
+export function falaDeLeituraEEscrita(texto: string): boolean {
+  return FALA_DE_LEITURA.test(semAcento(texto));
+}
+
 /** Confere a assinatura da Meta (X-Hub-Signature-256) sobre o corpo cru. */
 export async function assinaturaConfere(
   corpo: string,
@@ -399,7 +451,13 @@ export function respostaDoPdf(
 /** A frase que a professora recebe de volta no WhatsApp. */
 export function respostaPara(
   tipo: TipoDeMensagem,
-  dados: { alunoNome?: string | null; prontas?: number; nome?: string | null },
+  dados: {
+    alunoNome?: string | null;
+    prontas?: number;
+    nome?: string | null;
+    /** Como ficou o aluno da anotação. Sem isto, vale o texto antigo ("Para confirmar"). */
+    situacao?: SituacaoDoAluno;
+  },
   vez = 0,
 ): string {
   const ok = saudacao(dados.nome, vez);
@@ -422,6 +480,37 @@ export function respostaPara(
     return `${ok}${guardado} Quando você abrir o AgilizaProf, a Sofia monta essa atividade com você.${fim}`;
   }
   const aluno = dados.alunoNome ? ` (${dados.alunoNome})` : "";
+  if (dados.situacao === "certo" && dados.alunoNome) {
+    const n = dados.alunoNome;
+    const corpo = [
+      `O registro foi guardado na ficha de ${n}. Ele já conta para o parecer e para o PEI.`,
+      `Guardei com carinho na ficha de ${n}. Já vai contar para o parecer e para o PEI.`,
+      `Está na ficha de ${n}. Quando você fizer o parecer ou o PEI, isso já entra.`,
+      `Anotei na ficha de ${n}. O parecer e o PEI já passam a contar com isso.`,
+    ][f];
+    return `${ok}${corpo}${fim}`;
+  }
+  if (dados.situacao === "turma") {
+    const corpo = [
+      "O registro da turma foi guardado no AgilizaProf.",
+      "Guardei com carinho o registro da turma no AgilizaProf.",
+      "O registro da turma está bem guardado no AgilizaProf.",
+      "Anotei o registro da turma no AgilizaProf.",
+    ][f];
+    return `${ok}${corpo}${fim}`;
+  }
+  if (dados.situacao === "duvida") {
+    const quem = dados.alunoNome
+      ? `Tenho mais de um aluno com o nome ${dados.alunoNome}`
+      : "Não achei esse aluno na sua lista";
+    const corpo = [
+      `O registro foi guardado. ${quem}, então me diga de quem é no AgilizaProf, em "Para confirmar".`,
+      `Guardei o seu registro com carinho. ${quem}. É só me dizer de quem é no AgilizaProf, em "Para confirmar".`,
+      `O registro está bem guardado. ${quem}. Quando abrir o AgilizaProf, escolha o aluno em "Para confirmar".`,
+      `Seu registro já está guardado. ${quem}, por isso ele te espera no AgilizaProf, em "Para confirmar".`,
+    ][f];
+    return `${ok}${corpo}${fim}`;
+  }
   const corpo = [
     `O registro foi guardado${aluno}. Ele está te esperando no AgilizaProf, em "Para confirmar".`,
     `Guardei o seu registro${aluno} com carinho. Ele fica te esperando no AgilizaProf, em "Para confirmar".`,
@@ -429,4 +518,19 @@ export function respostaPara(
     `Seu registro${aluno} já está guardado no AgilizaProf, em "Para confirmar".`,
   ][f];
   return `${ok}${corpo}${fim}`;
+}
+
+/** Resposta para áudio, foto e outros: por aqui, só mensagem escrita. */
+export function respostaSoTexto(nomeCompleto: string | null | undefined, vez = 0): string {
+  const nome = primeiroNome(nomeCompleto);
+  const n = nome ? `, ${nome}` : "";
+  return escolhe(
+    [
+      `Oi${n}! Por aqui eu recebo só mensagem escrita, para não errar nenhuma palavra sua. Pode escrever o que você ia me contar? 💛`,
+      `Oi${n}! Para guardar tudo certinho, eu preciso da mensagem escrita. Me conta por texto? 🌻`,
+      `Oi${n}! Ainda não consigo ouvir áudio nem ver foto por aqui. Escreve para mim que eu guardo na hora. 💛`,
+    ],
+    vez,
+    1,
+  );
 }

@@ -54,6 +54,12 @@ import { createAgendaEvent } from "@/lib/db/agenda";
 import { supabase } from "@/integrations/supabase/client";
 import { invocarIA, mensagemAmigavel, temTexto } from "@/lib/sofia/invocarIA";
 import { brDateKey } from "@/lib/datetime";
+import {
+  anotacoesDoAluno,
+  comoRegistros,
+  juntarRegistros,
+  useAnotacoesCelular,
+} from "@/lib/whatsapp/anotacoes";
 
 const css = `
 .inc-root{
@@ -1032,6 +1038,18 @@ export function Inclusao() {
   type RegCat = "ped" | "com" | "sen" | "fam";
   type RegItem = { id: string; when: string; who: string; cat: RegCat; body: string };
   const [regByStudent, setRegByStudent] = usePersistentState<Record<string, RegItem[]>>("inc_reg", {});
+  // Registros escritos aqui + anotações que a professora mandou pelo WhatsApp.
+  // Só para leitura: quem grava continua sendo o setRegByStudent (inc_reg).
+  const anotacoesCelular = useAnotacoesCelular();
+  const regTodos = useMemo(() => {
+    if (!anotacoesCelular.length) return regByStudent;
+    const tudo: Record<string, RegItem[]> = { ...regByStudent };
+    for (const st of allStudents) {
+      const doCelular = comoRegistros(anotacoesDoAluno(anotacoesCelular, st.id, st.name));
+      if (doCelular.length) tudo[st.id] = juntarRegistros(regByStudent[st.id] || [], doCelular);
+    }
+    return tudo;
+  }, [regByStudent, anotacoesCelular, allStudents]);
   const [regFilter, setRegFilter] = useState<"todos" | RegCat>("todos");
   const [regModalOpen, setRegModalOpen] = useState(false);
   const [nrBodies, setNrBodies] = useState<Record<RegCat, string>>({ ped: "", com: "", sen: "", fam: "" });
@@ -1096,7 +1114,7 @@ export function Inclusao() {
   const [anamOpen, setAnamOpen] = useState<Record<string, boolean>>({});
   const studentKey = selectedId || "_none";
   const selected = students.find((s) => s.id === selectedId) ?? null;
-  const studentRegs = regByStudent[studentKey] || [];
+  const studentRegs = regTodos[studentKey] || [];
   const selectedForAnam = students.find((s) => s.id === selectedId);
   // Tempo economizado neste aluno (escopo Inclusão): soma ações com o nome do
   // aluno no `motivo`. Esses minutos já fazem parte do contador global
@@ -1288,7 +1306,7 @@ ${corpo}
   const skillsEvolucao = useMemo(() => {
     const POS = ["progresso", "avanço", "avancou", "avançou", "consegui", "conclu", "evolu", "melhor", "interagiu", "participou", "iniciou", "consolidou", "autônom", "autonom", "calmo", "regulou", "respondeu bem", "colabor"];
     const NEG = ["dificuldade", "recusou", "não conseguiu", "nao conseguiu", "agitad", "desregul", "não participou", "nao participou", "frustr", "chorou", "isolou", "regrediu", "abandonou"];
-    const regs = regByStudent[studentKey] || [];
+    const regs = regTodos[studentKey] || [];
     const calc = (label: string, eixoLabel: string, cats: string[]) => {
       const e = anamData.find((x) => x.l === eixoLabel);
       const observed = e ? e.items.some((i) => i.s !== "naoObservado") : false;
@@ -1324,7 +1342,7 @@ ${corpo}
       calc("Autonomia", "Autonomia", ["ped", "com"]),
       calc("Autorregulação", "Emoção", ["com", "sen"]),
     ];
-  }, [anamData, regByStudent, studentKey, anamUsesEI, isEISelected]);
+  }, [anamData, regTodos, studentKey, anamUsesEI, isEISelected]);
 
   // Planos adaptados gerados pela Sofia, persistidos por aluno
   const [plansByStudent, setPlansByStudent] = usePersistentState<Record<string, PlanoInclusao[]>>("inc_plans", {});
@@ -1643,12 +1661,12 @@ ${blocos}
   };
   const regsDoPeriodo = useMemo(() => {
     if (!selectedId) return [] as RegItem[];
-    const all = regByStudent[selectedId] || [];
+    const all = regTodos[selectedId] || [];
     return all.filter((r) => {
       const d = parseRegDate(r.when);
       return d ? d >= relIntervalo.inicio && d <= relIntervalo.fim : false;
     });
-  }, [selectedId, regByStudent, relIntervalo]);
+  }, [selectedId, regTodos, relIntervalo]);
 
   const handleGerarParecer = async () => {
     if (!selected) return;
@@ -1666,7 +1684,7 @@ ${blocos}
       // Usa registros do período; se vazio, faz fallback para TODOS os
       // registros do aluno para garantir que a Sofia tenha contexto real
       // mesmo quando o período padrão não cobre as datas dos registros.
-      const todosRegs = regByStudent[selected.id] || [];
+      const todosRegs = regTodos[selected.id] || [];
       const usarTodos = regsDoPeriodo.length === 0 && todosRegs.length > 0;
       const fonteRegs = usarTodos ? todosRegs : regsDoPeriodo;
       const regs = fonteRegs.map((r) => ({
@@ -1857,7 +1875,7 @@ ${ident}
     const peiKeys = ["diagnostico", "caracterizacao", "habilidadesDesenvolvidas", "adaptacoesCurriculares", "formasAvaliacao", "familiaParticipacao"];
     const peiPreenchido = peiKeys.filter((k) => String(peiObj[k] || "").trim().length > 5).length;
     const peiStatus = peiPreenchido >= 6 ? "completo" : peiPreenchido > 0 ? "rascunho" : "nao_criado";
-    const totalRegs = (regByStudent[selected.id] || []).length;
+    const totalRegs = (regTodos[selected.id] || []).length;
     setAlunoAtual({
       id: selected.id,
       nome: selected.name,
@@ -1872,7 +1890,7 @@ ${ident}
       pei_status: peiStatus,
       adaptacoes_registradas: totalRegs,
     });
-  }, [selected, anamByStudent, peiByStudent, regByStudent, setAlunoAtual]);
+  }, [selected, anamByStudent, peiByStudent, regTodos, setAlunoAtual]);
 
   /**
    * Garante que TODOS os CIDs do(a) aluno(a) selecionado(a) sejam enviados
@@ -2010,10 +2028,10 @@ ${ident}
       const objs = objetivosDoPei(pei);
       objTotal += objs.length;
       objAtingidos += objs.filter((o) => objetivoConcluido(o.status)).length;
-      registros += (regByStudent[st.id] || []).length;
+      registros += (regTodos[st.id] || []).length;
     }
     return { total: students.length, anamCompletas, anamIniciadas, peiAtivos, peiCompletos, registros, objTotal, objAtingidos };
-  }, [students, peiByStudent, regByStudent]);
+  }, [students, peiByStudent, regTodos]);
 
   const filtered = students.filter((s) => {
     if (turmaFilter.length > 0 && !turmaFilter.includes(s.turma)) return false;
@@ -2102,7 +2120,7 @@ ${ident}
     }
 
     // Recalcula contadores reais do localStorage e sincroniza no banco
-    const regsDoAluno = regByStudent[selected.id] || [];
+    const regsDoAluno = regTodos[selected.id] || [];
     const anamDoAluno = anamByStudent[selected.id] || buildBlankAnam();
     const eixosTotal = anamDoAluno.length;
     const eixosOk = anamDoAluno.filter(
@@ -2412,7 +2430,7 @@ ${ident}
                     {(() => {
                       const firstName = selected.name.split(" ")[0];
                       const totalEixos = anamData.length;
-                      const totalRegs = (regByStudent[selected.id] || []).length;
+                      const totalRegs = (regTodos[selected.id] || []).length;
                       const pei = (peiByStudent[selected.id] || {}) as Record<string, unknown>;
                       const peiCheck: string[] = [
                         "diagnostico", "caracterizacao", "habilidadesDesenvolvidas",
@@ -2424,7 +2442,7 @@ ${ident}
                       if (Array.isArray(pei.equipe) && (pei.equipe as unknown[]).length > 0) peiFilled++;
                       const peiPct = Math.round((peiFilled / 8) * 100);
                       const anamPct = Math.round((eixosPreenchidos / Math.max(totalEixos, 1)) * 100);
-                      const ultimoReg = (regByStudent[selected.id] || [])[0];
+                      const ultimoReg = (regTodos[selected.id] || [])[0];
                       const anamCompleta = eixosPreenchidos >= totalEixos && totalEixos > 0;
                       const peiCompleto = peiFilled >= 8;
 
@@ -2653,7 +2671,7 @@ ${ident}
                            }
                            if (s.id === "inc-parecer") {
                              setActiveTab("rel");
-                             const temRegs = (regByStudent[selected.id] || []).length > 0;
+                             const temRegs = (regTodos[selected.id] || []).length > 0;
                              if (!temRegs) {
                                toast.info("Cadastre ao menos um registro para gerar o parecer.");
                                return;

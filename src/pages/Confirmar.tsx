@@ -13,14 +13,12 @@ import {
 } from "@/components/painel/whatsapp";
 import { nomeDaPergunta, resolverAluno, type AlunoSala } from "@/lib/whatsapp/alunoDaMensagem";
 
-// "Para confirmar": mensagens que chegaram pelo WhatsApp (texto ou áudio
-// transcrito) e esperam a professora conferir o aluno, o texto e o destino.
-//
-// IMPORTANTE (honesto): por enquanto "Confirmar" só grava status, texto e
-// destino_final na própria tabela whatsapp_entradas. A gravação no destino
-// real (registro do aluno, parecer, diário, PEI, agenda…) fica para quando os
-// registros saírem dos blocos JSON (app_snapshots) para tabelas próprias.
-// Até lá, nada é copiado para a ficha do aluno, e a tela diz isso.
+// "Para confirmar": mensagens escritas que chegaram pelo WhatsApp e em que
+// ficou dúvida de quem é o aluno (dois com o mesmo nome, ou um nome que não
+// está na lista). As outras já chegam guardadas pelo webhook e aparecem na
+// ficha do aluno, no parecer e no PEI (src/lib/whatsapp/anotacoes.ts). Elas
+// ficam listadas no fim desta tela por alguns dias, para a professora poder
+// trocar o aluno ou apagar se algo foi para o lugar errado.
 
 type Entrada = {
   id: string;
@@ -115,6 +113,7 @@ export function Confirmar() {
   const [estado, setEstado] = useState<Estado>("carregando");
   const [itens, setItens] = useState<Entrada[]>([]);
   const [alunos, setAlunos] = useState<AlunoSala[]>([]);
+  const [guardadas, setGuardadas] = useState<Entrada[]>([]);
 
   const carregar = useCallback(async () => {
     try {
@@ -125,7 +124,8 @@ export function Confirmar() {
         setEstado("sem_login");
         return;
       }
-      const [{ data, error }, { data: sala }] = await Promise.all([
+      const seteDias = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
+      const [{ data, error }, { data: sala }, { data: autos }] = await Promise.all([
         supabase
           .from("whatsapp_entradas")
           .select("id, recebido_em, tipo, texto, aluno_id, aluno_nome, destino_sugerido, payload")
@@ -139,7 +139,18 @@ export function Confirmar() {
           .select("id, nome, turma")
           .eq("user_id", user.id)
           .limit(2000),
+        // Guardadas direto pelo WhatsApp nos últimos 7 dias: dá para desfazer.
+        supabase
+          .from("whatsapp_entradas")
+          .select("id, recebido_em, tipo, texto, aluno_id, aluno_nome, destino_sugerido, payload")
+          .eq("user_id", user.id)
+          .eq("status", "confirmado")
+          .eq("payload->>auto", "true")
+          .gte("recebido_em", seteDias)
+          .order("recebido_em", { ascending: false })
+          .limit(30),
       ]);
+      setGuardadas((autos ?? []) as Entrada[]);
       setAlunos(
         (sala ?? [])
           .map((a) => ({
@@ -187,8 +198,8 @@ export function Confirmar() {
         </span>
         <h1 className="cf-title">Para confirmar</h1>
         <p className="cf-sub">
-          Confira o aluno, ajuste o texto se quiser e escolha para onde vai. Nada vai para o aluno
-          antes de você confirmar.
+          O que você escreve pelo WhatsApp já vai direto para a ficha do aluno. Aqui ficam só as
+          mensagens em que eu não tive certeza de quem é o aluno, e os pedidos de atividade.
         </p>
 
         {estado === "carregando" && <div className="cf-msg">Carregando…</div>}
@@ -203,13 +214,15 @@ export function Confirmar() {
         {estado === "sem_login" && (
           <div className="cf-msg">Entre na sua conta para ver as mensagens do celular.</div>
         )}
-        {estado === "pronto" && itens.length === 0 && <Vazio />}
+        {estado === "pronto" && itens.length === 0 && guardadas.length === 0 && <Vazio />}
+        {estado === "pronto" && itens.length === 0 && guardadas.length > 0 && (
+          <div className="cf-msg">Nada para confirmar agora. Está tudo guardado.</div>
+        )}
         {estado === "pronto" && itens.length > 0 && (
           <>
             <p className="cf-note">
-              Ao confirmar, a mensagem fica guardada com o destino escolhido. As de “Leitura e
-              escrita” já aparecem na ficha do aluno em Criança alfabetizada. Para os outros
-              destinos, a cópia automática chega numa próxima versão.
+              Escolha o aluno e confirme. A anotação vai para a ficha dele e passa a contar no
+              parecer e no PEI. As de “Leitura e escrita” aparecem também em Criança alfabetizada.
             </p>
             <div className="cf-list">
               {itens.map((x) =>
@@ -222,8 +235,102 @@ export function Confirmar() {
             </div>
           </>
         )}
+        {estado === "pronto" && guardadas.length > 0 && (
+          <section aria-labelledby="cf-ja-h" style={{ marginTop: 28 }}>
+            <h2 id="cf-ja-h" className="cf-how" style={{ marginBottom: 4 }}>
+              Guardadas direto, nos últimos 7 dias
+            </h2>
+            <p className="cf-sub" style={{ marginBottom: 12 }}>
+              Estas já estão na ficha do aluno. Se alguma foi para o aluno errado, toque em “Não é
+              este aluno” e ela volta para você escolher.
+            </p>
+            <div className="cf-list">
+              {guardadas.map((x) => (
+                <Guardada
+                  key={x.id}
+                  x={x}
+                  onRever={() => {
+                    setGuardadas((xs) => xs.filter((g) => g.id !== x.id));
+                    setItens((xs) => [x, ...xs]);
+                    avisarMudancaWhatsapp();
+                  }}
+                  onApagar={() => {
+                    setGuardadas((xs) => xs.filter((g) => g.id !== x.id));
+                    avisarMudancaWhatsapp();
+                  }}
+                />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
     </div>
+  );
+}
+
+/** Anotação que o WhatsApp já guardou sozinho: dá para rever o aluno ou apagar. */
+function Guardada({
+  x,
+  onRever,
+  onApagar,
+}: {
+  x: Entrada;
+  onRever: () => void;
+  onApagar: () => void;
+}) {
+  const [ocupado, setOcupado] = useState(false);
+  const mudar = async (status: "pendente" | "descartado", depois: () => void) => {
+    setOcupado(true);
+    const { error } = await supabase
+      .from("whatsapp_entradas")
+      .update(
+        status === "pendente"
+          ? { status, aluno_id: null, destino_final: null, confirmado_em: null }
+          : { status },
+      )
+      .eq("id", x.id);
+    setOcupado(false);
+    if (error) {
+      toast.error("Não consegui salvar. Tente de novo.");
+      return;
+    }
+    toast.success(
+      status === "pendente" ? "Voltou para você escolher o aluno." : "Anotação apagada da ficha.",
+    );
+    depois();
+  };
+  const nome = (x.aluno_nome || "").trim();
+  return (
+    <article className="cf-item" aria-label={nome ? `Anotação de ${nome}` : "Anotação da turma"}>
+      <div className="cf-top">
+        <span className={"cf-ava" + (nome ? "" : " sem")} aria-hidden>
+          {nome ? iniciais(nome) : "T"}
+        </span>
+        <span className="cf-who">
+          <b>{nome || "Anotação da turma"}</b>
+          <span>{quando(x.recebido_em)} · guardada</span>
+        </span>
+      </div>
+      <p className="cf-txt">“{x.texto}”</p>
+      <div className="cf-act">
+        <button
+          type="button"
+          className="pn-btn"
+          disabled={ocupado}
+          onClick={() => void mudar("pendente", onRever)}
+        >
+          {nome ? "Não é este aluno" : "É de um aluno"}
+        </button>
+        <button
+          type="button"
+          className="pn-btn"
+          disabled={ocupado}
+          onClick={() => void mudar("descartado", onApagar)}
+        >
+          Apagar
+        </button>
+      </div>
+    </article>
   );
 }
 
@@ -240,30 +347,31 @@ function Vazio() {
         </div>
       </div>
       <p>
-        Em breve você manda pelo WhatsApp, em texto ou áudio: “Heitor reconheceu as vogais”. A
-        mensagem chega aqui para você conferir antes de ir para o aluno.
+        Em breve você escreve pelo WhatsApp, do jeito que falaria com uma colega: “Heitor reconheceu
+        as vogais”. A anotação vai direto para a ficha do Heitor e já conta no parecer e no PEI.
       </p>
       <h3 className="cf-how">Como vai funcionar</h3>
       <ol className="cf-steps">
         <li>
           <b className="k">1</b>
-          <span>Você conecta o seu número uma vez, em Configurações.</span>
+          <span>Você cadastra o seu celular uma vez, em Configurações.</span>
         </li>
         <li>
           <b className="k">2</b>
-          <span>Escreve ou grava um áudio, do jeito que falaria com uma colega.</span>
+          <span>Escreve a mensagem com o nome do aluno. Por enquanto, só texto escrito.</span>
         </li>
         <li>
           <b className="k">3</b>
           <span>
-            O AgilizaProf separa por aluno e sugere o destino: registro, leitura e escrita,
-            relatório e parecer, planejamento, diário de bordo, atividade PCD, inclusão e PEI ou
-            agenda.
+            Se só existe um aluno com aquele nome, a anotação já fica guardada na ficha dele.
           </span>
         </li>
         <li>
           <b className="k">4</b>
-          <span>Você confere aqui. Só depois de confirmar vai para o lugar certo.</span>
+          <span>
+            Se houver dois alunos com o mesmo nome, ou um nome que não está na sua lista, a mensagem
+            aparece aqui para você dizer de quem é.
+          </span>
         </li>
       </ol>
     </section>

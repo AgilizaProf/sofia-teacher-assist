@@ -1,17 +1,19 @@
 // Recebe as mensagens do WhatsApp (API oficial da Meta) e guarda em
-// whatsapp_entradas para a professora conferir no app, em "Para confirmar".
+// whatsapp_entradas.
 //
-// Fluxo: a professora manda texto ou áudio para o número do AgilizaProf. A
-// Meta avisa esta função. A função confere a assinatura, acha a professora
-// pelo telefone do cadastro, transcreve o áudio, sugere aluno e destino e
-// guarda como "pendente". Nada vai para a ficha do aluno sem a professora
-// confirmar no app.
+// Fluxo: a professora manda uma mensagem ESCRITA para o número do
+// AgilizaProf (áudio e foto recebem um pedido gentil para escrever). A Meta
+// avisa esta função. A função confere a assinatura, acha a professora pelo
+// telefone do cadastro e acha o aluno citado.
+// - Um aluno só com aquele nome, ou anotação da turma: já fica guardada
+//   ("confirmado") e aparece na ficha do aluno, no parecer e no PEI.
+// - Dúvida de quem é (dois alunos com o nome, ou nome fora da lista): fica
+//   "pendente" e a professora escolhe o aluno no app, em "Para confirmar".
 //
 // Segredos (Supabase > Edge Functions > Secrets):
 //   WHATSAPP_VERIFY_TOKEN     texto que você inventa e repete no painel da Meta
 //   WHATSAPP_APP_SECRET       "App secret" do aplicativo na Meta (assinatura)
-//   WHATSAPP_TOKEN            token de acesso permanente (baixar áudio e responder)
-//   GOOGLE_API_KEY            já existe: transcreve o áudio
+//   WHATSAPP_TOKEN            token de acesso permanente (responder e enviar o PDF)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument } from "https://esm.sh/pdf-lib@1.17.1";
 import {
@@ -27,7 +29,10 @@ import {
   respostaDoAgradecimento,
   respostaDoPdf,
   variacaoDe,
+  falaDeLeituraEEscrita,
   respostaPara,
+  respostaSoTexto,
+  situacaoDoAluno,
   tipoDaMensagem,
   type AtividadePronta,
   type MensagemRecebida,
@@ -69,64 +74,6 @@ async function responder(numeroId: string | null, para: string, mensagem: string
   } catch (e) {
     console.warn("[whatsapp] resposta não enviada:", e);
   }
-}
-
-async function baixarAudio(midiaId: string): Promise<{ base64: string; mime: string } | null> {
-  const token = Deno.env.get("WHATSAPP_TOKEN");
-  if (!token) return null;
-  const meta = await fetch(`${GRAPH}/${midiaId}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!meta.ok) return null;
-  const info = await meta.json();
-  if (typeof info?.url !== "string") return null;
-  if (typeof info.file_size === "number" && info.file_size > MAX_AUDIO_BYTES) return null;
-  const arq = await fetch(info.url, { headers: { Authorization: `Bearer ${token}` } });
-  if (!arq.ok) return null;
-  const bytes = new Uint8Array(await arq.arrayBuffer());
-  if (bytes.length > MAX_AUDIO_BYTES) return null;
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000)
-    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  const mime = String(info.mime_type || "audio/ogg").split(";")[0];
-  return { base64: btoa(bin), mime };
-}
-
-async function transcrever(audio: { base64: string; mime: string }): Promise<string | null> {
-  const chave = Deno.env.get("GOOGLE_API_KEY") ?? Deno.env.get("GOOGLE_AI_API_KEY");
-  if (!chave) return null;
-  const r = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODELO_AUDIO}:generateContent`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text: "Transcreva este áudio de uma professora, em português do Brasil, exatamente como foi dito. Responda só com a transcrição, sem comentários.",
-              },
-              { inline_data: { mime_type: audio.mime, data: audio.base64 } },
-            ],
-          },
-        ],
-        generationConfig: { temperature: 0 },
-      }),
-    },
-  );
-  if (!r.ok) {
-    console.warn("[whatsapp] transcrição falhou:", r.status, (await r.text()).slice(0, 200));
-    return null;
-  }
-  const j = await r.json();
-  const t = (j?.candidates?.[0]?.content?.parts ?? [])
-    // deno-lint-ignore no-explicit-any
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .map((p: any) => (typeof p?.text === "string" ? p.text : ""))
-    .join("")
-    .trim();
-  return t || null;
 }
 
 async function professoraDoTelefone(
@@ -281,27 +228,12 @@ async function tratar(m: MensagemRecebida): Promise<void> {
     .limit(1);
   if (ja && ja.length > 0) return;
 
-  if (m.tipo === "outro") {
-    await responder(
-      m.numeroId,
-      m.de,
-      "Por enquanto eu recebo só texto e áudio. Mande a anotação escrita ou falada.",
-    );
+  // Só mensagem escrita: áudio transcrito erra nome de aluno e gera ruído.
+  if (m.tipo !== "texto") {
+    await responder(m.numeroId, m.de, respostaSoTexto(nome, variacaoDe(m.id)));
     return;
   }
   let conteudo = m.texto.trim();
-  if (m.tipo === "audio") {
-    const audio = m.midiaId ? await baixarAudio(m.midiaId) : null;
-    conteudo = (audio ? await transcrever(audio) : null) ?? "";
-    if (!conteudo) {
-      await responder(
-        m.numeroId,
-        m.de,
-        "Não consegui entender este áudio. Pode mandar de novo ou escrever a anotação?",
-      );
-      return;
-    }
-  }
   if (!conteudo) return;
   conteudo = conteudo.slice(0, 4000);
   const vez = variacaoDe(m.id);
@@ -379,14 +311,29 @@ async function tratar(m: MensagemRecebida): Promise<void> {
     .eq("user_id", userId)
     .limit(2000);
   const aluno = alunoCitado(conteudo, alunos ?? []);
+  const situacao = situacaoDoAluno(conteudo, aluno);
+  const destino = destinoSugerido(conteudo, !!aluno.aluno_nome);
+  // Sem dúvida de quem é: já fica guardado, sem passar por "Para confirmar".
+  const direto = situacao !== "duvida";
   const { error } = await admin.from("whatsapp_entradas").insert({
     user_id: userId,
     tipo: m.tipo,
     texto: conteudo,
     aluno_id: aluno.aluno_id,
     aluno_nome: aluno.aluno_nome,
-    destino_sugerido: destinoSugerido(conteudo, !!aluno.aluno_nome),
-    payload: { wa_id: m.id, origem: "whatsapp" },
+    destino_sugerido: destino,
+    ...(direto
+      ? { status: "confirmado", destino_final: destino, confirmado_em: new Date().toISOString() }
+      : {}),
+    payload: {
+      wa_id: m.id,
+      origem: "whatsapp",
+      ...(direto ? { auto: true } : {}),
+      // Leitura e escrita aparece também na ficha de Criança alfabetizada.
+      ...(direto && aluno.aluno_id && falaDeLeituraEEscrita(conteudo)
+        ? { destino_extra: "alfabetizacao" }
+        : {}),
+    },
   });
   if (error) {
     console.error("[whatsapp] não gravou a entrada:", error.message);
@@ -400,7 +347,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
   await responder(
     m.numeroId,
     m.de,
-    respostaPara("anotacao", { alunoNome: aluno.aluno_nome, nome }, vez),
+    respostaPara("anotacao", { alunoNome: aluno.aluno_nome, nome, situacao }, vez),
   );
 }
 
@@ -429,7 +376,7 @@ Deno.serve(async (req) => {
     return texto(400, "corpo inválido");
   }
   // Responde logo à Meta e termina o trabalho em seguida (montar PDF e
-  // transcrever áudio demoram): se a resposta atrasa, a Meta reenvia o aviso.
+  // montar o PDF demoram): se a resposta atrasa, a Meta reenvia o aviso.
   const trabalho = (async () => {
     for (const m of mensagensDoAviso(corpo)) {
       try {
