@@ -2325,7 +2325,12 @@ ${ident}
                     />
                   )}
                   {!studentsLoading && filtered.map((s) => (
-                    <AlunoCard key={s.id} student={s} onSelect={openStudent} />
+                    <AlunoCard
+                      key={s.id}
+                      // Contagem ao vivo: registros do app + anotações do WhatsApp.
+                      student={{ ...s, registros: String((regTodos[s.id] || []).length) }}
+                      onSelect={openStudent}
+                    />
                   ))}
                 </div>
               </>
