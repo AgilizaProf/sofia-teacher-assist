@@ -36,6 +36,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { brDateKey, localDateKey } from "@/lib/datetime";
 import { useSemanasPlano } from "@/lib/planejamento/semanas";
 import { useAgenda } from "@/hooks/useAgenda";
+import {
+  apagarAnotacaoDoWhatsapp,
+  comoDiario,
+  ehDoWhatsapp,
+  juntarDiario,
+  rotuloDaTurma,
+  useAnotacoesDaTurma,
+} from "@/lib/whatsapp/anotacoes";
 import { invocarIA, mensagemAmigavel, temConteudo, temTexto, ErroIA } from "@/lib/sofia/invocarIA";
 
 const css = `
@@ -1309,11 +1317,13 @@ export function Planejamento() {
   // página. Abre sozinho quando a professora escolhe uma turma ou ano da
   // Educação Infantil; se ela voltar ao plano comum, só reabre depois que a
   // etapa sair da Educação Infantil e voltar.
-  const [eiInline, setEiInline] = useState(search.ei === "1");
+  // 14/12/2026: o roteiro separado da Educação Infantil saiu. No plano de
+  // atividade a professora escolhe o ano ou o segmento da Educação Infantil e
+  // encontra as atividades do mesmo jeito. Por isso ele não abre mais sozinho.
+  const [eiInline, setEiInline] = useState(false);
   const eiDispensado = useRef(false);
   const aoMudarEtapaEi = useCallback((ei: boolean) => {
-    if (!ei) { eiDispensado.current = false; return; }
-    if (!eiDispensado.current) setEiInline(true);
+    if (!ei) eiDispensado.current = false;
   }, []);
   const fecharRoteiroEi = useCallback(() => {
     eiDispensado.current = true;
@@ -2487,7 +2497,22 @@ export function Planejamento() {
   };
   // Diário começa vazio — apenas o que a professora registrar aparece aqui.
   const M6_INITIAL: M6Entry[] = [];
-  const [m6Entries, setM6Entries] = usePersistentState<M6Entry[]>("plan_m6_entries", M6_INITIAL);
+  const [m6DoApp, setM6Entries] = usePersistentState<M6Entry[]>("plan_m6_entries", M6_INITIAL);
+  // Diário escrito aqui + anotações da turma que chegaram pelo WhatsApp (só leitura:
+  // editar uma delas cria uma entrada do app; apagar marca como descartada).
+  const anotacoesDaTurma = useAnotacoesDaTurma();
+  const m6Todos = useMemo<M6Entry[]>(
+    () =>
+      juntarDiario<M6Entry>(
+        m6DoApp,
+        // A turma vem só com o nome; aqui ganha o mesmo rótulo do seletor ("5º ano A · manhã").
+        comoDiario(anotacoesDaTurma).map((e) => ({
+          ...e,
+          turma: rotuloDaTurma(e.turma || "", M5_TURMAS),
+        })),
+      ),
+    [m6DoApp, anotacoesDaTurma, M5_TURMAS],
+  );
   const [m6Emoji, setM6Emoji] = useState<string>("");
   const [m6Text, setM6Text] = useState<string>("");
   const [m6Tags, setM6Tags] = useState<string[]>([]);
@@ -2536,14 +2561,14 @@ export function Planejamento() {
   const [m6RelTurma, setM6RelTurma] = usePersistentState<string>("plan_m6_rel_turma", "");
   const m6Total = M6_PERIODO_META[m6Periodo].meta;
   const m6FormRef = useRef<HTMLDivElement | null>(null);
-  const m6Registradas = m6Entries.length;
+  const m6Registradas = m6Todos.length;
   const m6Pct = Math.min(100, Math.round((m6Registradas / m6Total) * 100));
   // Relatório adaptado: filtra registros pela turma escolhida (se houver)
   // e gera uma leitura simples a partir das tags / humores observados.
   const m6RelEntries = useMemo(() => {
-    if (!m6RelTurma) return m6Entries;
-    return m6Entries.filter((e) => (e.turma || "").toLowerCase() === m6RelTurma.toLowerCase());
-  }, [m6Entries, m6RelTurma]);
+    if (!m6RelTurma) return m6Todos;
+    return m6Todos.filter((e) => (e.turma || "").toLowerCase() === m6RelTurma.toLowerCase());
+  }, [m6Todos, m6RelTurma]);
   const m6RelPct = Math.min(100, Math.round((m6RelEntries.length / m6Total) * 100));
   const m6RelLeitura = useMemo(() => {
     const total = m6RelEntries.length;
@@ -2612,15 +2637,15 @@ export function Planejamento() {
     });
   }, [search.m, m6FilterTag, m6FilterTurma, m6FilterAluno, setM6FilterSaved]);
   const m6FilteredEntries = useMemo(() => {
-    if (!m6HasFilter) return m6Entries;
-    return m6Entries.filter((e) => {
+    if (!m6HasFilter) return m6Todos;
+    return m6Todos.filter((e) => {
       if (m6FilterTag && !e.tags.some((t) => t.toLowerCase().includes(m6FilterTag.toLowerCase()))) return false;
       const corpo = `${e.title ?? ""} ${e.text ?? ""}`.trim();
       if (m6FilterTurma && !corpo.toLowerCase().includes(m6FilterTurma.toLowerCase())) return false;
       if (m6FilterAluno && !mentionsName(corpo, m6FilterAluno)) return false;
       return true;
     });
-  }, [m6Entries, m6HasFilter, m6FilterTag, m6FilterTurma, m6FilterAluno]);
+  }, [m6Todos, m6HasFilter, m6FilterTag, m6FilterTurma, m6FilterAluno]);
   // ---------------------------------------------------------------------------
   // Sofia: detecção de padrões + biblioteca de intervenções alternativas.
   // 1) Lê os últimos 5 registros do M6 e calcula um "score" por padrão
@@ -2631,7 +2656,7 @@ export function Planejamento() {
   //    aparecem como opções secundárias para a professora trocar com 1 clique.
   // ---------------------------------------------------------------------------
   const m6SofiaPatternData = useMemo(() => {
-    const ultimos = [...m6Entries]
+    const ultimos = [...m6Todos]
       .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
       .slice(0, 5);
     if (ultimos.length < 2) return null;
@@ -2670,7 +2695,7 @@ export function Planejamento() {
       n: scores[principal].n,
       scores,
     };
-  }, [m6Entries]);
+  }, [m6Todos]);
 
   // Biblioteca de intervenções alternativas. Cada item declara que padrões
   // atende e seu peso para ranqueamento. A categoria identifica visualmente
@@ -2824,9 +2849,9 @@ export function Planejamento() {
       ...lerLista("aprof:plan_atividade_regular_hist_v1", "regular"),
       ...lerLista("aprof:plan_atividade_pcd_hist_v1", "pcd"),
     ].sort((a, b) => (b.salvoEm || "").localeCompare(a.salvoEm || ""));
-    // Recalcula quando entradas mudam (proxy: m6Entries).
+    // Recalcula quando entradas mudam (proxy: m6Todos).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [m6Entries.length, m5Turma]);
+  }, [m6Todos.length, m5Turma]);
   const m6AtividadesDaTurma = useMemo(() => {
     const t = (m5Turma || "").toLowerCase();
     if (!t) return m6SofiaAtividades;
@@ -2847,6 +2872,13 @@ export function Planejamento() {
     }
   };
   const m6DeleteEntry = (id: string) => {
+    if (ehDoWhatsapp(id)) {
+      void apagarAnotacaoDoWhatsapp(id).then((ok) =>
+        showToast(ok ? "Registro excluído." : "Não consegui excluir. Tente de novo."),
+      );
+      if (m6EditingId === id) m6ResetForm();
+      return;
+    }
     setM6Entries((prev) => prev.filter((x) => x.id !== id));
     if (m6EditingId === id) m6ResetForm();
     showToast("Registro excluído.");
@@ -2939,7 +2971,7 @@ export function Planejamento() {
     const proximaAula = proximaM1
       ? { titulo: proximaM1.card.title || "", objetivo: proximaM1.card.objetivo || "", passos: proximaM1.card.passos || [], diferenciacao: proximaM1.card.diferenciacao || "" }
       : null;
-    const historicoEntries = [...m6Entries].sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 5).map((e) => ({ emoji: e.emoji, title: e.title, text: e.text, tags: e.tags, date: e.date }));
+    const historicoEntries = [...m6Todos].sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 5).map((e) => ({ emoji: e.emoji, title: e.title, text: e.text, tags: e.tags, date: e.date }));
     const turmaAtual = m5Turma || "";
     try {
       const data = await invocarIA<{ sugestao?: M6NextSuggestion }>("analisar-m6", {
@@ -2960,7 +2992,7 @@ export function Planejamento() {
   const m6PedirAnaliseIA = async () => {
     const atual = m6JustSaved;
     if (!atual || atual.iaLoading || atual.iaFeita) return;
-    const entry = m6Entries.find((e) => e.id === atual.entryId);
+    const entry = m6Todos.find((e) => e.id === atual.entryId);
     if (!entry) return;
     const okGate = await creditosGate.checar({ custo: CUSTOS.analise_diario, acao: "Análise do diário pela Sofia" });
     if (!okGate) return;
@@ -3055,6 +3087,32 @@ export function Planejamento() {
     const atividadeRef = m6AtividadeId
       ? m6SofiaAtividades.find((a) => a.id === m6AtividadeId)
       : undefined;
+    // Editar uma anotação que veio do WhatsApp: ela passa a ser uma entrada do
+    // app (com a data original) e a mensagem sai da lista do celular.
+    if (m6EditingId && ehDoWhatsapp(m6EditingId)) {
+      const original = m6Todos.find((x) => x.id === m6EditingId);
+      if (original) {
+        const idWhatsapp = m6EditingId;
+        setM6Entries((prev) => [
+          {
+            ...original,
+            id: `e-${Date.now()}`,
+            emoji: m6Emoji || original.emoji,
+            title: words || original.title || "Registro rápido",
+            text: trimmed,
+            tags: [...m6Tags],
+            date: `Hoje · ${now} (editado)`,
+            atividadeId: m6AtividadeId || undefined,
+            atividadeTitulo: atividadeRef?.titulo,
+          },
+          ...prev,
+        ]);
+        void apagarAnotacaoDoWhatsapp(idWhatsapp);
+      }
+      m6ResetForm();
+      showToast("✓ Registro atualizado.");
+      return;
+    }
     if (m6EditingId) {
       setM6Entries((prev) => prev.map((x) => {
         if (x.id !== m6EditingId) return x;
@@ -3534,8 +3592,8 @@ export function Planejamento() {
             <div className="pn-strip">
               <TempoChip />
             </div>
-            <h1 className="pl-title">{isEi ? "Roteiros de experiência" : "Planejamento"}</h1>
-            {isEi && (
+            <h1 className="pl-title">Planejamento</h1>
+            {false && isEi && (
               <div className="pl-ei-note">
                 🌱 <strong>Modo Educação Infantil ativo.</strong> Para roteiros com Campos de Experiência, abra o{" "}
                 <button type="button" className="pl-ei-btn" onClick={abrirRoteiroEi}>Roteiro EI</button>
@@ -3564,7 +3622,7 @@ export function Planejamento() {
                 );
               })}
             </div>
-            {!isEi && !eiInline && (
+            {false && !isEi && !eiInline && (
               <p className="pl-ei-link">
                 🌱 Dá aula na Educação Infantil?{" "}
                 <button type="button" className="pl-ei-btn" onClick={abrirRoteiroEi}>
@@ -4944,7 +5002,7 @@ export function Planejamento() {
                           </span>
                         )}
                         <span data-testid="m6-filter-count" style={{ marginLeft: "auto", color: "#064E36" }}>
-                          {m6FilteredEntries.length} de {m6Entries.length}
+                          {m6FilteredEntries.length} de {m6Todos.length}
                         </span>
                         <button
                           onClick={m6ClearFilters}

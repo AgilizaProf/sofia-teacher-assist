@@ -1,3 +1,5 @@
+import { semBlocoContexto } from "@/lib/sofia/textoVisivel";
+import { contextoDoPedido } from "@/lib/sofia/contextoDoPedido";
 import React, {
   createContext,
   useCallback,
@@ -478,8 +480,14 @@ export function SofiaProvider({ children }: { children: React.ReactNode }) {
       // Compõe o routeContext com o marcador invisível, se houver.
       const marker = pendingRouteMarker.current;
       pendingRouteMarker.current = null;
-      const composedRouteContext = marker ? `${routeContext}\n${marker}` : routeContext;
+      const comMarcador = marker ? `${routeContext}\n${marker}` : routeContext;
       try {
+        // O que o pedido já diz (ano, etapa, assunto) vai na frente do contexto:
+        // a Sofia não pergunta o nível de novo e recebe a BNCC oficial do ano.
+        const doPedido = await contextoDoPedido(
+          next.filter((m) => m.role === "user").map((m) => semBlocoContexto(m.content)),
+        ).catch(() => "");
+        const composedRouteContext = doPedido ? `${doPedido}\n${comMarcador}` : comMarcador;
         const stream = await askSofia({
           data: {
             conversationId: conversationId ?? undefined,

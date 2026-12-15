@@ -93,7 +93,7 @@ function CadernosAbertos({ admin }: { admin: boolean }) {
         <h1 className="cd-title">Atividades prontas para imprimir</h1>
         <p className="cd-sub">
           Procure pela disciplina, pelo código da BNCC ou pelo assunto. Cada atividade mostra todos
-          os cadernos onde ela está e abre o PDF direto na página certa.
+          os cadernos onde ela está e abre só a ficha, pronta para imprimir.
         </p>
         {admin && (
           <div className="cd-lock" role="note">
@@ -108,7 +108,7 @@ function CadernosAbertos({ admin }: { admin: boolean }) {
         <CadernosBusca />
         <p className="cd-sub" style={{ marginTop: 22 }}>
           Quer uma atividade nova sobre outro tema?{" "}
-          <Link to="/planejamento/atividade" style={{ color: "var(--pn-green)", fontWeight: 700 }}>
+          <Link to="/assistente" style={{ color: "var(--pn-green)", fontWeight: 700 }}>
             Criar com a Sofia
           </Link>
           .

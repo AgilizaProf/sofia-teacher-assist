@@ -9,6 +9,7 @@ import { shouldShowOnboarding } from "@/lib/onboarding";
 import { PencilLogo } from "@/components/painel/PainelNav";
 import { trackEvent } from "@/lib/tracking";
 import { textoGratis } from "@/lib/creditos/policy";
+import { BotaoGoogleOficial, temBotaoGoogleOficial } from "@/components/auth/BotaoGoogleOficial";
 
 async function postLoginRoute(): Promise<"/" | "/onboarding"> {
   try {
@@ -34,6 +35,8 @@ export function AuthPage() {
   const [strength, setStrength] = useState(0);
   const [showMore, setShowMore] = useState(false);
   const [popupBlocked, setPopupBlocked] = useState(false);
+  // Botão oficial do Google: enquanto não fica pronto (ou se falhar), vale o antigo.
+  const [googleOficial, setGoogleOficial] = useState<"espera" | "pronto" | "falhou">("espera");
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotLoading, setForgotLoading] = useState(false);
@@ -121,10 +124,25 @@ export function AuthPage() {
     }
   };
 
-  const google = async () => {
-    const result = await lovable.auth.signInWithOAuth("google", {
+  // Login social. Padrão: pelo Lovable (como sempre foi). Com
+  // VITE_OAUTH_DIRECT=true no build, vai direto pelo Supabase, sem o Lovable.
+  const entrarComProvedor = async (
+    provider: "google" | "apple",
+  ): Promise<{ error?: unknown; redirected?: boolean }> => {
+    if (import.meta.env.VITE_OAUTH_DIRECT === "true") {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: `${window.location.origin}/auth/callback` },
+      });
+      return error ? { error } : { redirected: true };
+    }
+    return lovable.auth.signInWithOAuth(provider, {
       redirect_uri: window.location.origin,
     });
+  };
+
+  const google = async () => {
+    const result = await entrarComProvedor("google");
     if (result.error) {
       toast.error("Não foi possível entrar com o Google. Tente novamente.");
       console.error("OAuth error:", result.error);
@@ -135,9 +153,7 @@ export function AuthPage() {
     }
   };
   const apple = async () => {
-    const result = await lovable.auth.signInWithOAuth("apple", {
-      redirect_uri: window.location.origin,
-    });
+    const result = await entrarComProvedor("apple");
     if (result.error) {
       toast.error("Não foi possível entrar com a Apple.");
       console.error("OAuth error:", result.error);
@@ -224,10 +240,31 @@ export function AuthPage() {
               </div>
             )}
 
-            <button type="button" className="google-btn" onClick={google}>
-              <svg className="google-icon" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-              <span>Continuar com Google</span>
-            </button>
+            {temBotaoGoogleOficial() && googleOficial !== "falhou" && (
+              <BotaoGoogleOficial
+                onPronto={() => setGoogleOficial("pronto")}
+                onFalha={() => setGoogleOficial("falhou")}
+                onErro={(erro) => {
+                  toast.error("Não foi possível entrar com o Google. Tente novamente.");
+                  console.error("Google:", erro);
+                }}
+                onEntrou={async () => {
+                  try {
+                    sessionStorage.setItem("sofia_tab_alive", "1");
+                  } catch {
+                    /* ignore */
+                  }
+                  trackEvent("login_concluido", { location: "login_page" });
+                  navigate({ to: await postLoginRoute() });
+                }}
+              />
+            )}
+            {!(temBotaoGoogleOficial() && googleOficial === "pronto") && (
+              <button type="button" className="google-btn" onClick={google}>
+                <svg className="google-icon" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+                <span>Continuar com Google</span>
+              </button>
+            )}
 
             <div className="divider"><span>ou continue com seu e-mail</span></div>
 

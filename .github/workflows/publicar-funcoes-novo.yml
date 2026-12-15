@@ -1,0 +1,32 @@
+name: Publica as funcoes no Supabase novo (migracao)
+
+# Roda só quando o arquivo .github/migracao/publicar.txt muda no ramo da
+# migração. Publica as funções deste ramo no projeto Supabase novo
+# (gjftrodlmttuyvqnftou), que ainda é só de teste. Não toca no Lovable.
+on:
+  push:
+    branches: [claude/project-thread-lls3io]
+    paths: [".github/migracao/publicar.txt"]
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+          github-token: ${{ github.token }}
+
+      - name: Publica as funções
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -o pipefail
+          {
+            echo '## Funções'
+            echo '```'
+            supabase functions deploy --project-ref gjftrodlmttuyvqnftou --use-api --yes 2>&1 | cut -c1-160 | tail -40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

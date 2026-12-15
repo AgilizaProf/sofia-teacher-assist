@@ -12,9 +12,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Com o token, a busca pela versão mais nova não esbarra no limite de
+      # acessos anônimos à API do GitHub (falhou assim em 09/12/2026).
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+          github-token: ${{ github.token }}
 
       - name: Deploy all edge functions
         run: |

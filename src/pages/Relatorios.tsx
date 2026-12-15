@@ -51,6 +51,13 @@ import { wrapParecerPrintHtml as wrapStandardPrintHtml } from "@/lib/print/parec
 import { RelatorioDialog } from "@/components/documentos/RelatorioDialog";
 import { TempoChip, tempoChipCss } from "@/components/painel/TempoChip";
 import { nomeExibicao } from "@/lib/nomeExibicao";
+import {
+  comoDiario,
+  juntarDiario,
+  registrosComCelular,
+  useAnotacoesCelular,
+  useAnotacoesDaTurma,
+} from "@/lib/whatsapp/anotacoes";
 
 const css = `
 .rel-root{
@@ -784,6 +791,7 @@ const [anamByStudent] = usePersistentState<Record<string, Record<string, unknown
   const { dados: alfaDados } = useAlfaDados();
 const [peiByStudent] = usePersistentState<Record<string, Record<string, unknown>>>("inc_pei", {});
 const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; cat: string; body: string }>>>("inc_reg", {});
+  const anotacoesCelular = useAnotacoesCelular();
   // Inclusão guarda anamnese, PEI e registros pelo id do aluno no banco; aqui a
   // lista usa "db:<id>". Antes a busca era feita com "db:<id>" e nunca achava
   // nada, então o parecer saía sem PEI, anamnese e registros.
@@ -825,7 +833,17 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
       vivo = false;
     };
   }, []);
-  const [diarioEntradas] = usePersistentState<EntradaDiario[]>("plan_m6_entries", []);
+  const [diarioDoApp] = usePersistentState<EntradaDiario[]>("plan_m6_entries", []);
+  // Anotações da turma que chegaram pelo WhatsApp entram no diário. A mensagem
+  // não diz a turma: só dá para ligar a uma turma quando a professora tem uma só.
+  const anotacoesDaTurma = useAnotacoesDaTurma();
+  const diarioEntradas = useMemo<EntradaDiario[]>(() => {
+    const turmas = [...new Set(dbStudents.map((s) => (s.turma || "").trim()).filter(Boolean))];
+    return juntarDiario<EntradaDiario & { id?: string; criadoEm?: string }>(
+      diarioDoApp,
+      comoDiario(anotacoesDaTurma, turmas.length === 1 ? turmas[0] : ""),
+    );
+  }, [diarioDoApp, anotacoesDaTurma, dbStudents]);
   const [bnccOpen, setBnccOpen] = useState<{ id: string; nome: string; turma: string; pcd?: string } | null>(null);
   // Estado de expansão do campo de observações no modal BNCC.
   // Começa sempre recolhido (Set vazio) para liberar espaço visual.
@@ -1044,7 +1062,15 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
           ? [resumoPeiPdi(peiPdi), peiResumo].filter(Boolean).join("\n")
           : peiResumo;
       // Registros do diário de inclusão (inc_reg) também só entram para PCD.
-      const registrosDoAluno = ehPcd ? (doInc(regByStudent, a.id) || []).slice(0, 50) : [];
+      // As anotações que a professora mandou pelo WhatsApp entram para todo aluno.
+      const registrosDoAluno = registrosComCelular(
+        ehPcd ? doInc(regByStudent, a.id) : [],
+        anotacoesCelular,
+        a.id,
+        a.nome,
+      )
+        .slice(0, 50)
+        .map((r) => ({ when: r.when, cat: r.cat, body: r.body }));
 
       // Parecer do período anterior (do histórico) p/ a IA descrever a evolução (longitudinal).
       const anteriores = (parecerHist[a.id] || []).filter((p) => p.periodoLabel && p.periodoLabel !== periodoLabel);

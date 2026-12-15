@@ -138,8 +138,8 @@ function FolhasDoCatalogo(props: PropsFolhas) {
       <span className="fs-eyebrow">Complemento</span>
       <h2 id="fs-h">Atividades em folha (PDF)</h2>
       <p className="fs-sub">
-        Fichas prontas dos Cadernos AgilizaProf de acordo com a sua busca. Cada botão abre o PDF na
-        página da ficha.
+        Fichas prontas dos Cadernos AgilizaProf de acordo com a sua busca. Cada botão abre só a
+        ficha, pronta para imprimir.
       </p>
       <div className="fs-lista">
         {lista.slice(0, MOSTRAR).map((a) => (

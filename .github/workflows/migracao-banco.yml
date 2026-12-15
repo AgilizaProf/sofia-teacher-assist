@@ -1,0 +1,206 @@
+name: Migracao do banco (Lovable -> Supabase proprio)
+
+# Roda só quando o arquivo .github/migracao/pedido.txt muda no ramo da
+# migração. O repositório é público: nenhum passo imprime dados do banco,
+# só nomes de tabelas, contagens e "ok/falhou".
+on:
+  push:
+    branches: [claude/project-thread-lls3io]
+    paths: [".github/migracao/pedido.txt"]
+
+jobs:
+  migrar:
+    runs-on: ubuntu-latest
+    env:
+      BACKUP_URL: ${{ secrets.LOVABLE_BACKUP_URL }}
+      PGPASSWORD: ${{ secrets.RESTORE_DB_PASSWORD }}
+      PGHOST: aws-1-us-west-1.pooler.supabase.com
+      PGPORT: "5432"
+      PGUSER: postgres.gjftrodlmttuyvqnftou
+      PGDATABASE: postgres
+      PGSSLMODE: require
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instala o cliente do Postgres 17
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Baixa a cópia do Lovable
+        run: |
+          [ -n "$BACKUP_URL" ] || { echo "Falta o segredo LOVABLE_BACKUP_URL"; exit 1; }
+          curl -sf "$BACKUP_URL" -o /tmp/banco.backup || { echo "Download falhou (link vencido?)"; exit 1; }
+          ls -l /tmp/banco.backup | awk '{print "Tamanho:", $5, "bytes"}' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Lista o conteúdo da cópia (sem dados)
+        run: |
+          pg_restore -l /tmp/banco.backup > /tmp/toc.txt
+          {
+            echo '```'
+            echo "== Cabecalho =="
+            grep '^;' /tmp/toc.txt | head -20
+            echo "== Tipos de objeto =="
+            grep -v '^;' /tmp/toc.txt | awk '{print $4, $5, $6}' | sort | uniq -c | sort -rn | head -80 || true
+            echo "== Tabelas com dados =="
+            grep ' TABLE DATA ' /tmp/toc.txt | awk '{print $6"."$7}' | sort
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Testa a conexão com o banco novo
+        run: |
+          psql -tAc "select 'conexao ok, tabelas em public: ' || count(*) from pg_tables where schemaname='public'" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Restaura no banco novo
+        run: |
+          pedido=$(cat .github/migracao/pedido.txt)
+          case "$pedido" in restaurar*) ;; *) echo "Pedido: $pedido (só conferência)"; exit 0;; esac
+          ja=$(psql -tAc "select count(*) from pg_tables where schemaname='public'")
+          [ "$ja" = "0" ] || { echo "public já tem $ja tabelas; não restauro por cima" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+          python3 .github/migracao/selecionar.py /tmp/toc.txt > /tmp/sel.list
+          { echo '```'; cat /tmp/resumo-selecao.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          pg_restore --no-owner -L /tmp/sel.list -d postgres /tmp/banco.backup 2> /tmp/erros.txt || true
+          {
+            echo '## Erros do restore (só a primeira linha de cada, cortada)'
+            echo '```'
+            grep -c '^pg_restore: error' /tmp/erros.txt || true
+            grep '^pg_restore: error' /tmp/erros.txt | cut -c1-170 | head -60
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Complementa (contas sociais, buckets, permissões)
+        run: |
+          pedido=$(cat .github/migracao/pedido.txt)
+          case "$pedido" in complementar*) ;; *) echo "Pedido: $pedido (sem complemento)"; exit 0;; esac
+          # 1) Logins por Google/Apple: só entram depois das contas.
+          pg_restore --no-owner -a -n auth -t identities -d postgres /tmp/banco.backup 2>/tmp/e1.txt || true
+          # 2) Buckets que faltam (o documentos-professor já existia).
+          {
+            echo "begin;"
+            echo "create temp table b (like storage.buckets including defaults);"
+            pg_restore -a -n storage -t buckets -f - /tmp/banco.backup | sed -n '/^COPY /,/^\\\.$/p' | sed '1s/^COPY storage\.buckets /COPY b /'
+            echo "insert into storage.buckets select * from b where id <> 'database_export_08_12_26'"
+            echo "  on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;"
+            echo "commit;"
+          } > /tmp/buckets.sql
+          psql -q -f /tmp/buckets.sql 2>/tmp/e2.txt >/dev/null || true
+          # 3) Permissões (GRANT) de novo, sem o papel sandbox_exec, que só existe no Lovable.
+          grep -E '; [0-9]+ [0-9]+ ACL (public|drizzle) ' /tmp/toc.txt > /tmp/acl.list
+          pg_restore --no-owner -L /tmp/acl.list -f - /tmp/banco.backup | grep -v sandbox_exec > /tmp/acl.sql
+          psql -q -f /tmp/acl.sql 2>/tmp/e3.txt >/dev/null || true
+          {
+            echo '## Complemento'
+            echo '```'
+            for f in /tmp/e1.txt /tmp/e2.txt /tmp/e3.txt; do echo "$f: $(grep -ci error $f) erro(s)"; grep -i error $f | cut -c1-170 | head -10; done
+            psql -tAc "select 'buckets: ' || string_agg(id || case when public then ' (publico)' else ' (privado)' end, ', ') from storage.buckets"
+            psql -tAc "select 'tabelas de public sem permissao para authenticated: ' || count(*) from pg_tables t where schemaname='public' and not has_table_privilege('authenticated', quote_ident(schemaname)||'.'||quote_ident(tablename), 'select')"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lista tarefas agendadas e chaves do Lovable (só nomes)
+        run: |
+          {
+            echo '## Tarefas agendadas e chaves do projeto antigo'
+            echo '```'
+            pg_restore -a -n cron -t job -f - /tmp/banco.backup | python3 -I .github/migracao/tarefas.py
+            pg_restore -a -n vault -t secrets -f - /tmp/banco.backup | python3 -I .github/migracao/tarefas.py
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Com o token, a busca pela versão mais nova não esbarra no limite de
+      # acessos anônimos à API do GitHub (falhou assim em 09/12/2026).
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+          github-token: ${{ github.token }}
+
+      - name: Publica as funções no Supabase novo
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          pedido=$(cat .github/migracao/pedido.txt)
+          case "$pedido" in funcoes*) ;; *) echo "Pedido: $pedido (sem publicar funções)"; exit 0;; esac
+          {
+            echo '## Funções'
+            echo '```'
+            supabase functions deploy --project-ref gjftrodlmttuyvqnftou --use-api --yes 2>&1 | cut -c1-160 | tail -40
+            echo "== IA direto no Google =="
+            supabase secrets set AI_PROVIDER=google --project-ref gjftrodlmttuyvqnftou --yes 2>&1 | tail -2
+            echo "== remove função antiga que o app não usa mais =="
+            supabase functions delete banco-questoes --project-ref gjftrodlmttuyvqnftou --yes 2>&1 | tail -2
+            echo "== tarefas agendadas =="
+            pg_restore -a -n cron -t job -f - /tmp/banco.backup | python3 -I .github/migracao/tarefas.py --sql > /tmp/cron.sql
+            psql -q -c "select cron.unschedule(jobname) from cron.job" >/dev/null 2>&1 || true
+            psql -q -f /tmp/cron.sql >/dev/null 2>/tmp/e4.txt; grep -ci error /tmp/e4.txt || true
+            psql -tAc "select jobname || ' | ' || schedule || ' | ativa: ' || active from cron.job order by 1"
+            echo "== chaves das funções (só nomes) =="
+            supabase secrets list --project-ref gjftrodlmttuyvqnftou 2>&1 | awk -F'|' 'NR>2 {gsub(/ /,"",$1); print $1}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove regras de storage que sobraram dos testes
+        run: |
+          pedido=$(cat .github/migracao/pedido.txt)
+          case "$pedido" in limpeza*) ;; *) echo "Pedido: $pedido (sem limpeza)"; exit 0;; esac
+          # Estas 8 regras deixavam qualquer conta ler e apagar os documentos de
+          # todos os professores. As regras certas ("Users can ... own" e
+          # "Cadernos: ...") vieram da cópia do Lovable e ficam.
+          for p in "Authenticated can delete documentos-professor" "Authenticated can insert documentos-professor" \
+                   "Authenticated can select documentos-professor" "Authenticated can update documentos-professor" \
+                   atualizacao_propria delecao_propria leitura_propria upload_proprio; do
+            psql -q -c "drop policy if exists \"$p\" on storage.objects"
+          done
+          {
+            echo '## Regras do storage depois da limpeza'
+            echo '```'
+            psql -tAc "select policyname from pg_policies where schemaname='storage' order by 1"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deixa as permissões iguais às do Lovable
+        run: |
+          pedido=$(cat .github/migracao/pedido.txt)
+          case "$pedido" in permissoes*) ;; *) echo "Pedido: $pedido (sem ajuste de permissões)"; exit 0;; esac
+          # Na restauração, as regras padrão do esquema public deram acesso a
+          # anon/authenticated em tudo. Aqui tiro esse acesso e aplico só as
+          # permissões que a cópia do Lovable tinha, tudo numa transação.
+          grep -E '; [0-9]+ [0-9]+ ACL public ' /tmp/toc.txt > /tmp/acl.list
+          {
+            echo "begin;"
+            echo "revoke all on all tables in schema public from anon, authenticated;"
+            echo "revoke all on all sequences in schema public from anon, authenticated;"
+            echo "revoke all on all functions in schema public from anon, authenticated, public;"
+            pg_restore --no-owner -L /tmp/acl.list -f - /tmp/banco.backup | grep -v sandbox_exec | grep -vE '^(--|SET |SELECT pg_catalog.set_config)'
+            echo "commit;"
+          } > /tmp/permissoes.sql
+          psql -v ON_ERROR_STOP=1 -q -f /tmp/permissoes.sql >/dev/null 2>/tmp/e5.txt && r="ok" || r="falhou (nada mudou)"
+          {
+            echo '## Permissões'
+            echo '```'
+            echo "resultado: $r"
+            grep -i error /tmp/e5.txt | cut -c1-170 | head -5
+            psql -tAc "select 'funcoes que anon executa: ' || count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and has_function_privilege('anon', p.oid, 'execute')"
+            psql -tAc "select 'funcoes que authenticated executa: ' || count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and has_function_privilege('authenticated', p.oid, 'execute')"
+            psql -tAc "select 'tabelas que anon le: ' || count(*) from pg_tables t where schemaname='public' and has_table_privilege('anon', quote_ident(schemaname)||'.'||quote_ident(tablename), 'select')"
+            psql -tAc "select 'tabelas que authenticated le: ' || count(*) from pg_tables t where schemaname='public' and has_table_privilege('authenticated', quote_ident(schemaname)||'.'||quote_ident(tablename), 'select')"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Confere tabela por tabela (cópia x banco novo)
+        run: |
+          {
+            echo '```'
+            printf "%-40s %8s %8s\n" tabela copia banco
+            grep ' TABLE DATA ' /tmp/toc.txt | awk '{print $6"."$7}' | sort | while read t; do
+              case "$t" in public.*|drizzle.*|auth.users|auth.identities|storage.buckets) ;; *) continue;; esac
+              copia=$(pg_restore -a -t "${t#*.}" -n "${t%%.*}" -f - /tmp/banco.backup | awk '/^COPY /{d=1;next} /^\\\.$/{d=0} d{n++} END{print n+0}')
+              banco=$(psql -tAc "select count(*) from $t" 2>/dev/null || echo "-")
+              marca=""; [ "$copia" = "$banco" ] || marca="  <-- diferente"
+              printf "%-40s %8s %8s%s\n" "$t" "$copia" "$banco" "$marca"
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -34,6 +34,34 @@ export function imagemValida(v: unknown): string | undefined {
 type Supa = SupabaseClient<Database>;
 
 const GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
+/** Gemini direto no Google, no mesmo formato (compatível com OpenAI). */
+const GOOGLE_OPENAI_URL =
+  "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+
+/**
+ * Provedor de IA. Padrão: gateway do Lovable (como sempre foi).
+ * Com AI_PROVIDER=google, chama o Gemini direto com GOOGLE_API_KEY,
+ * para rodar fora do Lovable.
+ */
+export function aiTarget(model: string) {
+  if (process.env.AI_PROVIDER === "google") {
+    return {
+      url: GOOGLE_OPENAI_URL,
+      apiKey: process.env.GOOGLE_API_KEY ?? process.env.GOOGLE_AI_API_KEY,
+      model: model.replace(/^google\//, ""),
+      direto: true,
+    };
+  }
+  return { url: GATEWAY_URL, apiKey: process.env.LOVABLE_API_KEY, model, direto: false };
+}
+
+/**
+ * No Gemini direto, o raciocínio do modelo é cobrado como resposta e pode
+ * multiplicar o custo. Desliga (o Pro não deixa desligar: fica no mínimo).
+ */
+export function raciocinioMinimo(model: string): "none" | "low" {
+  return /pro/i.test(model) ? "low" : "none";
+}
 
 /**
  * Modelo padrão do chat. Pode ser trocado sem mexer no código (variável SOFIA_CHAT_MODEL).
@@ -336,7 +364,10 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
   const model = pickModel(lastUser);
   const chatMessages: Array<{ role: "system" | "user" | "assistant"; content: GatewayContent }> = [
     { role: "system" as const, content: buildSystemPrompt(data.routeContext, data.userContext) },
-    ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content as GatewayContent })),
+    ...history.map((m) => ({
+      role: m.role as "user" | "assistant",
+      content: m.content as GatewayContent,
+    })),
   ];
   // A foto vai junto só da última pergunta (o histórico guarda só o texto).
   if (data.imagem && chatMessages.length > 1) {
@@ -353,6 +384,7 @@ export function gatewayBody(
   model: string,
   messages: Array<{ role: string; content: GatewayContent }>,
   stream: boolean,
+  direto = false,
 ) {
   return JSON.stringify({
     model,
@@ -360,6 +392,7 @@ export function gatewayBody(
     temperature: 0.6,
     max_tokens: 16000,
     stream,
+    ...(direto ? { reasoning_effort: raciocinioMinimo(model) } : {}),
   });
 }
 
@@ -367,6 +400,34 @@ export function gatewayBody(
 export const GATEWAY_IDLE_TIMEOUT_MS = 90_000;
 /** Sem streaming, a resposta inteira chega de uma vez: dá mais tempo. */
 const GATEWAY_TOTAL_TIMEOUT_MS = 150_000;
+/** Esperas antes de repetir a chamada quando o provedor responde 429 ou 503. */
+export const ESPERAS_NOVA_TENTATIVA_MS = [3_000, 8_000];
+/** Maior espera aceita quando o provedor informa o tempo (limite por minuto). */
+const ESPERA_MAXIMA_MS = 40_000;
+export const MSG_COTA_DIARIA =
+  "A Sofia atingiu o limite de uso da IA por hoje. Avise o suporte do AgilizaProf para liberar mais uso.";
+
+/**
+ * Lê a recusa do provedor (429): limite por dia, por minuto ou de tokens, e
+ * quanto tempo ele pede para esperar ("retryDelay": "34s").
+ */
+export function motivoDoLimite(corpo: string): {
+  tipo: "dia" | "minuto" | "tokens" | "outro";
+  gratis: boolean;
+  esperaMs: number | null;
+} {
+  const t = corpo || "";
+  const m = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(t) ?? /retry in (\d+(?:\.\d+)?)s/i.exec(t);
+  const esperaMs = m ? Math.round(parseFloat(m[1]) * 1000) : null;
+  const tipo = /PerDay|per day|daily/i.test(t)
+    ? "dia"
+    : /Tokens?PerMinute|InputTokens|tokens per minute/i.test(t)
+      ? "tokens"
+      : /PerMinute|per minute/i.test(t)
+        ? "minuto"
+        : "outro";
+  return { tipo, gratis: /free[_ -]?tier/i.test(t), esperaMs };
+}
 export const MSG_TEMPO_ESGOTADO = "A Sofia demorou demais para responder. Tente de novo.";
 
 /**
@@ -381,7 +442,8 @@ export async function callGateway(
   stream: boolean,
   signal?: AbortSignal,
 ) {
-  const apiKey = process.env.LOVABLE_API_KEY;
+  const alvo = aiTarget(model);
+  const apiKey = alvo.apiKey;
   if (!apiKey)
     throw new SofiaChatError("A Sofia está sem a chave de IA configurada no servidor.", 500);
   const ctrl = new AbortController();
@@ -400,16 +462,42 @@ export async function callGateway(
   }
   let res: Response;
   try {
-    res = await fetch(GATEWAY_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: gatewayBody(model, messages, stream),
-      signal: ctrl.signal,
-    });
-    // Sem streaming, o corpo também precisa chegar dentro do prazo.
-    if (!stream && res.ok) {
-      const txt = await res.text();
-      res = new Response(txt, { status: res.status, headers: res.headers });
+    const corpo = gatewayBody(alvo.model, messages, stream, alvo.direto);
+    const chamar = () =>
+      fetch(alvo.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+        body: corpo,
+        signal: ctrl.signal,
+      });
+    res = await chamar();
+    // Limite do provedor (429) ou instabilidade passageira (503): espera e
+    // tenta de novo, em vez de mostrar o erro para a professora. Quando o
+    // provedor diz quanto esperar, usa esse tempo. Cota diária não adianta repetir.
+    for (const padrao of ESPERAS_NOVA_TENTATIVA_MS) {
+      if (res.status !== 429 && res.status !== 503) break;
+      const detalhe = await res.text().catch(() => "");
+      const motivo = motivoDoLimite(detalhe);
+      if (res.status === 429 && motivo.tipo === "dia") {
+        console.error(`[sofia.chat] cota diária da IA esgotada: ${detalhe.slice(0, 300)}`);
+        throw new SofiaChatError(MSG_COTA_DIARIA, 429);
+      }
+      const espera = motivo.esperaMs ? Math.min(motivo.esperaMs + 500, ESPERA_MAXIMA_MS) : padrao;
+      console.warn(
+        `[sofia.chat] gateway ${res.status} (${motivo.tipo}), nova tentativa em ${espera} ms: ${detalhe.slice(0, 200)}`,
+      );
+      await new Promise<void>((ok, falha) => {
+        const t = setTimeout(ok, espera);
+        ctrl.signal.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(t);
+            falha(new Error("abortado"));
+          },
+          { once: true },
+        );
+      });
+      res = await chamar();
     }
   } catch (err) {
     if (estourou) throw new SofiaChatError(MSG_TEMPO_ESGOTADO, 504);
@@ -423,6 +511,8 @@ export async function callGateway(
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     console.error(`[sofia.chat] gateway ${res.status}: ${text.slice(0, 300)}`);
+    if (res.status === 429 && motivoDoLimite(text).tipo === "dia")
+      throw new SofiaChatError(MSG_COTA_DIARIA, 429);
     throw new SofiaChatError(friendlyGatewayError(res.status), res.status);
   }
   return res;

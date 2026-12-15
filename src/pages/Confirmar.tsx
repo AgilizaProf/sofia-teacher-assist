@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { useNavigate } from "@tanstack/react-router";
+import { guardarPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { supabase } from "@/integrations/supabase/client";
 import { PainelNav, painelTokensCss } from "@/components/painel/PainelNav";
 import {
@@ -9,20 +11,15 @@ import {
   destinoLabel,
   type DestinoId,
 } from "@/components/painel/whatsapp";
-import {
-  nomeDaPergunta,
-  resolverAluno,
-  type AlunoSala,
-} from "@/lib/whatsapp/alunoDaMensagem";
+import { nomeDaPergunta, resolverAluno, type AlunoSala } from "@/lib/whatsapp/alunoDaMensagem";
+import { faltaTurma } from "@/lib/whatsapp/anotacoes";
 
-// "Para confirmar": mensagens que chegaram pelo WhatsApp (texto ou áudio
-// transcrito) e esperam a professora conferir o aluno, o texto e o destino.
-//
-// IMPORTANTE (honesto): por enquanto "Confirmar" só grava status, texto e
-// destino_final na própria tabela whatsapp_entradas. A gravação no destino
-// real (registro do aluno, parecer, diário, PEI, agenda…) fica para quando os
-// registros saírem dos blocos JSON (app_snapshots) para tabelas próprias.
-// Até lá, nada é copiado para a ficha do aluno, e a tela diz isso.
+// "Para confirmar": mensagens escritas que chegaram pelo WhatsApp e em que
+// ficou dúvida de quem é o aluno (dois com o mesmo nome, ou um nome que não
+// está na lista). As outras já chegam guardadas pelo webhook e aparecem na
+// ficha do aluno, no parecer e no PEI (src/lib/whatsapp/anotacoes.ts). Elas
+// ficam listadas no fim desta tela por alguns dias, para a professora poder
+// trocar o aluno ou apagar se algo foi para o lugar errado.
 
 type Entrada = {
   id: string;
@@ -117,6 +114,10 @@ export function Confirmar() {
   const [estado, setEstado] = useState<Estado>("carregando");
   const [itens, setItens] = useState<Entrada[]>([]);
   const [alunos, setAlunos] = useState<AlunoSala[]>([]);
+  const [guardadas, setGuardadas] = useState<Entrada[]>([]);
+  const [turmas, setTurmas] = useState<string[]>([]);
+  // Anotações da turma que a professora disse que, na verdade, são de um aluno.
+  const [deAluno, setDeAluno] = useState<Set<string>>(new Set());
 
   const carregar = useCallback(async () => {
     try {
@@ -127,17 +128,38 @@ export function Confirmar() {
         setEstado("sem_login");
         return;
       }
-      const [{ data, error }, { data: sala }] = await Promise.all([
-        supabase
-          .from("whatsapp_entradas")
-          .select("id, recebido_em, tipo, texto, aluno_id, aluno_nome, destino_sugerido, payload")
-          .eq("user_id", user.id)
-          .eq("status", "pendente")
-          .order("recebido_em", { ascending: false })
-          .limit(100),
-        // Alunos da Minha sala, para saber quem é quem quando o nome se repete.
-        supabase.from("alunos_inclusao").select("id, nome, turma").eq("user_id", user.id).limit(2000),
+      const seteDias = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
+      const [{ data, error }, { data: sala }, { data: autos }, { data: minhasTurmas }] =
+        await Promise.all([
+          supabase
+            .from("whatsapp_entradas")
+            .select("id, recebido_em, tipo, texto, aluno_id, aluno_nome, destino_sugerido, payload")
+            .eq("user_id", user.id)
+            .eq("status", "pendente")
+            .order("recebido_em", { ascending: false })
+            .limit(100),
+          // Alunos da Minha sala, para saber quem é quem quando o nome se repete.
+          supabase
+            .from("alunos_inclusao")
+            .select("id, nome, turma")
+            .eq("user_id", user.id)
+            .limit(2000),
+          // Guardadas direto pelo WhatsApp nos últimos 7 dias: dá para desfazer.
+          supabase
+            .from("whatsapp_entradas")
+            .select("id, recebido_em, tipo, texto, aluno_id, aluno_nome, destino_sugerido, payload")
+            .eq("user_id", user.id)
+            .eq("status", "confirmado")
+            .eq("payload->>auto", "true")
+            .gte("recebido_em", seteDias)
+            .order("recebido_em", { ascending: false })
+            .limit(30),
+          supabase.from("turmas").select("nome").eq("user_id", user.id).limit(200),
+        ]);
+      setTurmas([
+        ...new Set((minhasTurmas ?? []).map((t) => (t.nome ?? "").trim()).filter(Boolean)),
       ]);
+      setGuardadas((autos ?? []) as Entrada[]);
       setAlunos(
         (sala ?? [])
           .map((a) => ({
@@ -185,8 +207,8 @@ export function Confirmar() {
         </span>
         <h1 className="cf-title">Para confirmar</h1>
         <p className="cf-sub">
-          Confira o aluno, ajuste o texto se quiser e escolha para onde vai. Nada vai para o aluno
-          antes de você confirmar.
+          O que você escreve pelo WhatsApp já vai direto para a ficha do aluno. Aqui ficam só as
+          mensagens em que eu não tive certeza de quem é o aluno, e os pedidos de atividade.
         </p>
 
         {estado === "carregando" && <div className="cf-msg">Carregando…</div>}
@@ -201,23 +223,258 @@ export function Confirmar() {
         {estado === "sem_login" && (
           <div className="cf-msg">Entre na sua conta para ver as mensagens do celular.</div>
         )}
-        {estado === "pronto" && itens.length === 0 && <Vazio />}
+        {estado === "pronto" && itens.length === 0 && guardadas.length === 0 && <Vazio />}
+        {estado === "pronto" && itens.length === 0 && guardadas.length > 0 && (
+          <div className="cf-msg">Nada para confirmar agora. Está tudo guardado.</div>
+        )}
         {estado === "pronto" && itens.length > 0 && (
           <>
             <p className="cf-note">
-              Ao confirmar, a mensagem fica guardada com o destino escolhido. As de “Leitura e
-              escrita” já aparecem na ficha do aluno em Criança alfabetizada. Para os outros
-              destinos, a cópia automática chega numa próxima versão.
+              Escolha o aluno ou a turma e confirme. A anotação de aluno vai para a ficha dele e
+              passa a contar no parecer e no PEI. A da turma vai para o Diário de bordo.
             </p>
             <div className="cf-list">
-              {itens.map((x) => (
-                <Item key={x.id} x={x} alunos={alunos} onFeito={tirar} />
-              ))}
+              {itens.map((x) =>
+                pedidoDe(x) ? (
+                  <Pedido key={x.id} x={x} onFeito={tirar} />
+                ) : faltaTurma(x.payload) && !deAluno.has(x.id) ? (
+                  <DaTurma
+                    key={x.id}
+                    x={x}
+                    turmas={turmas}
+                    onFeito={tirar}
+                    onEhDeAluno={() => setDeAluno((s) => new Set(s).add(x.id))}
+                  />
+                ) : (
+                  <Item key={x.id} x={x} alunos={alunos} onFeito={tirar} />
+                ),
+              )}
             </div>
           </>
         )}
+        {estado === "pronto" && guardadas.length > 0 && (
+          <section aria-labelledby="cf-ja-h" style={{ marginTop: 28 }}>
+            <h2 id="cf-ja-h" className="cf-how" style={{ marginBottom: 4 }}>
+              Guardadas direto, nos últimos 7 dias
+            </h2>
+            <p className="cf-sub" style={{ marginBottom: 12 }}>
+              As de aluno já estão na ficha dele, as da turma no Diário de bordo e os lembretes na
+              Agenda. Se alguma foi para o lugar errado, toque em “Não é este aluno” ou em “Apagar”.
+            </p>
+            <div className="cf-list">
+              {guardadas.map((x) => (
+                <Guardada
+                  key={x.id}
+                  x={x}
+                  onRever={() => {
+                    setGuardadas((xs) => xs.filter((g) => g.id !== x.id));
+                    setItens((xs) => [{ ...x, aluno_id: null, aluno_nome: null }, ...xs]);
+                    avisarMudancaWhatsapp();
+                  }}
+                  onApagar={() => {
+                    setGuardadas((xs) => xs.filter((g) => g.id !== x.id));
+                    avisarMudancaWhatsapp();
+                  }}
+                />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
     </div>
+  );
+}
+
+/** Anotação da turma em que falta dizer de qual turma é (a professora tem mais de uma). */
+function DaTurma({
+  x,
+  turmas,
+  onFeito,
+  onEhDeAluno,
+}: {
+  x: Entrada;
+  turmas: string[];
+  onFeito: (id: string) => void;
+  onEhDeAluno: () => void;
+}) {
+  const [turma, setTurma] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const salvar = async (status: "confirmado" | "descartado") => {
+    if (status === "confirmado" && !turma) return;
+    setOcupado(true);
+    const base =
+      x.payload && typeof x.payload === "object" && !Array.isArray(x.payload)
+        ? { ...(x.payload as Record<string, unknown>) }
+        : {};
+    delete base.falta_turma;
+    const { error } = await supabase
+      .from("whatsapp_entradas")
+      .update(
+        status === "confirmado"
+          ? ({
+              status,
+              destino_final: "diario",
+              confirmado_em: new Date().toISOString(),
+              payload: { ...base, turma },
+            } as never)
+          : { status },
+      )
+      .eq("id", x.id);
+    setOcupado(false);
+    if (error) {
+      toast.error("Não consegui salvar. Tente de novo.");
+      return;
+    }
+    toast.success(
+      status === "confirmado" ? `Guardado no Diário de bordo · ${turma}.` : "Mensagem descartada.",
+    );
+    onFeito(x.id);
+  };
+  return (
+    <article className="cf-item" aria-label="Anotação da turma">
+      <div className="cf-top">
+        <span className="cf-ava sem" aria-hidden>
+          T
+        </span>
+        <span className="cf-who">
+          <b>Anotação da turma</b>
+          <span>{quando(x.recebido_em)} · pelo WhatsApp</span>
+        </span>
+        <span className="cf-tag">Texto</span>
+      </div>
+      <p className="cf-txt">“{x.texto}”</p>
+      <div className="cf-qual" role="group" aria-label="De qual turma é?">
+        <b>De qual turma é?</b>
+        <div className="op">
+          {turmas.map((t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={turma === t}
+              style={turma === t ? { background: "var(--pn-green)", color: "#fff" } : undefined}
+              onClick={() => setTurma(t)}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <button type="button" className="cf-link" onClick={onEhDeAluno}>
+          Na verdade é sobre um aluno
+        </button>
+      </div>
+      <div className="cf-act">
+        <button
+          type="button"
+          className="pn-btn primary"
+          disabled={ocupado || !turma}
+          onClick={() => void salvar("confirmado")}
+        >
+          Confirmar
+        </button>
+        <button
+          type="button"
+          className="pn-btn"
+          disabled={ocupado}
+          onClick={() => void salvar("descartado")}
+        >
+          Descartar
+        </button>
+      </div>
+    </article>
+  );
+}
+
+/** Anotação que o WhatsApp já guardou sozinho: dá para rever o aluno ou apagar. */
+function Guardada({
+  x,
+  onRever,
+  onApagar,
+}: {
+  x: Entrada;
+  onRever: () => void;
+  onApagar: () => void;
+}) {
+  const [ocupado, setOcupado] = useState(false);
+  // Lembrete que o WhatsApp já colocou na Agenda.
+  const agendaId =
+    x.payload && typeof x.payload === "object" && !Array.isArray(x.payload)
+      ? ((x.payload as { agenda_id?: unknown }).agenda_id as string | undefined)
+      : undefined;
+  const mudar = async (status: "pendente" | "descartado", depois: () => void) => {
+    setOcupado(true);
+    // Apagar um lembrete tira também o evento da Agenda.
+    if (status === "descartado" && typeof agendaId === "string") {
+      const { error: erroAgenda } = await supabase
+        .from("agenda_eventos")
+        .delete()
+        .eq("id", agendaId);
+      if (erroAgenda) {
+        setOcupado(false);
+        toast.error("Não consegui tirar da Agenda. Tente de novo.");
+        return;
+      }
+    }
+    const { error } = await supabase
+      .from("whatsapp_entradas")
+      .update(
+        status === "pendente"
+          ? { status, aluno_id: null, aluno_nome: null, destino_final: null, confirmado_em: null }
+          : { status },
+      )
+      .eq("id", x.id);
+    setOcupado(false);
+    if (error) {
+      toast.error("Não consegui salvar. Tente de novo.");
+      return;
+    }
+    toast.success(
+      status === "pendente"
+        ? "Voltou para você escolher o aluno."
+        : agendaId
+          ? "Lembrete apagado da Agenda."
+          : "Anotação apagada.",
+    );
+    depois();
+  };
+  const nome = (x.aluno_nome || "").trim();
+  return (
+    <article className="cf-item" aria-label={nome ? `Anotação de ${nome}` : "Anotação da turma"}>
+      <div className="cf-top">
+        <span className={"cf-ava" + (nome ? "" : " sem")} aria-hidden>
+          {nome ? iniciais(nome) : "T"}
+        </span>
+        <span className="cf-who">
+          <b>{nome || (agendaId ? "Lembrete na Agenda" : "Anotação da turma")}</b>
+          <span>
+            {quando(x.recebido_em)} ·{" "}
+            {nome ? "na ficha do aluno" : agendaId ? "na Agenda" : "no Diário de bordo"}
+          </span>
+        </span>
+      </div>
+      <p className="cf-txt">“{x.texto}”</p>
+      <div className="cf-act">
+        {!agendaId && (
+          <button
+            type="button"
+            className="pn-btn"
+            disabled={ocupado}
+            onClick={() => void mudar("pendente", onRever)}
+          >
+            {nome ? "Não é este aluno" : "É de um aluno"}
+          </button>
+        )}
+        <button
+          type="button"
+          className="pn-btn"
+          disabled={ocupado}
+          onClick={() => void mudar("descartado", onApagar)}
+        >
+          Apagar
+        </button>
+      </div>
+    </article>
   );
 }
 
@@ -234,33 +491,123 @@ function Vazio() {
         </div>
       </div>
       <p>
-        Em breve você manda pelo WhatsApp, em texto ou áudio: “Heitor reconheceu as vogais”. A
-        mensagem chega aqui para você conferir antes de ir para o aluno.
+        Em breve você escreve pelo WhatsApp, do jeito que falaria com uma colega: “Heitor reconheceu
+        as vogais”. A anotação vai direto para a ficha do Heitor e já conta no parecer e no PEI.
       </p>
       <h3 className="cf-how">Como vai funcionar</h3>
       <ol className="cf-steps">
         <li>
           <b className="k">1</b>
-          <span>Você conecta o seu número uma vez, em Configurações.</span>
+          <span>Você cadastra o seu celular uma vez, em Configurações.</span>
         </li>
         <li>
           <b className="k">2</b>
-          <span>Escreve ou grava um áudio, do jeito que falaria com uma colega.</span>
+          <span>Escreve a mensagem com o nome do aluno. Por enquanto, só texto escrito.</span>
         </li>
         <li>
           <b className="k">3</b>
           <span>
-            O AgilizaProf separa por aluno e sugere o destino: registro, leitura e escrita,
-            relatório e parecer, planejamento, diário de bordo, atividade PCD, inclusão e PEI ou
-            agenda.
+            Se só existe um aluno com aquele nome, a anotação já fica guardada na ficha dele.
           </span>
         </li>
         <li>
           <b className="k">4</b>
-          <span>Você confere aqui. Só depois de confirmar vai para o lugar certo.</span>
+          <span>
+            Se houver dois alunos com o mesmo nome, ou um nome que não está na sua lista, a mensagem
+            aparece aqui para você dizer de quem é.
+          </span>
         </li>
       </ol>
     </section>
+  );
+}
+
+/** Pedido de atividade ou de aula adiantado pelo WhatsApp (não é anotação de aluno). */
+function pedidoDe(x: Entrada): { tipo: "atividade" | "aula"; prontas: number } | null {
+  const p = x.payload;
+  if (!p || typeof p !== "object" || Array.isArray(p)) return null;
+  const { pedido, prontas } = p as { pedido?: unknown; prontas?: unknown };
+  if (pedido !== "atividade" && pedido !== "aula") return null;
+  return { tipo: pedido, prontas: typeof prontas === "number" ? prontas : 0 };
+}
+
+function Pedido({ x, onFeito }: { x: Entrada; onFeito: (id: string) => void }) {
+  const navigate = useNavigate();
+  const [ocupado, setOcupado] = useState(false);
+  const pedido = pedidoDe(x);
+  const marcar = async (status: "confirmado" | "descartado") => {
+    setOcupado(true);
+    const { error } = await supabase
+      .from("whatsapp_entradas")
+      .update(
+        status === "confirmado"
+          ? { status, destino_final: "planejamento", confirmado_em: new Date().toISOString() }
+          : { status },
+      )
+      .eq("id", x.id);
+    setOcupado(false);
+    if (error) {
+      toast.error("Não consegui salvar. Tente de novo.");
+      return false;
+    }
+    onFeito(x.id);
+    return true;
+  };
+  // A página da Sofia recebe o pedido e pergunta: atividade pronta ou do zero?
+  const abrir = async () => {
+    if (!guardarPedidoPendente({ texto: x.texto, envio: x.texto })) {
+      toast.error("Não consegui abrir o pedido neste aparelho.");
+      return;
+    }
+    if (await marcar("confirmado")) navigate({ to: "/assistente" });
+  };
+  return (
+    <article className="cf-item">
+      <div className="cf-top">
+        <span className="cf-ava" aria-hidden="true">
+          {pedido?.tipo === "aula" ? "AU" : "AT"}
+        </span>
+        <div className="cf-who">
+          <b>{pedido?.tipo === "aula" ? "Pedido de aula" : "Pedido de atividade"}</b>
+          <span>
+            {new Date(x.recebido_em).toLocaleString("pt-BR", {
+              day: "2-digit",
+              month: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}{" "}
+            · pelo WhatsApp
+          </span>
+        </div>
+        <span className="cf-tag">{x.tipo === "audio" ? "Áudio" : "Texto"}</span>
+      </div>
+      <p className="cf-txt">“{x.texto}”</p>
+      {pedido && pedido.prontas > 0 && (
+        <p className="cf-note" style={{ margin: 0 }}>
+          {pedido.prontas === 1
+            ? "Tenho 1 atividade pronta sobre isso nos Cadernos."
+            : `Tenho ${pedido.prontas} atividades prontas sobre isso nos Cadernos.`}
+        </p>
+      )}
+      <div className="cf-act">
+        <button
+          type="button"
+          className="pn-btn primary"
+          disabled={ocupado}
+          onClick={() => void abrir()}
+        >
+          {pedido && pedido.prontas > 0 ? "Ver as prontas ou criar do zero" : "Abrir com a Sofia"}
+        </button>
+        <button
+          type="button"
+          className="pn-btn"
+          disabled={ocupado}
+          onClick={() => void marcar("descartado")}
+        >
+          Descartar
+        </button>
+      </div>
+    </article>
   );
 }
 
@@ -289,7 +636,11 @@ function Item({
   // Nome repetido (dois Bentos) e ninguém escolhido ainda: pergunta antes de confirmar.
   const emDuvida = !aluno && alunoEscolhido === undefined && resolvido.candidatos.length > 1;
   const foraDaSala =
-    !aluno && alunoEscolhido === undefined && !!nomeMsg && alunos.length > 0 && resolvido.candidatos.length === 0;
+    !aluno &&
+    alunoEscolhido === undefined &&
+    !!nomeMsg &&
+    alunos.length > 0 &&
+    resolvido.candidatos.length === 0;
   const nome = aluno?.nome || nomeMsg;
   const escolher = (id: string | null) => {
     setAlunoEscolhido(id);
@@ -461,7 +812,9 @@ function Item({
           type="button"
           className="pn-btn primary"
           disabled={ocupado || emDuvida || !destino || !texto.trim()}
-          title={emDuvida ? `Escolha qual ${nomeDaPergunta(nomeMsg)} antes de confirmar` : undefined}
+          title={
+            emDuvida ? `Escolha qual ${nomeDaPergunta(nomeMsg)} antes de confirmar` : undefined
+          }
           onClick={() => void salvar("confirmado")}
         >
           Confirmar
