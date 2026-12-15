@@ -23,7 +23,10 @@ import {
   limiteDePdf,
   mensagensDoAviso,
   prontasDoPedido,
+  ehAgradecimento,
+  respostaDoAgradecimento,
   respostaDoPdf,
+  variacaoDe,
   respostaPara,
   tipoDaMensagem,
   type AtividadePronta,
@@ -244,7 +247,7 @@ async function enviarFicha(
         document: {
           id: midia.id,
           filename: nome,
-          caption: respostaDoPdf("enviado", { titulo: a[2], outras, nome }),
+          caption: respostaDoPdf("enviado", { titulo: a[2], outras, nome }, variacaoDe(m.id)),
         },
       }),
     });
@@ -301,6 +304,13 @@ async function tratar(m: MensagemRecebida): Promise<void> {
   }
   if (!conteudo) return;
   conteudo = conteudo.slice(0, 4000);
+  const vez = variacaoDe(m.id);
+
+  // Só um "obrigada": responde com carinho e não guarda como anotação.
+  if (ehAgradecimento(conteudo)) {
+    await responder(m.numeroId, m.de, respostaDoAgradecimento(nome, vez));
+    return;
+  }
 
   // Pedido de atividade ou de aula: fica guardado para ela abrir no app.
   const tipo = tipoDaMensagem(conteudo);
@@ -337,7 +347,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         await responder(
           m.numeroId,
           m.de,
-          respostaDoPdf(limite, { titulo: melhor[2], outras: 0, nome }),
+          respostaDoPdf(limite, { titulo: melhor[2], outras: 0, nome }, vez),
         );
         return;
       }
@@ -359,7 +369,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         return;
       }
     }
-    await responder(m.numeroId, m.de, respostaPara(tipo, { prontas, nome }));
+    await responder(m.numeroId, m.de, respostaPara(tipo, { prontas, nome }, vez));
     return;
   }
 
@@ -390,7 +400,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
   await responder(
     m.numeroId,
     m.de,
-    respostaPara("anotacao", { alunoNome: aluno.aluno_nome, nome }),
+    respostaPara("anotacao", { alunoNome: aluno.aluno_nome, nome }, vez),
   );
 }
 

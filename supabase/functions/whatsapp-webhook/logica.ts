@@ -273,20 +273,101 @@ export function limiteDePdf(enviadosHoje: number, enviadosNoMes: number): "ok" |
   return "ok";
 }
 
-/** "Ok, Ana. " com o primeiro nome da professora; sem nome no cadastro, só "Ok. ". */
-export function saudacao(nomeCompleto: string | null | undefined): string {
+// ---------------------------------------------------------------------------
+// As frases de volta: várias formas de dizer a mesma coisa, para a conversa
+// não ficar repetida. `vez` é um número tirado da própria mensagem recebida.
+
+/** Número estável a partir do id da mensagem, para escolher a variação. */
+export function variacaoDe(id: string): number {
+  let h = 0;
+  for (let i = 0; i < (id || "").length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+function escolhe<T>(lista: T[], vez: number, divisor: number): T {
+  return lista[Math.floor(Math.max(0, vez) / divisor) % lista.length];
+}
+
+function primeiroNome(nomeCompleto: string | null | undefined): string {
   const primeiro = (nomeCompleto || "").trim().split(/\s+/)[0] || "";
   // E-mail ou apelido estranho no lugar do nome: melhor não chamar por ele.
-  if (!primeiro || primeiro.length > 20 || /[@\d]/.test(primeiro)) return "Ok. ";
-  return `Ok, ${primeiro.charAt(0).toUpperCase()}${primeiro.slice(1)}. `;
+  if (!primeiro || primeiro.length > 20 || /[@\d]/.test(primeiro)) return "";
+  return `${primeiro.charAt(0).toUpperCase()}${primeiro.slice(1)}`;
+}
+
+const ABERTURAS = ["Ok", "Pronto", "Combinado", "Tudo certo", "Pode deixar", "Certinho"];
+const FECHOS = [
+  "Bom trabalho por aí! 💛",
+  "Conte comigo sempre. 💛",
+  "Um abraço e boa aula! 🌻",
+  "Seus alunos têm sorte de ter você. 💛",
+  "Estou por aqui quando precisar. 🌻",
+  "Que o seu dia seja leve. 💛",
+];
+
+/** "Ok, Ana. " com o primeiro nome da professora; sem nome no cadastro, só "Ok. ". */
+export function saudacao(nomeCompleto: string | null | undefined, vez = 0): string {
+  const abertura = escolhe(ABERTURAS, vez, 1);
+  const nome = primeiroNome(nomeCompleto);
+  return nome ? `${abertura}, ${nome}. ` : `${abertura}. `;
+}
+
+function fecho(vez: number): string {
+  return ` ${escolhe(FECHOS, vez, ABERTURAS.length * 4)}`;
+}
+
+/** Qual das formas do miolo da frase usar (0 a 3). */
+function forma(vez: number): number {
+  return Math.floor(Math.max(0, vez) / ABERTURAS.length) % 4;
+}
+
+const PALAVRA_DE_OBRIGADO =
+  /^(obrigad[oa]s?|brigad[oa]s?|obg|obgd[oa]?|valeu|vlw|agradec\w*|gratidao|grat[oa])$/;
+const ENFEITE_DE_OBRIGADO = new Set(
+  (
+    "muito muita mesmo viu tudo pela pelo por ajuda demais coracao voce voces amor linda lindo " +
+    "querida querido deus abencoe boa bom noite dia tarde beijo beijos abraco abracos ate mais " +
+    "sofia agilizaprof certo otimo otima perfeito maravilha show legal tchau"
+  ).split(" "),
+);
+
+/** "Obrigada!", "Valeu, muito obrigado" e parecidos: é só um agradecimento. */
+export function ehAgradecimento(texto: string): boolean {
+  const ditas = semAcento(texto)
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  if (!ditas.some((p) => PALAVRA_DE_OBRIGADO.test(p))) return false;
+  const sobra = ditas.filter(
+    (p) => p.length > 2 && !PALAVRA_DE_OBRIGADO.test(p) && !ENFEITE_DE_OBRIGADO.has(p),
+  );
+  return sobra.length <= 1;
+}
+
+/** Resposta carinhosa para quem agradeceu. */
+export function respostaDoAgradecimento(nomeCompleto: string | null | undefined, vez = 0): string {
+  const nome = primeiroNome(nomeCompleto);
+  const n = nome ? `, ${nome}` : "";
+  return escolhe(
+    [
+      `Por nada${n}! Estou sempre por aqui quando você precisar. 💛`,
+      `Imagina${n}! É um prazer te ajudar. Boa aula! 🌻`,
+      `Eu que agradeço${n}. Conte comigo sempre. 💛`,
+      `De nada${n}! O seu trabalho faz diferença na vida dos seus alunos. 💛`,
+      `Disponha${n}! Qualquer coisa, é só me chamar. 🌻`,
+      `Fico feliz em ajudar${n}. Um abraço carinhoso! 💛`,
+    ],
+    vez,
+    1,
+  );
 }
 
 /** Frase que acompanha (ou substitui) o PDF. */
 export function respostaDoPdf(
   situacao: "enviado" | "dia" | "mes",
   dados: { titulo: string; outras: number; nome?: string | null },
+  vez = 0,
 ): string {
-  const ok = saudacao(dados.nome);
+  const ok = saudacao(dados.nome, vez);
   if (situacao === "enviado") {
     const resto =
       dados.outras === 1
@@ -294,30 +375,52 @@ export function respostaDoPdf(
         : dados.outras > 1
           ? ` Tenho mais ${dados.outras} atividades prontas sobre isso no AgilizaProf.`
           : "";
-    return `${ok}Aqui está: ${dados.titulo} (atividade e conceito). A fixação, a versão adaptada e o caderno do professor estão no AgilizaProf.${resto}`;
+    const entrega = [
+      `Aqui está: ${dados.titulo} (atividade e conceito).`,
+      `Separei para você: ${dados.titulo} (atividade e conceito).`,
+      `Segue com carinho: ${dados.titulo} (atividade e conceito).`,
+      `Prontinho, aqui vai: ${dados.titulo} (atividade e conceito).`,
+    ][forma(vez)];
+    return `${ok}${entrega} A fixação, a versão adaptada e o caderno do professor estão no AgilizaProf.${resto}${fecho(vez)}`;
   }
   const limite =
     situacao === "dia"
       ? `Você já recebeu os ${LIMITE_PDF_DIA} PDFs de hoje por aqui.`
       : `Você já recebeu os ${LIMITE_PDF_MES} PDFs deste mês por aqui.`;
-  return `${ok}O pedido foi guardado. ${limite} A atividade "${dados.titulo}" está te esperando no AgilizaProf.`;
+  return `${ok}O pedido foi guardado. ${limite} A atividade "${dados.titulo}" está te esperando no AgilizaProf.${fecho(vez)}`;
 }
 
 /** A frase que a professora recebe de volta no WhatsApp. */
 export function respostaPara(
   tipo: TipoDeMensagem,
   dados: { alunoNome?: string | null; prontas?: number; nome?: string | null },
+  vez = 0,
 ): string {
-  const ok = saudacao(dados.nome);
-  if (tipo === "atividade") {
+  const ok = saudacao(dados.nome, vez);
+  const f = forma(vez);
+  const fim = fecho(vez);
+  if (tipo === "atividade" || tipo === "aula") {
+    const guardado = [
+      "O pedido foi guardado.",
+      "Guardei o seu pedido com carinho.",
+      "Seu pedido já está guardado.",
+      "Recebi e guardei o seu pedido.",
+    ][f];
+    if (tipo === "aula")
+      return `${ok}${guardado} Sua aula já estará separada te esperando no AgilizaProf.${fim}`;
     const n = dados.prontas ?? 0;
     if (n === 1)
-      return `${ok}O pedido foi guardado. Tenho 1 atividade pronta te esperando no AgilizaProf.`;
+      return `${ok}${guardado} Tenho 1 atividade pronta te esperando no AgilizaProf.${fim}`;
     if (n > 1)
-      return `${ok}O pedido foi guardado. Tenho ${n} atividades prontas te esperando no AgilizaProf.`;
-    return `${ok}O pedido foi guardado. Quando você abrir o AgilizaProf, a Sofia monta essa atividade com você.`;
+      return `${ok}${guardado} Tenho ${n} atividades prontas te esperando no AgilizaProf.${fim}`;
+    return `${ok}${guardado} Quando você abrir o AgilizaProf, a Sofia monta essa atividade com você.${fim}`;
   }
-  if (tipo === "aula")
-    return `${ok}O pedido foi guardado. Sua aula já estará separada te esperando no AgilizaProf.`;
-  return `${ok}O registro foi guardado${dados.alunoNome ? ` (${dados.alunoNome})` : ""}. Ele está te esperando no AgilizaProf, em "Para confirmar".`;
+  const aluno = dados.alunoNome ? ` (${dados.alunoNome})` : "";
+  const corpo = [
+    `O registro foi guardado${aluno}. Ele está te esperando no AgilizaProf, em "Para confirmar".`,
+    `Guardei o seu registro${aluno} com carinho. Ele fica te esperando no AgilizaProf, em "Para confirmar".`,
+    `O registro${aluno} está bem guardado. Quando você abrir o AgilizaProf, ele estará em "Para confirmar".`,
+    `Seu registro${aluno} já está guardado no AgilizaProf, em "Para confirmar".`,
+  ][f];
+  return `${ok}${corpo}${fim}`;
 }

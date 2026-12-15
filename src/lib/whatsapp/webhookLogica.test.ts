@@ -201,7 +201,7 @@ describe("saudacao", () => {
   it("chama a professora pelo primeiro nome", () => {
     expect(saudacao("ana paula souza")).toBe("Ok, Ana. ");
     expect(respostaPara("anotacao", { nome: "Pedro Ferreira", alunoNome: "Bento Xavier" })).toBe(
-      'Ok, Pedro. O registro foi guardado (Bento Xavier). Ele está te esperando no AgilizaProf, em "Para confirmar".',
+      'Ok, Pedro. O registro foi guardado (Bento Xavier). Ele está te esperando no AgilizaProf, em "Para confirmar". Bom trabalho por aí! 💛',
     );
     expect(respostaPara("atividade", { nome: "Ana", prontas: 2 })).toMatch(
       /^Ok, Ana\. O pedido foi guardado\./,
@@ -210,5 +210,76 @@ describe("saudacao", () => {
   it("sem nome no cadastro (ou com e-mail no lugar), fica só Ok", () => {
     expect(saudacao(null)).toBe("Ok. ");
     expect(saudacao("ana@escola.com")).toBe("Ok. ");
+  });
+});
+
+import {
+  ehAgradecimento,
+  respostaDoAgradecimento,
+  variacaoDe,
+} from "../../../supabase/functions/whatsapp-webhook/logica";
+
+describe("respostas variadas", () => {
+  it("a mesma situação tem várias frases, todas dizendo que foi guardado", () => {
+    const frases = new Set<string>();
+    for (let vez = 0; vez < 200; vez++) {
+      const f = respostaPara("anotacao", { nome: "Ana", alunoNome: "Bento" }, vez);
+      expect(f).toMatch(/guardad|Guardei/);
+      expect(f).toContain("Ana");
+      expect(f).toContain("(Bento)");
+      expect(f).toContain("Para confirmar");
+      frases.add(f);
+    }
+    expect(frases.size).toBeGreaterThan(50);
+    const pedidos = new Set<string>();
+    for (let vez = 0; vez < 200; vez++) {
+      const f = respostaPara("atividade", { nome: "Ana", prontas: 2 }, vez);
+      expect(f).toContain("2 atividades prontas");
+      pedidos.add(f);
+      expect(respostaDoPdf("dia", { titulo: "Frações", outras: 0 }, vez)).toContain(
+        "5 PDFs de hoje",
+      );
+      expect(respostaDoPdf("enviado", { titulo: "Frações", outras: 0 }, vez)).toContain(
+        "Frações (atividade e conceito)",
+      );
+    }
+    expect(pedidos.size).toBeGreaterThan(50);
+  });
+  it("a variação sai do id da mensagem e não muda para o mesmo id", () => {
+    expect(variacaoDe("wamid.ABC")).toBe(variacaoDe("wamid.ABC"));
+    expect(variacaoDe("wamid.ABC")).not.toBe(variacaoDe("wamid.ABD"));
+  });
+});
+
+describe("agradecimento", () => {
+  it("reconhece quem só agradeceu", () => {
+    for (const t of [
+      "Obrigada!",
+      "muito obrigado",
+      "Valeu, Sofia 💛",
+      "brigada viu",
+      "Obrigada pela ajuda, boa noite",
+      "Gratidão",
+      "obg",
+    ])
+      expect(ehAgradecimento(t), t).toBe(true);
+  });
+  it("não confunde com anotação nem com pedido", () => {
+    for (const t of [
+      "O Bento agradeceu a ajuda do colega e terminou a atividade sozinho",
+      "Obrigada, mas o Miguel ainda não entregou o trabalho de ciências",
+      "Quero uma atividade de frações para o 4º ano, obrigada",
+      "A turma foi muito bem hoje",
+    ])
+      expect(ehAgradecimento(t), t).toBe(false);
+  });
+  it("responde com carinho, pelo nome, de mais de um jeito", () => {
+    const frases = new Set<string>();
+    for (let vez = 0; vez < 12; vez++) frases.add(respostaDoAgradecimento("ana paula", vez));
+    expect(frases.size).toBe(6);
+    for (const f of frases) expect(f).toContain("Ana");
+    expect(respostaDoAgradecimento(null, 0)).toBe(
+      "Por nada! Estou sempre por aqui quando você precisar. 💛",
+    );
   });
 });
