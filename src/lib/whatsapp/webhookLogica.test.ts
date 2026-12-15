@@ -379,3 +379,85 @@ describe("casos em que guardar direto seria arriscado", () => {
     ).toContain("ter certeza de qual aluno");
   });
 });
+
+import {
+  dataDoLembrete,
+  ehLembrete,
+  nomeForaDaLista,
+  quandoDoLembrete,
+  respostaDaAgenda,
+  tipoDoLembrete,
+  tituloDoLembrete,
+} from "../../../supabase/functions/whatsapp-webhook/logica";
+
+describe("lembrete vai para a Agenda", () => {
+  // Segunda-feira, 14/12/2026, 21h em Brasília (00h UTC do dia 15).
+  const agora = new Date("2026-12-15T00:00:00Z");
+  it("entende o dia dito de vários jeitos, no horário de Brasília", () => {
+    expect(dataDoLembrete("reunião hoje às 10h", agora)).toEqual({
+      data: "2026-12-14",
+      hora: "10:00",
+    });
+    expect(dataDoLembrete("Reunião de pais amanhã às 14h30", agora)).toEqual({
+      data: "2026-12-15",
+      hora: "14:30",
+    });
+    expect(dataDoLembrete("prova depois de amanhã", agora)).toEqual({
+      data: "2026-12-16",
+      hora: null,
+    });
+    expect(dataDoLembrete("conselho de classe sexta-feira 8:00", agora)).toEqual({
+      data: "2026-12-18",
+      hora: "08:00",
+    });
+    expect(dataDoLembrete("lembrar da reunião segunda", agora)?.data).toBe("2026-12-21");
+    expect(dataDoLembrete("entregar pareceres dia 20", agora)?.data).toBe("2026-12-20");
+    expect(dataDoLembrete("entregar notas dia 5", agora)?.data).toBe("2027-01-05");
+    expect(dataDoLembrete("festa junina 12/06", agora)?.data).toBe("2027-06-12");
+    expect(dataDoLembrete("formação dia 3 de fevereiro às 9 horas", agora)).toEqual({
+      data: "2027-02-03",
+      hora: "09:00",
+    });
+    expect(dataDoLembrete("reunião 22/12/2026", agora)?.data).toBe("2026-12-22");
+  });
+  it("sem dia nem hora, não é lembrete com data", () => {
+    expect(dataDoLembrete("a reunião foi ótima", agora)).toBeNull();
+    expect(dataDoLembrete("reunião dia 31/02", agora)).toBeNull();
+  });
+  it("separa compromisso de anotação do que já aconteceu", () => {
+    expect(ehLembrete("Reunião de pais amanhã às 14h")).toBe(true);
+    expect(ehLembrete("não esquecer de entregar os pareceres dia 20")).toBe(true);
+    expect(ehLembrete("a turma foi muito bem hoje")).toBe(false);
+  });
+  it("monta título, tipo e a frase de resposta", () => {
+    expect(tituloDoLembrete("lembrar de reunião de pais amanhã às 14h.")).toBe(
+      "Reunião de pais amanhã às 14h",
+    );
+    expect(tipoDoLembrete("reunião de pais")).toBe("meeting");
+    expect(tipoDoLembrete("prova de matemática")).toBe("eval");
+    expect(tipoDoLembrete("festa junina")).toBe("personal");
+    expect(quandoDoLembrete({ data: "2026-12-18", hora: "10:00" })).toBe("sexta, 18/12, às 10:00");
+    expect(respostaDaAgenda({ data: "2026-12-18", hora: null }, "ana", 0)).toBe(
+      "Ok, Ana. Coloquei na sua Agenda: sexta, 18/12. Bom trabalho por aí! 💛",
+    );
+  });
+});
+
+describe("nome de aluno que não está na lista, em minúscula", () => {
+  const sala = [{ nome: "Bento Xavier" }, { nome: "Lia Souza" }];
+  it("percebe o nome e deixa para confirmar", () => {
+    expect(nomeForaDaLista("a valentina chorou na entrada", sala)).toBe(true);
+    expect(
+      situacaoDoAluno("a valentina chorou na entrada", { aluno_id: null, aluno_nome: null }, sala),
+    ).toBe("duvida");
+  });
+  it("não confunde com escola, professora ou palavra comum", () => {
+    expect(nomeForaDaLista("reunião na escola são josé", sala)).toBe(false);
+    expect(nomeForaDaLista("a professora paula substituiu hoje", sala)).toBe(false);
+    expect(nomeForaDaLista("a turma teve uma vitória", sala)).toBe(false);
+    expect(nomeForaDaLista("a turma foi bem na leitura", sala)).toBe(false);
+    expect(
+      situacaoDoAluno("a turma foi bem na leitura", { aluno_id: null, aluno_nome: null }, sala),
+    ).toBe("turma");
+  });
+});

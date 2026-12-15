@@ -241,8 +241,8 @@ export function Confirmar() {
               Guardadas direto, nos últimos 7 dias
             </h2>
             <p className="cf-sub" style={{ marginBottom: 12 }}>
-              Estas já estão na ficha do aluno. Se alguma foi para o aluno errado, toque em “Não é
-              este aluno” e ela volta para você escolher.
+              As de aluno já estão na ficha dele, as da turma no Diário de bordo e os lembretes na
+              Agenda. Se alguma foi para o lugar errado, toque em “Não é este aluno” ou em “Apagar”.
             </p>
             <div className="cf-list">
               {guardadas.map((x) => (
@@ -279,8 +279,25 @@ function Guardada({
   onApagar: () => void;
 }) {
   const [ocupado, setOcupado] = useState(false);
+  // Lembrete que o WhatsApp já colocou na Agenda.
+  const agendaId =
+    x.payload && typeof x.payload === "object" && !Array.isArray(x.payload)
+      ? ((x.payload as { agenda_id?: unknown }).agenda_id as string | undefined)
+      : undefined;
   const mudar = async (status: "pendente" | "descartado", depois: () => void) => {
     setOcupado(true);
+    // Apagar um lembrete tira também o evento da Agenda.
+    if (status === "descartado" && typeof agendaId === "string") {
+      const { error: erroAgenda } = await supabase
+        .from("agenda_eventos")
+        .delete()
+        .eq("id", agendaId);
+      if (erroAgenda) {
+        setOcupado(false);
+        toast.error("Não consegui tirar da Agenda. Tente de novo.");
+        return;
+      }
+    }
     const { error } = await supabase
       .from("whatsapp_entradas")
       .update(
@@ -295,7 +312,11 @@ function Guardada({
       return;
     }
     toast.success(
-      status === "pendente" ? "Voltou para você escolher o aluno." : "Anotação apagada da ficha.",
+      status === "pendente"
+        ? "Voltou para você escolher o aluno."
+        : agendaId
+          ? "Lembrete apagado da Agenda."
+          : "Anotação apagada.",
     );
     depois();
   };
@@ -307,20 +328,25 @@ function Guardada({
           {nome ? iniciais(nome) : "T"}
         </span>
         <span className="cf-who">
-          <b>{nome || "Anotação da turma"}</b>
-          <span>{quando(x.recebido_em)} · guardada</span>
+          <b>{nome || (agendaId ? "Lembrete na Agenda" : "Anotação da turma")}</b>
+          <span>
+            {quando(x.recebido_em)} ·{" "}
+            {nome ? "na ficha do aluno" : agendaId ? "na Agenda" : "no Diário de bordo"}
+          </span>
         </span>
       </div>
       <p className="cf-txt">“{x.texto}”</p>
       <div className="cf-act">
-        <button
-          type="button"
-          className="pn-btn"
-          disabled={ocupado}
-          onClick={() => void mudar("pendente", onRever)}
-        >
-          {nome ? "Não é este aluno" : "É de um aluno"}
-        </button>
+        {!agendaId && (
+          <button
+            type="button"
+            className="pn-btn"
+            disabled={ocupado}
+            onClick={() => void mudar("pendente", onRever)}
+          >
+            {nome ? "Não é este aluno" : "É de um aluno"}
+          </button>
+        )}
         <button
           type="button"
           className="pn-btn"

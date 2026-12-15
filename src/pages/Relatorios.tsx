@@ -51,7 +51,13 @@ import { wrapParecerPrintHtml as wrapStandardPrintHtml } from "@/lib/print/parec
 import { RelatorioDialog } from "@/components/documentos/RelatorioDialog";
 import { TempoChip, tempoChipCss } from "@/components/painel/TempoChip";
 import { nomeExibicao } from "@/lib/nomeExibicao";
-import { registrosComCelular, useAnotacoesCelular } from "@/lib/whatsapp/anotacoes";
+import {
+  comoDiario,
+  juntarDiario,
+  registrosComCelular,
+  useAnotacoesCelular,
+  useAnotacoesDaTurma,
+} from "@/lib/whatsapp/anotacoes";
 
 const css = `
 .rel-root{
@@ -827,7 +833,17 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
       vivo = false;
     };
   }, []);
-  const [diarioEntradas] = usePersistentState<EntradaDiario[]>("plan_m6_entries", []);
+  const [diarioDoApp] = usePersistentState<EntradaDiario[]>("plan_m6_entries", []);
+  // Anotações da turma que chegaram pelo WhatsApp entram no diário. A mensagem
+  // não diz a turma: só dá para ligar a uma turma quando a professora tem uma só.
+  const anotacoesDaTurma = useAnotacoesDaTurma();
+  const diarioEntradas = useMemo<EntradaDiario[]>(() => {
+    const turmas = [...new Set(dbStudents.map((s) => (s.turma || "").trim()).filter(Boolean))];
+    return juntarDiario<EntradaDiario & { id?: string; criadoEm?: string }>(
+      diarioDoApp,
+      comoDiario(anotacoesDaTurma, turmas.length === 1 ? turmas[0] : ""),
+    );
+  }, [diarioDoApp, anotacoesDaTurma, dbStudents]);
   const [bnccOpen, setBnccOpen] = useState<{ id: string; nome: string; turma: string; pcd?: string } | null>(null);
   // Estado de expansão do campo de observações no modal BNCC.
   // Começa sempre recolhido (Set vazio) para liberar espaço visual.

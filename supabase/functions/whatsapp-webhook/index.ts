@@ -29,7 +29,12 @@ import {
   respostaDoAgradecimento,
   respostaDoPdf,
   variacaoDe,
+  dataDoLembrete,
+  ehLembrete,
   falaDeLeituraEEscrita,
+  respostaDaAgenda,
+  tipoDoLembrete,
+  tituloDoLembrete,
   respostaPara,
   respostaSoTexto,
   situacaoDoAluno,
@@ -313,17 +318,60 @@ async function tratar(m: MensagemRecebida): Promise<void> {
   const aluno = alunoCitado(conteudo, alunos ?? []);
   const situacao = situacaoDoAluno(conteudo, aluno, alunos ?? []);
   const destino = destinoSugerido(conteudo, !!aluno.aluno_nome);
+
+  // Compromisso com dia ou hora, sem aluno: entra direto na Agenda do app.
+  const lembrete =
+    situacao === "turma" && ehLembrete(conteudo) ? dataDoLembrete(conteudo, new Date()) : null;
+  if (lembrete) {
+    const { data: evento, error: erroAgenda } = await admin
+      .from("agenda_eventos")
+      .insert({
+        user_id: userId,
+        titulo: tituloDoLembrete(conteudo),
+        data_evento: lembrete.data,
+        hora: lembrete.hora,
+        tipo: tipoDoLembrete(conteudo),
+        notas: conteudo,
+        data: { origem: "whatsapp", wa_id: m.id },
+      })
+      .select("id")
+      .single();
+    if (erroAgenda || !evento) {
+      console.error("[whatsapp] não gravou na agenda:", erroAgenda?.message);
+    } else {
+      // Fica o registro da mensagem (para não repetir se a Meta reenviar).
+      const { error: erroEntrada } = await admin.from("whatsapp_entradas").insert({
+        user_id: userId,
+        tipo: m.tipo,
+        texto: conteudo,
+        destino_sugerido: "agenda",
+        status: "confirmado",
+        destino_final: "agenda",
+        confirmado_em: new Date().toISOString(),
+        payload: { wa_id: m.id, origem: "whatsapp", auto: true, agenda_id: evento.id },
+      });
+      if (erroEntrada) console.warn("[whatsapp] agenda sem registro:", erroEntrada.message);
+      await responder(m.numeroId, m.de, respostaDaAgenda(lembrete, nome, vez));
+      return;
+    }
+  }
   // Sem dúvida de quem é: já fica guardado, sem passar por "Para confirmar".
   const direto = situacao !== "duvida";
+  // Anotação da turma sempre vai para o Diário de bordo (a Agenda foi tratada acima).
+  const destinoGuardado = situacao === "turma" ? "diario" : destino;
   const { error } = await admin.from("whatsapp_entradas").insert({
     user_id: userId,
     tipo: m.tipo,
     texto: conteudo,
     aluno_id: aluno.aluno_id,
     aluno_nome: aluno.aluno_nome,
-    destino_sugerido: destino,
+    destino_sugerido: destinoGuardado,
     ...(direto
-      ? { status: "confirmado", destino_final: destino, confirmado_em: new Date().toISOString() }
+      ? {
+          status: "confirmado",
+          destino_final: destinoGuardado,
+          confirmado_em: new Date().toISOString(),
+        }
       : {}),
     payload: {
       wa_id: m.id,

@@ -197,6 +197,49 @@ export function nomeIncerto(texto: string, alunoNome: string | null): boolean {
   return true;
 }
 
+// Primeiros nomes comuns no Brasil. Servem para perceber um nome de aluno
+// escrito em minúscula ("a valentina chorou") que não está na lista da turma.
+const NOMES_COMUNS = new Set(
+  (
+    "miguel arthur artur heitor theo davi gabriel bernardo samuel joao pedro lucas matheus mateus " +
+    "enzo rafael lorenzo nicolas gustavo felipe murilo benjamin isaac henrique joaquim daniel " +
+    "guilherme eduardo caio vitor victor leonardo bryan brian thiago tiago noah levi ravi gael " +
+    "anthony antonio ryan cauan caua kaua emanuel emanuelle vinicius bruno diego rodrigo andre " +
+    "carlos jose luiz luis paulo fernando ricardo igor yuri kaique kauan otavio augusto " +
+    "benicio vicente francisco raul ian erick erik luan juan pietro davi lucca luca thomas tomas " +
+    "nathan natan calebe isaque wesley wallace washington jefferson anderson alisson alison " +
+    "helena alice laura maria valentina sophia sofia isabella isabela manuela julia heloisa " +
+    "luiza luisa lorena livia giovanna giovana beatriz mariana cecilia eloa lara antonella " +
+    "isadora emanuelly ana yasmin isis rafaela melissa esther ester sarah sara elisa agatha " +
+    "nicole gabriela catarina leticia rebeca marina vitoria bianca larissa fernanda camila " +
+    "amanda bruna carolina carol clarice eduarda duda milena stella lavinia alicia allana alana " +
+    "ayla maya mirella pietra olivia eloah ayla kemilly kamilly thais tais jessica patricia " +
+    "juliana natalia tatiane aline priscila raquel debora samara tainara taina emilly emily " +
+    "evelyn evellyn hadassa maite malu mel pyetra ruth joana flavia paola paula renata simone"
+  ).split(" "),
+);
+
+const ANTES_DE_QUEM_NAO_E_ALUNO = new Set(
+  (
+    "sao santa santo ave virgem escola colegio creche rua avenida professor professora prof " +
+    "profa tia tio dona seu diretor diretora coordenador coordenadora mae pai doutor doutora dr dra"
+  ).split(" "),
+);
+
+/** Um nome próprio comum aparece na frase, e não é de nenhum aluno da turma? */
+export function nomeForaDaLista(texto: string, alunos: Array<{ nome: string }> = []): boolean {
+  const daTurma = new Set(alunos.map((a) => palavras(a.nome)[0]).filter(Boolean));
+  const ditas = palavras(texto);
+  return ditas.some(
+    (p, i) =>
+      NOMES_COMUNS.has(p) &&
+      !daTurma.has(p) &&
+      !NOME_QUE_E_PALAVRA.has(p) &&
+      // "escola São José", "professora Paula", "tia Carol": não é aluno.
+      !ANTES_DE_QUEM_NAO_E_ALUNO.has(ditas[i - 1] ?? ""),
+  );
+}
+
 export type SituacaoDoAluno = "certo" | "duvida" | "turma";
 
 /**
@@ -213,7 +256,7 @@ export function situacaoDoAluno(
   if (quantosAlunosCitados(texto, alunos) > 1) return "duvida";
   if (achado.aluno_id) return nomeIncerto(texto, achado.aluno_nome) ? "duvida" : "certo";
   if (achado.aluno_nome) return "duvida";
-  return pareceCitarAlguem(texto) ? "duvida" : "turma";
+  return pareceCitarAlguem(texto) || nomeForaDaLista(texto, alunos) ? "duvida" : "turma";
 }
 
 const FALA_DE_LEITURA =
@@ -369,6 +412,167 @@ export function limiteDePdf(enviadosHoje: number, enviadosNoMes: number): "ok" |
   if (enviadosNoMes >= LIMITE_PDF_MES) return "mes";
   if (enviadosHoje >= LIMITE_PDF_DIA) return "dia";
   return "ok";
+}
+
+// ---------------------------------------------------------------------------
+// Lembretes: "reunião de pais sexta às 10h" entra direto na Agenda.
+
+export type Lembrete = { data: string; hora: string | null };
+
+const MESES: Record<string, number> = {
+  janeiro: 1,
+  fevereiro: 2,
+  marco: 3,
+  abril: 4,
+  maio: 5,
+  junho: 6,
+  julho: 7,
+  agosto: 8,
+  setembro: 9,
+  outubro: 10,
+  novembro: 11,
+  dezembro: 12,
+};
+const DIAS_DA_SEMANA: Record<string, number> = {
+  domingo: 0,
+  segunda: 1,
+  terca: 2,
+  quarta: 3,
+  quinta: 4,
+  sexta: 5,
+  sabado: 6,
+};
+
+const doisDigitos = (n: number) => String(n).padStart(2, "0");
+
+function chaveDoDia(d: Date): string {
+  return `${d.getUTCFullYear()}-${doisDigitos(d.getUTCMonth() + 1)}-${doisDigitos(d.getUTCDate())}`;
+}
+
+function horaDoLembrete(t: string): string | null {
+  const m =
+    /\b(?:as|a partir das?|das)\s+(\d{1,2})(?:\s*(?:h|:|hs|horas?)\s*(\d{2})?)?\b/.exec(t) ??
+    /\b(\d{1,2})\s*(?:h|hs|horas?)\s*(\d{2})?\b/.exec(t) ??
+    /\b(\d{1,2}):(\d{2})\b/.exec(t);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2] ?? 0);
+  if (h > 23 || min > 59) return null;
+  return `${doisDigitos(h)}:${doisDigitos(min)}`;
+}
+
+/**
+ * Data e hora ditas na mensagem, no horário de Brasília. Entende "hoje",
+ * "amanhã", "depois de amanhã", "sexta", "dia 12", "12/03", "dia 12 de março"
+ * e "às 10h", "14h30", "10:30". Só hora, sem dia: vale para hoje.
+ * null quando a mensagem não diz nem dia nem hora.
+ */
+export function dataDoLembrete(texto: string, agora: Date): Lembrete | null {
+  const t = semAcento(texto);
+  // "Hoje" em Brasília, guardado como data UTC para fazer contas de dia.
+  const local = new Date(agora.getTime() - 3 * 3600_000);
+  const hoje = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()));
+  const mais = (dias: number) => new Date(hoje.getTime() + dias * 86_400_000);
+  const valida = (ano: number, mes: number, dia: number): Date | null => {
+    const d = new Date(Date.UTC(ano, mes - 1, dia));
+    return d.getUTCMonth() === mes - 1 && d.getUTCDate() === dia ? d : null;
+  };
+  let dia: Date | null = null;
+
+  const barra = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/.exec(t);
+  const porExtenso = new RegExp(
+    `\\b(?:dia\\s+)?(\\d{1,2})\\s+de\\s+(${Object.keys(MESES).join("|")})\\b`,
+  ).exec(t);
+  const soDia = /\bdia\s+(\d{1,2})\b/.exec(t);
+  const semana = new RegExp(`\\b(${Object.keys(DIAS_DA_SEMANA).join("|")})(?:[- ]feira)?\\b`).exec(
+    t,
+  );
+
+  if (/\bdepois de amanha\b/.test(t)) dia = mais(2);
+  else if (/\bamanha\b/.test(t)) dia = mais(1);
+  else if (barra || porExtenso) {
+    const d = Number((barra ?? porExtenso)![1]);
+    const m = barra ? Number(barra[2]) : MESES[porExtenso![2]];
+    let ano = hoje.getUTCFullYear();
+    if (barra?.[3]) ano = Number(barra[3].length === 2 ? `20${barra[3]}` : barra[3]);
+    dia = valida(ano, m, d);
+    // Sem ano e a data já passou: é do ano que vem.
+    if (dia && !barra?.[3] && dia.getTime() < hoje.getTime()) dia = valida(ano + 1, m, d);
+  } else if (soDia) {
+    const d = Number(soDia[1]);
+    dia = valida(hoje.getUTCFullYear(), hoje.getUTCMonth() + 1, d);
+    // O dia já passou neste mês: é do mês que vem.
+    if (!dia || dia.getTime() < hoje.getTime()) {
+      const prox = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth() + 1, 1));
+      dia = valida(prox.getUTCFullYear(), prox.getUTCMonth() + 1, d);
+    }
+  } else if (semana) {
+    const alvo = DIAS_DA_SEMANA[semana[1]];
+    const falta = (alvo - hoje.getUTCDay() + 7) % 7 || 7;
+    dia = mais(falta);
+  } else if (/\bhoje\b/.test(t)) dia = hoje;
+
+  const hora = horaDoLembrete(t);
+  if (!dia && !hora) return null;
+  return { data: chaveDoDia(dia ?? hoje), hora };
+}
+
+/** É um compromisso para a Agenda (e não uma anotação do que já aconteceu)? */
+export function ehLembrete(texto: string): boolean {
+  const t = semAcento(texto);
+  return /\b(reuniao|lembr(ar|ete|e|a)|agenda(r)?|marcar|marcad[oa]|prazo|entregar|entrega|prova|avaliacao|conselho de classe|formacao|evento|festa|passeio|consulta|compromisso|nao esquecer)\b/.test(
+    t,
+  );
+}
+
+/** Tipo do evento na Agenda do app. */
+export function tipoDoLembrete(texto: string): "meeting" | "eval" | "report" | "plan" | "personal" {
+  const t = semAcento(texto);
+  if (/\b(reuniao|conselho de classe|formacao)\b/.test(t)) return "meeting";
+  if (/\b(prova|avaliacao|simulado|teste)\b/.test(t)) return "eval";
+  if (/\b(parecer|relatorio|notas|diario de classe)\b/.test(t)) return "report";
+  if (/\b(planej|plano de aula)\b/.test(t)) return "plan";
+  return "personal";
+}
+
+/** Título curto para a Agenda, sem o "lembrar de" do começo. */
+export function tituloDoLembrete(texto: string): string {
+  const limpo = (texto || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(
+      /^(me\s+)?(lembr(ar|ete|e|a)|agendar?|marcar|n[aã]o esquecer)\s*(:|-|de|da|do|que)?\s*/i,
+      "",
+    )
+    .replace(/[.!]+$/, "");
+  const titulo = limpo.charAt(0).toUpperCase() + limpo.slice(1);
+  return titulo.length > 80 ? `${titulo.slice(0, 77).trimEnd()}…` : titulo || "Lembrete";
+}
+
+const NOME_DO_DIA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+/** "sexta, 18/12, às 10:00" */
+export function quandoDoLembrete(l: Lembrete): string {
+  const [ano, mes, dia] = l.data.split("-").map(Number);
+  const d = new Date(Date.UTC(ano, mes - 1, dia));
+  const base = `${NOME_DO_DIA[d.getUTCDay()]}, ${doisDigitos(dia)}/${doisDigitos(mes)}`;
+  return l.hora ? `${base}, às ${l.hora}` : base;
+}
+
+/** Resposta quando o lembrete entrou na Agenda. */
+export function respostaDaAgenda(
+  l: Lembrete,
+  nomeCompleto: string | null | undefined,
+  vez = 0,
+): string {
+  const q = quandoDoLembrete(l);
+  const corpo = [
+    `Coloquei na sua Agenda: ${q}.`,
+    `Já está na sua Agenda do AgilizaProf: ${q}.`,
+    `Anotei na sua Agenda: ${q}. Pode ficar em paz que eu guardo.`,
+    `Marquei na sua Agenda: ${q}.`,
+  ][forma(vez)];
+  return `${saudacao(nomeCompleto, vez)}${corpo}${fecho(vez)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -540,10 +744,10 @@ export function respostaPara(
   }
   if (dados.situacao === "turma") {
     const corpo = [
-      "O registro da turma foi guardado no AgilizaProf.",
-      "Guardei com carinho o registro da turma no AgilizaProf.",
-      "O registro da turma está bem guardado no AgilizaProf.",
-      "Anotei o registro da turma no AgilizaProf.",
+      "O registro da turma foi guardado no seu Diário de bordo.",
+      "Guardei com carinho o registro da turma no seu Diário de bordo.",
+      "O registro da turma está bem guardado no Diário de bordo do AgilizaProf.",
+      "Anotei o registro da turma no seu Diário de bordo.",
     ][f];
     return `${ok}${corpo}${fim}`;
   }

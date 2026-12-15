@@ -1,7 +1,7 @@
 // Anotações que a professora mandou pelo WhatsApp e que já estão guardadas
 // (status "confirmado"). É daqui que a ficha do aluno, o parecer e o PEI leem,
 // para uma coisa puxar a outra: escreveu no celular, aparece nos documentos.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 export type AnotacaoCelular = {
@@ -107,21 +107,86 @@ export function registrosComCelular<T extends { when?: string }>(
   );
 }
 
+/** Mesmo formato das entradas do Diário de bordo (Planejar > Diário). */
+export type EntradaDoDiario = {
+  id: string;
+  emoji: string;
+  title: string;
+  text: string;
+  tags: string[];
+  date: string;
+  criadoEm: string;
+  turma?: string;
+  alunoIds: string[];
+};
+
+export const TAG_WHATSAPP = "pelo WhatsApp";
+
+/** A entrada do diário veio do WhatsApp (e não foi escrita no app)? */
+export function ehDoWhatsapp(id: string | undefined): boolean {
+  return (id || "").startsWith("wa:");
+}
+
+/** Anotações da turma no formato do Diário de bordo. */
+export function comoDiario(lista: AnotacaoCelular[], turma = ""): EntradaDoDiario[] {
+  return lista
+    .filter((o) => o.texto.trim())
+    .map((o) => {
+      const texto = o.texto.trim();
+      return {
+        id: `wa:${o.id}`,
+        emoji: "💬",
+        title: texto.split(/\s+/).slice(0, 6).join(" "),
+        text: texto,
+        tags: [TAG_WHATSAPP],
+        date: quando(o.data),
+        criadoEm: o.data,
+        turma,
+        alunoIds: [],
+      };
+    });
+}
+
+/** Diário escrito no app + anotações da turma do celular, do mais novo para o mais antigo. */
+export function juntarDiario<T extends { id?: string; criadoEm?: string }>(
+  doApp: T[],
+  doCelular: T[],
+): T[] {
+  if (!doCelular.length) return doApp;
+  const momento = (e: T) => {
+    if (e.criadoEm) return new Date(e.criadoEm).getTime() || 0;
+    const m = /^e-(\d{12,14})$/.exec(e.id || "");
+    return m ? Number(m[1]) : 0;
+  };
+  // As do app sem data conhecida ficam onde estavam, depois das que têm data.
+  return [...doCelular, ...doApp]
+    .map((e, i) => ({ e, i, t: momento(e) }))
+    .sort((a, b) => b.t - a.t || a.i - b.i)
+    .map((x) => x.e);
+}
+
 type Linha = {
   id: string;
   recebido_em: string;
   texto: string | null;
   aluno_id: string | null;
   aluno_nome: string | null;
+  destino_final: string | null;
   payload: unknown;
 };
 
-/**
- * Anotações guardadas da professora. Sem login, sem internet ou sem a tabela
- * no banco, devolve lista vazia e o app segue como antes.
- */
-export function useAnotacoesCelular(): AnotacaoCelular[] {
-  const [lista, setLista] = useState<AnotacaoCelular[]>([]);
+/** Anotação da turma: guardada, sem aluno, e que não virou evento da Agenda. */
+export function ehDaTurma(l: {
+  aluno_id: string | null;
+  aluno_nome: string | null;
+  destino_final: string | null;
+  payload: unknown;
+}): boolean {
+  return !l.aluno_id && !l.aluno_nome && !ehPedido(l.payload) && l.destino_final !== "agenda";
+}
+
+function useEntradasGuardadas(): Linha[] {
+  const [linhas, setLinhas] = useState<Linha[]>([]);
   useEffect(() => {
     let vivo = true;
     const carregar = async () => {
@@ -132,23 +197,13 @@ export function useAnotacoesCelular(): AnotacaoCelular[] {
         if (!session?.user) return;
         const { data, error } = await supabase
           .from("whatsapp_entradas")
-          .select("id, recebido_em, texto, aluno_id, aluno_nome, payload")
+          .select("id, recebido_em, texto, aluno_id, aluno_nome, destino_final, payload")
           .eq("user_id", session.user.id)
           .eq("status", "confirmado")
           .order("recebido_em", { ascending: false })
           .limit(500);
         if (error || !vivo) return;
-        setLista(
-          ((data ?? []) as Linha[])
-            .filter((l) => !ehPedido(l.payload) && (l.aluno_id || l.aluno_nome))
-            .map((l) => ({
-              id: l.id,
-              data: l.recebido_em,
-              texto: l.texto || "",
-              alunoId: l.aluno_id,
-              alunoNome: l.aluno_nome,
-            })),
-        );
+        setLinhas((data ?? []) as Linha[]);
       } catch {
         // segue sem as anotações
       }
@@ -161,5 +216,43 @@ export function useAnotacoesCelular(): AnotacaoCelular[] {
       window.removeEventListener("aprof:wa-entradas", deNovo);
     };
   }, []);
-  return lista;
+  return linhas;
+}
+
+const comoAnotacao = (l: Linha): AnotacaoCelular => ({
+  id: l.id,
+  data: l.recebido_em,
+  texto: l.texto || "",
+  alunoId: l.aluno_id,
+  alunoNome: l.aluno_nome,
+});
+
+/**
+ * Anotações guardadas sobre alunos. Sem login, sem internet ou sem a tabela
+ * no banco, devolve lista vazia e o app segue como antes.
+ */
+export function useAnotacoesCelular(): AnotacaoCelular[] {
+  const linhas = useEntradasGuardadas();
+  return useMemo(
+    () =>
+      linhas.filter((l) => !ehPedido(l.payload) && (l.aluno_id || l.aluno_nome)).map(comoAnotacao),
+    [linhas],
+  );
+}
+
+/** Anotações guardadas da turma (sem aluno), para o Diário de bordo. */
+export function useAnotacoesDaTurma(): AnotacaoCelular[] {
+  const linhas = useEntradasGuardadas();
+  return useMemo(() => linhas.filter(ehDaTurma).map(comoAnotacao), [linhas]);
+}
+
+/** Tira do diário uma anotação que veio do WhatsApp (id "wa:<uuid>"). */
+export async function apagarAnotacaoDoWhatsapp(idDoDiario: string): Promise<boolean> {
+  const { error } = await supabase
+    .from("whatsapp_entradas")
+    .update({ status: "descartado" })
+    .eq("id", idDoDiario.replace(/^wa:/, ""));
+  if (error) return false;
+  window.dispatchEvent(new Event("aprof:wa-entradas"));
+  return true;
 }

@@ -73,3 +73,43 @@ describe("anotações do celular na ficha do aluno", () => {
     expect(ehPedido(null)).toBe(false);
   });
 });
+
+import { comoDiario, ehDaTurma, ehDoWhatsapp, juntarDiario } from "./anotacoes";
+
+describe("anotação da turma no Diário de bordo", () => {
+  const daTurma: AnotacaoCelular[] = [
+    {
+      id: "t1",
+      data: "2026-12-12T13:00:00Z",
+      texto: "A turma foi muito bem na roda de leitura hoje",
+      alunoId: null,
+      alunoNome: null,
+    },
+  ];
+  it("vira entrada do diário, marcada como vinda do WhatsApp", () => {
+    const [e] = comoDiario(daTurma, "5º ano A");
+    expect(e.id).toBe("wa:t1");
+    expect(ehDoWhatsapp(e.id)).toBe(true);
+    expect(ehDoWhatsapp("e-1765500000000")).toBe(false);
+    expect(e.title).toBe("A turma foi muito bem na");
+    expect(e.tags).toEqual(["pelo WhatsApp"]);
+    expect(e.turma).toBe("5º ano A");
+    expect(e.criadoEm).toBe("2026-12-12T13:00:00Z");
+  });
+  it("entra na ordem certa junto com o que foi escrito no app", () => {
+    const doApp = [
+      { id: `e-${new Date("2026-12-13T12:00:00Z").getTime()}`, title: "novo" },
+      { id: "e-x", criadoEm: "2026-12-01T12:00:00Z", title: "antigo" },
+    ];
+    const tudo = juntarDiario<{ id?: string; criadoEm?: string }>(doApp, comoDiario(daTurma));
+    expect(tudo.map((e) => e.id)).toEqual([doApp[0].id, "wa:t1", "e-x"]);
+    expect(juntarDiario(doApp, [])).toBe(doApp);
+  });
+  it("só conta como da turma o que não tem aluno, não é pedido e não foi para a Agenda", () => {
+    const base = { aluno_id: null, aluno_nome: null, destino_final: "diario", payload: {} };
+    expect(ehDaTurma(base)).toBe(true);
+    expect(ehDaTurma({ ...base, aluno_nome: "Bento" })).toBe(false);
+    expect(ehDaTurma({ ...base, destino_final: "agenda" })).toBe(false);
+    expect(ehDaTurma({ ...base, payload: { pedido: "aula" } })).toBe(false);
+  });
+});
