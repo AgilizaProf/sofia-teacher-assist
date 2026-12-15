@@ -53,3 +53,21 @@ describe("habilidadesDoAssunto", () => {
     expect(habs(5, "quero uma atividade para o quinto ano")).toEqual([]);
   });
 });
+
+import { nivelDoPedido as nivel } from "./contextoDoPedido";
+
+describe("pedido da página inicial com a turma no contexto", () => {
+  it("o ano que a professora escreveu vale mais que a turma selecionada", () => {
+    expect(
+      nivel(
+        "Frações para o quarto ano.\n\n[Contexto: Turma: PRÉ 2 (pre-2) · Currículo da rede: Maricá]",
+      ),
+    ).toEqual({ etapa: "ef", ano: 4 });
+  });
+  it("sem ano no pedido, vale a turma do contexto", () => {
+    expect(nivel("Atividade de cores.\n\n[Contexto: Turma: PRÉ 2 (pre-2)]")).toEqual({
+      etapa: "ei",
+      grupo: 3,
+    });
+  });
+});

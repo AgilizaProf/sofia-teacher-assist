@@ -378,21 +378,100 @@ export function buscarNoCatalogo(
 // ("crie uma atividade de frações para o 4º ano") e daqui saem as fichas
 // prontas que combinam. Não usa IA.
 
-const PEDE_ATIVIDADE = /atividade|exerc[ií]cio|ficha|folh(a|inha)|tarefa|imprim|caderno|li[çc][ãa]o de casa/i;
+const PEDE_ATIVIDADE =
+  /atividade|exerc[ií]cio|ficha|folh(a|inha)|tarefa|imprim|caderno|li[çc][ãa]o de casa/i;
 
 const PALAVRAS_DE_PEDIDO = new Set([
-  "crie", "criar", "cria", "faca", "fazer", "faz", "quero", "queria", "preciso", "gere", "gerar",
-  "monte", "montar", "sugira", "sugerir", "sugestao", "sugestoes", "manda", "mande", "pode", "poderia",
-  "sobre", "minha", "meu", "meus", "minhas", "turma", "turmas", "aluno", "alunos", "aula", "aulas",
-  "pronta", "pronto", "prontas", "imprimir", "impressao", "favor", "pra", "tema", "assunto",
-  "exercicio", "exercicios", "tarefa", "tarefas", "folha", "folhas", "licao", "casa", "sala",
-  "trabalhar", "ensinar", "ola", "oi", "sofia", "ajuda", "ajudar", "voce", "tem", "algum", "alguma",
-  "bem", "legal", "simples", "facil", "dificil", "hoje", "amanha", "semana", "criancas", "crianca",
+  "crie",
+  "criar",
+  "cria",
+  "faca",
+  "fazer",
+  "faz",
+  "quero",
+  "queria",
+  "preciso",
+  "gere",
+  "gerar",
+  "monte",
+  "montar",
+  "sugira",
+  "sugerir",
+  "sugestao",
+  "sugestoes",
+  "manda",
+  "mande",
+  "pode",
+  "poderia",
+  "sobre",
+  "minha",
+  "meu",
+  "meus",
+  "minhas",
+  "turma",
+  "turmas",
+  "aluno",
+  "alunos",
+  "aula",
+  "aulas",
+  "pronta",
+  "pronto",
+  "prontas",
+  "imprimir",
+  "impressao",
+  "favor",
+  "pra",
+  "tema",
+  "assunto",
+  "exercicio",
+  "exercicios",
+  "tarefa",
+  "tarefas",
+  "folha",
+  "folhas",
+  "licao",
+  "casa",
+  "sala",
+  "trabalhar",
+  "ensinar",
+  "ola",
+  "oi",
+  "sofia",
+  "ajuda",
+  "ajudar",
+  "voce",
+  "tem",
+  "algum",
+  "alguma",
+  "bem",
+  "legal",
+  "simples",
+  "facil",
+  "dificil",
+  "hoje",
+  "amanha",
+  "semana",
+  "criancas",
+  "crianca",
 ]);
 
-/** A mensagem parece um pedido de atividade? */
+// Pedidos que são de outra parte do app: não oferecem ficha pronta.
+const PEDE_OUTRA_COISA =
+  /parecer|\bpei\b|\bpdi\b|relat[oó]rio|planej|plano de aula|\bprovas?\b|simulado|\bjogos?\b|reuni[aã]o|agenda|bilhete|recado/i;
+const VERBO_DE_PEDIR =
+  /\b(quero|queria|preciso|precisava|crie|criar|cria|monte|montar|monta|fa[çc]a|gere|gerar|sugira|sugest[aã]o|sugest[oõ]es|me d[aáê]|me manda|me mande|tem algo|tem alguma)\b/i;
+
+/**
+ * A mensagem parece um pedido de atividade? Vale com a palavra ("atividade",
+ * "exercício", "ficha"…), com um código da BNCC, com um verbo de pedir ("quero
+ * algo sobre frações") ou quando é só o assunto e o ano ("frações 5º ano").
+ */
 export function pedeAtividade(texto: string): boolean {
-  return PEDE_ATIVIDADE.test(texto) || codigosBncc(texto).length > 0;
+  if (PEDE_ATIVIDADE.test(texto) || codigosBncc(texto).length > 0) return true;
+  if (PEDE_OUTRA_COISA.test(texto)) return false;
+  if (VERBO_DE_PEDIR.test(texto)) return true;
+  const palavras = texto.trim().split(/\s+/).filter(Boolean);
+  return palavras.length <= 8 && !/[?]/.test(texto) && anoDoTexto(texto) !== null;
 }
 
 /** Fichas prontas que combinam com o que a professora escreveu para a Sofia. */

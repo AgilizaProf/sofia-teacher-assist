@@ -34,6 +34,17 @@ const ORDINAIS: Record<string, number> = {
  * campo "ano" da turma: "crianças de 5 anos" ou "2 atividades" não contam.
  */
 export function nivelDoPedido(texto: string): NivelBncc | null {
+  // A página inicial acrescenta "[Contexto: Turma: PRÉ 2 …]" depois do pedido.
+  // O que a professora escreveu vale mais: "Frações para o quarto ano" é 4º ano,
+  // mesmo que a turma selecionada seja outra. O contexto só decide se ela não disse.
+  const corte = texto.search(/\n*\[Contexto:/);
+  if (corte >= 0) {
+    return nivelSoDoTexto(texto.slice(0, corte)) ?? nivelSoDoTexto(texto.slice(corte));
+  }
+  return nivelSoDoTexto(texto);
+}
+
+function nivelSoDoTexto(texto: string): NivelBncc | null {
   const t = norm(texto);
   if (!t.trim()) return null;
   if (/\b(bercario|bebes)\b/.test(t)) return { etapa: "ei", grupo: 1 };

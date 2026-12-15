@@ -115,3 +115,22 @@ describe("atividades prontas e parecidas na conversa", () => {
     );
   });
 });
+
+describe("pedido de atividade escrito sem a palavra atividade", () => {
+  it("vale com verbo de pedir ou só com o assunto e o ano", () => {
+    expect(pedeAtividade("quero algo sobre frações para o 4º ano")).toBe(true);
+    expect(pedeAtividade("frações 4º ano")).toBe(true);
+    expect(pedeAtividade("me dá uma sugestão de ciclo da água")).toBe(true);
+    expect(sugerirParaConversa(cat, "frações 4º ano").length).toBeGreaterThan(0);
+    expect(
+      sugerirParaConversa(cat, "quero algo sobre frações para o 4º ano").length,
+    ).toBeGreaterThan(0);
+  });
+  it("não confunde com parecer, plano, prova ou pergunta", () => {
+    expect(pedeAtividade("quero um parecer do Bento do 4º ano")).toBe(false);
+    expect(pedeAtividade("crie um plano de aula de frações")).toBe(false);
+    expect(pedeAtividade("preciso de uma prova do 5º ano")).toBe(false);
+    expect(pedeAtividade("o que cai no 4º ano?")).toBe(false);
+    expect(pedeAtividade("bom dia")).toBe(false);
+  });
+});
