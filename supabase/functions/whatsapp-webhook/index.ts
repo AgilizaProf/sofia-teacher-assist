@@ -311,7 +311,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
     .eq("user_id", userId)
     .limit(2000);
   const aluno = alunoCitado(conteudo, alunos ?? []);
-  const situacao = situacaoDoAluno(conteudo, aluno);
+  const situacao = situacaoDoAluno(conteudo, aluno, alunos ?? []);
   const destino = destinoSugerido(conteudo, !!aluno.aluno_nome);
   // Sem dúvida de quem é: já fica guardado, sem passar por "Para confirmar".
   const direto = situacao !== "duvida";
@@ -347,7 +347,11 @@ async function tratar(m: MensagemRecebida): Promise<void> {
   await responder(
     m.numeroId,
     m.de,
-    respostaPara("anotacao", { alunoNome: aluno.aluno_nome, nome, situacao }, vez),
+    respostaPara(
+      "anotacao",
+      { alunoNome: aluno.aluno_nome, nome, situacao, achouUm: !direto && !!aluno.aluno_id },
+      vez,
+    ),
   );
 }
 

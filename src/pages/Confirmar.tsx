@@ -251,7 +251,7 @@ export function Confirmar() {
                   x={x}
                   onRever={() => {
                     setGuardadas((xs) => xs.filter((g) => g.id !== x.id));
-                    setItens((xs) => [x, ...xs]);
+                    setItens((xs) => [{ ...x, aluno_id: null, aluno_nome: null }, ...xs]);
                     avisarMudancaWhatsapp();
                   }}
                   onApagar={() => {
@@ -285,7 +285,7 @@ function Guardada({
       .from("whatsapp_entradas")
       .update(
         status === "pendente"
-          ? { status, aluno_id: null, destino_final: null, confirmado_em: null }
+          ? { status, aluno_id: null, aluno_nome: null, destino_final: null, confirmado_em: null }
           : { status },
       )
       .eq("id", x.id);

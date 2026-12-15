@@ -343,3 +343,39 @@ describe("só confirma quando há dúvida de quem é", () => {
     expect(respostaSoTexto(null, 1)).toMatch(/escrita|Escreve|texto/);
   });
 });
+
+import {
+  nomeIncerto,
+  quantosAlunosCitados,
+} from "../../../supabase/functions/whatsapp-webhook/logica";
+
+describe("casos em que guardar direto seria arriscado", () => {
+  const sala = [
+    { id: "1", nome: "Vitória Lima" },
+    { id: "2", nome: "Bento Xavier" },
+    { id: "3", nome: "Lia Souza" },
+  ];
+  it("nome que também é palavra comum, em minúscula, fica para confirmar", () => {
+    const frase = "a turma teve uma vitória no campeonato";
+    const achado = alunoCitado(frase, sala);
+    expect(achado.aluno_id).toBe("1");
+    expect(nomeIncerto(frase, achado.aluno_nome)).toBe(true);
+    expect(situacaoDoAluno(frase, achado, sala)).toBe("duvida");
+  });
+  it("com maiúscula no meio da frase ou com sobrenome, vai direto", () => {
+    const a = "hoje a Vitória leu sozinha";
+    expect(situacaoDoAluno(a, alunoCitado(a, sala), sala)).toBe("certo");
+    const b = "vitória lima leu sozinha";
+    expect(situacaoDoAluno(b, alunoCitado(b, sala), sala)).toBe("certo");
+    const c = "bento leu sozinho";
+    expect(situacaoDoAluno(c, alunoCitado(c, sala), sala)).toBe("certo");
+  });
+  it("dois alunos na mesma mensagem ficam para confirmar", () => {
+    const frase = "o Bento ajudou a Lia na leitura";
+    expect(quantosAlunosCitados(frase, sala)).toBe(2);
+    expect(situacaoDoAluno(frase, alunoCitado(frase, sala), sala)).toBe("duvida");
+    expect(
+      respostaPara("anotacao", { alunoNome: "Bento Xavier", situacao: "duvida", achouUm: true }),
+    ).toContain("ter certeza de qual aluno");
+  });
+});

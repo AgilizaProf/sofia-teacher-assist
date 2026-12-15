@@ -154,6 +154,49 @@ export function pareceCitarAlguem(texto: string): boolean {
   return false;
 }
 
+// Nomes de aluno que também são palavras do dia a dia ("a turma teve uma
+// vitória", "pintaram a rosa"). Escritos com minúscula, não dá para ter certeza.
+const NOME_QUE_E_PALAVRA = new Set(
+  (
+    "vitoria rosa clara flor sol luz lua estrela linda bela gloria graca esperanca aurora pedra " +
+    "mar cruz paz socorro pilar dores conceicao branca violeta margarida iris amora dalia perola " +
+    "safira rubi angelica felix justo franco leao lobo pinto coelho pureza alegria fe vida ceu " +
+    "angel angelo anjo rei reis santos santa santo bem alma dia mel jade maia"
+  ).split(" "),
+);
+
+/** Quantos alunos diferentes (pelo primeiro nome) a mensagem cita. */
+export function quantosAlunosCitados(texto: string, alunos: Array<{ nome: string }>): number {
+  const ditas = new Set(palavras(texto));
+  const nomes = new Set<string>();
+  for (const a of alunos) {
+    const primeiro = palavras(a.nome)[0];
+    if (primeiro && primeiro.length >= 3 && ditas.has(primeiro)) nomes.add(primeiro);
+  }
+  return nomes.size;
+}
+
+/** O primeiro nome do aluno é uma palavra comum e veio escrito com minúscula? */
+export function nomeIncerto(texto: string, alunoNome: string | null): boolean {
+  const primeiro = palavras(alunoNome || "")[0];
+  if (!primeiro || !NOME_QUE_E_PALAVRA.has(primeiro)) return false;
+  // Sobrenome dito junto tira a dúvida.
+  const ditas = palavras(texto);
+  if (
+    palavras(alunoNome || "")
+      .slice(1)
+      .some((sobre) => sobre.length > 2 && ditas.includes(sobre))
+  )
+    return false;
+  // Com maiúscula no meio da frase ("a Vitória leu"), é nome.
+  for (const m of (texto || "").matchAll(/(\S+)/g)) {
+    const palavra = m[1].replace(/[^\p{L}]/gu, "");
+    if (palavras(palavra)[0] !== primeiro) continue;
+    if ((m.index ?? 0) > 0 && /^\p{Lu}/u.test(palavra)) return false;
+  }
+  return true;
+}
+
 export type SituacaoDoAluno = "certo" | "duvida" | "turma";
 
 /**
@@ -164,8 +207,11 @@ export type SituacaoDoAluno = "certo" | "duvida" | "turma";
 export function situacaoDoAluno(
   texto: string,
   achado: { aluno_id: string | null; aluno_nome: string | null },
+  alunos: Array<{ nome: string }> = [],
 ): SituacaoDoAluno {
-  if (achado.aluno_id) return "certo";
+  // Dois alunos na mesma mensagem: a professora diz na ficha de quem fica.
+  if (quantosAlunosCitados(texto, alunos) > 1) return "duvida";
+  if (achado.aluno_id) return nomeIncerto(texto, achado.aluno_nome) ? "duvida" : "certo";
   if (achado.aluno_nome) return "duvida";
   return pareceCitarAlguem(texto) ? "duvida" : "turma";
 }
@@ -457,6 +503,8 @@ export function respostaPara(
     nome?: string | null;
     /** Como ficou o aluno da anotação. Sem isto, vale o texto antigo ("Para confirmar"). */
     situacao?: SituacaoDoAluno;
+    /** Na dúvida: o aluno foi achado, mas falta a professora confirmar que é ele. */
+    achouUm?: boolean;
   },
   vez = 0,
 ): string {
@@ -500,9 +548,11 @@ export function respostaPara(
     return `${ok}${corpo}${fim}`;
   }
   if (dados.situacao === "duvida") {
-    const quem = dados.alunoNome
-      ? `Tenho mais de um aluno com o nome ${dados.alunoNome}`
-      : "Não achei esse aluno na sua lista";
+    const quem = dados.achouUm
+      ? "Só quero ter certeza de qual aluno é"
+      : dados.alunoNome
+        ? `Tenho mais de um aluno com o nome ${dados.alunoNome}`
+        : "Não achei esse aluno na sua lista";
     const corpo = [
       `O registro foi guardado. ${quem}, então me diga de quem é no AgilizaProf, em "Para confirmar".`,
       `Guardei o seu registro com carinho. ${quem}. É só me dizer de quem é no AgilizaProf, em "Para confirmar".`,
