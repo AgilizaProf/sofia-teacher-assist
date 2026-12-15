@@ -113,3 +113,35 @@ describe("anotação da turma no Diário de bordo", () => {
     expect(ehDaTurma({ ...base, payload: { pedido: "aula" } })).toBe(false);
   });
 });
+
+import { faltaTurma, rotuloDaTurma, turmaDoPayload } from "./anotacoes";
+
+describe("turma da anotação", () => {
+  it("lê a turma guardada com a mensagem e usa no diário", () => {
+    expect(turmaDoPayload({ turma: " 5º ano B " })).toBe("5º ano B");
+    expect(turmaDoPayload({})).toBe("");
+    expect(faltaTurma({ falta_turma: true })).toBe(true);
+    expect(faltaTurma({ turma: "5º ano B" })).toBe(false);
+    const [e] = comoDiario(
+      [
+        {
+          id: "t",
+          data: "2026-12-12T13:00:00Z",
+          texto: "foi bem",
+          alunoId: null,
+          alunoNome: null,
+          turma: "5º ano B",
+        },
+      ],
+      "outra",
+    );
+    expect(e.turma).toBe("5º ano B");
+  });
+  it("usa o mesmo rótulo do seletor de turmas do Diário", () => {
+    const rotulos = ["5º ano A · manhã", "5º ano B · tarde", "Maternal 2"];
+    expect(rotuloDaTurma("5º ano B", rotulos)).toBe("5º ano B · tarde");
+    expect(rotuloDaTurma("maternal 2", rotulos)).toBe("Maternal 2");
+    expect(rotuloDaTurma("9º ano", rotulos)).toBe("9º ano");
+    expect(rotuloDaTurma("", rotulos)).toBe("");
+  });
+});

@@ -11,6 +11,8 @@ export type AnotacaoCelular = {
   texto: string;
   alunoId: string | null;
   alunoNome: string | null;
+  /** Só nas anotações da turma: a turma dita na mensagem ou escolhida no app. */
+  turma?: string;
 };
 
 /** Mesmo formato dos registros da ficha do aluno (Inclusão > Registros). */
@@ -141,7 +143,7 @@ export function comoDiario(lista: AnotacaoCelular[], turma = ""): EntradaDoDiari
         tags: [TAG_WHATSAPP],
         date: quando(o.data),
         criadoEm: o.data,
-        turma,
+        turma: o.turma || turma,
         alunoIds: [],
       };
     });
@@ -219,13 +221,41 @@ function useEntradasGuardadas(): Linha[] {
   return linhas;
 }
 
+/** Turma guardada junto da mensagem (payload.turma). */
+export function turmaDoPayload(payload: unknown): string {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "";
+  const t = (payload as { turma?: unknown }).turma;
+  return typeof t === "string" ? t.trim() : "";
+}
+
+/** Anotação da turma que ainda espera a professora dizer de qual turma é. */
+export function faltaTurma(payload: unknown): boolean {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+  return (payload as { falta_turma?: unknown }).falta_turma === true;
+}
+
 const comoAnotacao = (l: Linha): AnotacaoCelular => ({
   id: l.id,
   data: l.recebido_em,
   texto: l.texto || "",
   alunoId: l.aluno_id,
   alunoNome: l.aluno_nome,
+  ...(turmaDoPayload(l.payload) ? { turma: turmaDoPayload(l.payload) } : {}),
 });
+
+/**
+ * O nome da turma como o Diário de bordo mostra ("5º ano A · manhã"), a partir
+ * do nome guardado na mensagem ("5º ano A"). Sem correspondência, fica o nome.
+ */
+export function rotuloDaTurma(turma: string, rotulos: string[]): string {
+  const t = turma.trim().toLowerCase();
+  if (!t) return "";
+  return (
+    rotulos.find((r) => r.trim().toLowerCase() === t) ??
+    rotulos.find((r) => r.trim().toLowerCase().startsWith(`${t} ·`)) ??
+    turma
+  );
+}
 
 /**
  * Anotações guardadas sobre alunos. Sem login, sem internet ou sem a tabela

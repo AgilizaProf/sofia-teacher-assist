@@ -41,6 +41,7 @@ import {
   comoDiario,
   ehDoWhatsapp,
   juntarDiario,
+  rotuloDaTurma,
   useAnotacoesDaTurma,
 } from "@/lib/whatsapp/anotacoes";
 import { invocarIA, mensagemAmigavel, temConteudo, temTexto, ErroIA } from "@/lib/sofia/invocarIA";
@@ -2501,8 +2502,16 @@ export function Planejamento() {
   // editar uma delas cria uma entrada do app; apagar marca como descartada).
   const anotacoesDaTurma = useAnotacoesDaTurma();
   const m6Todos = useMemo<M6Entry[]>(
-    () => juntarDiario<M6Entry>(m6DoApp, comoDiario(anotacoesDaTurma)),
-    [m6DoApp, anotacoesDaTurma],
+    () =>
+      juntarDiario<M6Entry>(
+        m6DoApp,
+        // A turma vem só com o nome; aqui ganha o mesmo rótulo do seletor ("5º ano A · manhã").
+        comoDiario(anotacoesDaTurma).map((e) => ({
+          ...e,
+          turma: rotuloDaTurma(e.turma || "", M5_TURMAS),
+        })),
+      ),
+    [m6DoApp, anotacoesDaTurma, M5_TURMAS],
   );
   const [m6Emoji, setM6Emoji] = useState<string>("");
   const [m6Text, setM6Text] = useState<string>("");

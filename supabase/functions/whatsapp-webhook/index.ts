@@ -34,6 +34,7 @@ import {
   falaDeLeituraEEscrita,
   respostaDaAgenda,
   tipoDoLembrete,
+  turmaDaAnotacao,
   tituloDoLembrete,
   respostaPara,
   respostaSoTexto,
@@ -355,8 +356,22 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       return;
     }
   }
-  // Sem dúvida de quem é: já fica guardado, sem passar por "Para confirmar".
-  const direto = situacao !== "duvida";
+  // Anotação da turma: com mais de uma turma, precisa saber de qual é.
+  let turma: string | null = null;
+  let faltaTurma = false;
+  if (situacao === "turma") {
+    const { data: turmas } = await admin
+      .from("turmas")
+      .select("nome")
+      .eq("user_id", userId)
+      .limit(200);
+    const achada = turmaDaAnotacao(conteudo, turmas ?? []);
+    if (achada.situacao === "certa") turma = achada.turma;
+    else faltaTurma = true;
+  }
+  // Sem dúvida de quem é (nem de qual turma): já fica guardado, sem passar
+  // por "Para confirmar".
+  const direto = situacao !== "duvida" && !faltaTurma;
   // Anotação da turma sempre vai para o Diário de bordo (a Agenda foi tratada acima).
   const destinoGuardado = situacao === "turma" ? "diario" : destino;
   const { error } = await admin.from("whatsapp_entradas").insert({
@@ -377,6 +392,8 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       wa_id: m.id,
       origem: "whatsapp",
       ...(direto ? { auto: true } : {}),
+      ...(turma ? { turma } : {}),
+      ...(faltaTurma ? { falta_turma: true } : {}),
       // Leitura e escrita aparece também na ficha de Criança alfabetizada.
       ...(direto && aluno.aluno_id && falaDeLeituraEEscrita(conteudo)
         ? { destino_extra: "alfabetizacao" }
@@ -397,7 +414,14 @@ async function tratar(m: MensagemRecebida): Promise<void> {
     m.de,
     respostaPara(
       "anotacao",
-      { alunoNome: aluno.aluno_nome, nome, situacao, achouUm: !direto && !!aluno.aluno_id },
+      {
+        alunoNome: aluno.aluno_nome,
+        nome,
+        situacao,
+        achouUm: situacao === "duvida" && !!aluno.aluno_id,
+        turma,
+        faltaTurma,
+      },
       vez,
     ),
   );

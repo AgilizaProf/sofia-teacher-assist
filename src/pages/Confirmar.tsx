@@ -12,6 +12,7 @@ import {
   type DestinoId,
 } from "@/components/painel/whatsapp";
 import { nomeDaPergunta, resolverAluno, type AlunoSala } from "@/lib/whatsapp/alunoDaMensagem";
+import { faltaTurma } from "@/lib/whatsapp/anotacoes";
 
 // "Para confirmar": mensagens escritas que chegaram pelo WhatsApp e em que
 // ficou dúvida de quem é o aluno (dois com o mesmo nome, ou um nome que não
@@ -114,6 +115,9 @@ export function Confirmar() {
   const [itens, setItens] = useState<Entrada[]>([]);
   const [alunos, setAlunos] = useState<AlunoSala[]>([]);
   const [guardadas, setGuardadas] = useState<Entrada[]>([]);
+  const [turmas, setTurmas] = useState<string[]>([]);
+  // Anotações da turma que a professora disse que, na verdade, são de um aluno.
+  const [deAluno, setDeAluno] = useState<Set<string>>(new Set());
 
   const carregar = useCallback(async () => {
     try {
@@ -125,30 +129,35 @@ export function Confirmar() {
         return;
       }
       const seteDias = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
-      const [{ data, error }, { data: sala }, { data: autos }] = await Promise.all([
-        supabase
-          .from("whatsapp_entradas")
-          .select("id, recebido_em, tipo, texto, aluno_id, aluno_nome, destino_sugerido, payload")
-          .eq("user_id", user.id)
-          .eq("status", "pendente")
-          .order("recebido_em", { ascending: false })
-          .limit(100),
-        // Alunos da Minha sala, para saber quem é quem quando o nome se repete.
-        supabase
-          .from("alunos_inclusao")
-          .select("id, nome, turma")
-          .eq("user_id", user.id)
-          .limit(2000),
-        // Guardadas direto pelo WhatsApp nos últimos 7 dias: dá para desfazer.
-        supabase
-          .from("whatsapp_entradas")
-          .select("id, recebido_em, tipo, texto, aluno_id, aluno_nome, destino_sugerido, payload")
-          .eq("user_id", user.id)
-          .eq("status", "confirmado")
-          .eq("payload->>auto", "true")
-          .gte("recebido_em", seteDias)
-          .order("recebido_em", { ascending: false })
-          .limit(30),
+      const [{ data, error }, { data: sala }, { data: autos }, { data: minhasTurmas }] =
+        await Promise.all([
+          supabase
+            .from("whatsapp_entradas")
+            .select("id, recebido_em, tipo, texto, aluno_id, aluno_nome, destino_sugerido, payload")
+            .eq("user_id", user.id)
+            .eq("status", "pendente")
+            .order("recebido_em", { ascending: false })
+            .limit(100),
+          // Alunos da Minha sala, para saber quem é quem quando o nome se repete.
+          supabase
+            .from("alunos_inclusao")
+            .select("id, nome, turma")
+            .eq("user_id", user.id)
+            .limit(2000),
+          // Guardadas direto pelo WhatsApp nos últimos 7 dias: dá para desfazer.
+          supabase
+            .from("whatsapp_entradas")
+            .select("id, recebido_em, tipo, texto, aluno_id, aluno_nome, destino_sugerido, payload")
+            .eq("user_id", user.id)
+            .eq("status", "confirmado")
+            .eq("payload->>auto", "true")
+            .gte("recebido_em", seteDias)
+            .order("recebido_em", { ascending: false })
+            .limit(30),
+          supabase.from("turmas").select("nome").eq("user_id", user.id).limit(200),
+        ]);
+      setTurmas([
+        ...new Set((minhasTurmas ?? []).map((t) => (t.nome ?? "").trim()).filter(Boolean)),
       ]);
       setGuardadas((autos ?? []) as Entrada[]);
       setAlunos(
@@ -221,13 +230,21 @@ export function Confirmar() {
         {estado === "pronto" && itens.length > 0 && (
           <>
             <p className="cf-note">
-              Escolha o aluno e confirme. A anotação vai para a ficha dele e passa a contar no
-              parecer e no PEI. As de “Leitura e escrita” aparecem também em Criança alfabetizada.
+              Escolha o aluno ou a turma e confirme. A anotação de aluno vai para a ficha dele e
+              passa a contar no parecer e no PEI. A da turma vai para o Diário de bordo.
             </p>
             <div className="cf-list">
               {itens.map((x) =>
                 pedidoDe(x) ? (
                   <Pedido key={x.id} x={x} onFeito={tirar} />
+                ) : faltaTurma(x.payload) && !deAluno.has(x.id) ? (
+                  <DaTurma
+                    key={x.id}
+                    x={x}
+                    turmas={turmas}
+                    onFeito={tirar}
+                    onEhDeAluno={() => setDeAluno((s) => new Set(s).add(x.id))}
+                  />
                 ) : (
                   <Item key={x.id} x={x} alunos={alunos} onFeito={tirar} />
                 ),
@@ -265,6 +282,107 @@ export function Confirmar() {
         )}
       </main>
     </div>
+  );
+}
+
+/** Anotação da turma em que falta dizer de qual turma é (a professora tem mais de uma). */
+function DaTurma({
+  x,
+  turmas,
+  onFeito,
+  onEhDeAluno,
+}: {
+  x: Entrada;
+  turmas: string[];
+  onFeito: (id: string) => void;
+  onEhDeAluno: () => void;
+}) {
+  const [turma, setTurma] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const salvar = async (status: "confirmado" | "descartado") => {
+    if (status === "confirmado" && !turma) return;
+    setOcupado(true);
+    const base =
+      x.payload && typeof x.payload === "object" && !Array.isArray(x.payload)
+        ? { ...(x.payload as Record<string, unknown>) }
+        : {};
+    delete base.falta_turma;
+    const { error } = await supabase
+      .from("whatsapp_entradas")
+      .update(
+        status === "confirmado"
+          ? ({
+              status,
+              destino_final: "diario",
+              confirmado_em: new Date().toISOString(),
+              payload: { ...base, turma },
+            } as never)
+          : { status },
+      )
+      .eq("id", x.id);
+    setOcupado(false);
+    if (error) {
+      toast.error("Não consegui salvar. Tente de novo.");
+      return;
+    }
+    toast.success(
+      status === "confirmado" ? `Guardado no Diário de bordo · ${turma}.` : "Mensagem descartada.",
+    );
+    onFeito(x.id);
+  };
+  return (
+    <article className="cf-item" aria-label="Anotação da turma">
+      <div className="cf-top">
+        <span className="cf-ava sem" aria-hidden>
+          T
+        </span>
+        <span className="cf-who">
+          <b>Anotação da turma</b>
+          <span>{quando(x.recebido_em)} · pelo WhatsApp</span>
+        </span>
+        <span className="cf-tag">Texto</span>
+      </div>
+      <p className="cf-txt">“{x.texto}”</p>
+      <div className="cf-qual" role="group" aria-label="De qual turma é?">
+        <b>De qual turma é?</b>
+        <div className="op">
+          {turmas.map((t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={turma === t}
+              style={turma === t ? { background: "var(--pn-green)", color: "#fff" } : undefined}
+              onClick={() => setTurma(t)}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <button type="button" className="cf-link" onClick={onEhDeAluno}>
+          Na verdade é sobre um aluno
+        </button>
+      </div>
+      <div className="cf-act">
+        <button
+          type="button"
+          className="pn-btn primary"
+          disabled={ocupado || !turma}
+          onClick={() => void salvar("confirmado")}
+        >
+          Confirmar
+        </button>
+        <button
+          type="button"
+          className="pn-btn"
+          disabled={ocupado}
+          onClick={() => void salvar("descartado")}
+        >
+          Descartar
+        </button>
+      </div>
+    </article>
   );
 }
 

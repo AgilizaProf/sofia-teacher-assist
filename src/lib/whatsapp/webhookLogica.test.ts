@@ -461,3 +461,47 @@ describe("nome de aluno que não está na lista, em minúscula", () => {
     ).toBe("turma");
   });
 });
+
+import {
+  turmaDaAnotacao,
+  turmasCitadas,
+} from "../../../supabase/functions/whatsapp-webhook/logica";
+
+describe("de qual turma é a anotação da turma", () => {
+  const duas = [{ nome: "5º ano A" }, { nome: "5º ano B" }, { nome: "Maternal 2" }];
+  it("sem turma cadastrada ou com uma só, vai direto", () => {
+    expect(turmaDaAnotacao("a turma foi bem", [])).toEqual({ situacao: "certa", turma: null });
+    expect(turmaDaAnotacao("a turma foi bem", [{ nome: "3º ano" }])).toEqual({
+      situacao: "certa",
+      turma: "3º ano",
+    });
+  });
+  it("com mais de uma turma, fica para confirmar se a mensagem não diz qual", () => {
+    expect(turmaDaAnotacao("a turma foi muito bem hoje", duas)).toEqual({ situacao: "duvida" });
+    expect(turmaDaAnotacao("o 5º ano foi bem", duas)).toEqual({ situacao: "duvida" });
+    expect(turmaDaAnotacao("5º ano A e 5º ano B foram bem", duas)).toEqual({ situacao: "duvida" });
+  });
+  it("quando a mensagem diz a turma, vai direto para ela", () => {
+    expect(turmaDaAnotacao("O 5º ano B terminou o capítulo", duas)).toEqual({
+      situacao: "certa",
+      turma: "5º ano B",
+    });
+    expect(turmaDaAnotacao("quinto ano a foi muito bem", duas)).toEqual({
+      situacao: "certa",
+      turma: "5º ano A",
+    });
+    expect(turmaDaAnotacao("a turma do maternal 2 adorou a pintura", duas)).toEqual({
+      situacao: "certa",
+      turma: "Maternal 2",
+    });
+    expect(turmasCitadas("hoje a aula foi boa", duas)).toEqual([]);
+  });
+  it("a resposta diz a turma, ou pede para escolher", () => {
+    expect(respostaPara("anotacao", { situacao: "turma", turma: "5º ano B" })).toContain(
+      "registro da turma 5º ano B",
+    );
+    const r = respostaPara("anotacao", { situacao: "turma", faltaTurma: true });
+    expect(r).toContain("de qual turma");
+    expect(r).toContain("Para confirmar");
+  });
+});

@@ -415,6 +415,68 @@ export function limiteDePdf(enviadosHoje: number, enviadosNoMes: number): "ok" |
 }
 
 // ---------------------------------------------------------------------------
+// De qual turma é a anotação da turma?
+
+const ORDINAIS_TURMA: Record<string, string> = {
+  primeiro: "1",
+  segundo: "2",
+  terceiro: "3",
+  quarto: "4",
+  quinto: "5",
+  sexto: "6",
+  setimo: "7",
+  oitavo: "8",
+  nono: "9",
+};
+const SEM_PESO_NA_TURMA = new Set(
+  "ano anos serie series turma turmas ensino fundamental ef do da de".split(" "),
+);
+
+function pedacosDaTurma(texto: string): string[] {
+  return semAcento(texto)
+    .replace(/[º°ª]/g, "")
+    .replace(/(\d)\s*o\b/g, "$1")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .map((p) => ORDINAIS_TURMA[p] ?? p)
+    .filter((p) => !SEM_PESO_NA_TURMA.has(p));
+}
+
+/** Turmas citadas na mensagem ("o 5º ano A foi bem", "quinto ano b", "maternal 2"). */
+export function turmasCitadas<T extends { nome: string }>(texto: string, turmas: T[]): T[] {
+  const ditas = pedacosDaTurma(texto);
+  return turmas.filter((t) => {
+    const chave = pedacosDaTurma(t.nome);
+    // Nome curto demais ("A", "B") não dá para achar com segurança no meio da frase.
+    if (!chave.length || chave.join("").length < 2) return false;
+    for (let i = 0; i + chave.length <= ditas.length; i++)
+      if (chave.every((p, j) => ditas[i + j] === p)) return true;
+    return false;
+  });
+}
+
+export type TurmaDaAnotacao = { situacao: "certa"; turma: string | null } | { situacao: "duvida" };
+
+/**
+ * Sem turma cadastrada ou com uma só: vai direto. Com mais de uma, só vai
+ * direto se a mensagem disser qual é; senão a professora confirma no app.
+ */
+export function turmaDaAnotacao(texto: string, turmas: Array<{ nome: string }>): TurmaDaAnotacao {
+  const nomes = [...new Set(turmas.map((t) => (t.nome || "").trim()).filter(Boolean))];
+  if (nomes.length === 0) return { situacao: "certa", turma: null };
+  if (nomes.length === 1) return { situacao: "certa", turma: nomes[0] };
+  const citadas = turmasCitadas(
+    texto,
+    nomes.map((nome) => ({ nome })),
+  );
+  // "5º ano" bate com "5º ano A" e "5º ano B"? Não: cada nome inteiro tem de aparecer.
+  // Se mesmo assim duas aparecem ("5º ano A e 5º ano B"), fica a dúvida.
+  return citadas.length === 1
+    ? { situacao: "certa", turma: citadas[0].nome }
+    : { situacao: "duvida" };
+}
+
+// ---------------------------------------------------------------------------
 // Lembretes: "reunião de pais sexta às 10h" entra direto na Agenda.
 
 export type Lembrete = { data: string; hora: string | null };
@@ -709,6 +771,9 @@ export function respostaPara(
     situacao?: SituacaoDoAluno;
     /** Na dúvida: o aluno foi achado, mas falta a professora confirmar que é ele. */
     achouUm?: boolean;
+    /** Anotação da turma: nome da turma, ou "duvida" quando falta dizer qual é. */
+    turma?: string | null;
+    faltaTurma?: boolean;
   },
   vez = 0,
 ): string {
@@ -739,6 +804,25 @@ export function respostaPara(
       `Guardei com carinho na ficha de ${n}. Já vai contar para o parecer e para o PEI.`,
       `Está na ficha de ${n}. Quando você fizer o parecer ou o PEI, isso já entra.`,
       `Anotei na ficha de ${n}. O parecer e o PEI já passam a contar com isso.`,
+    ][f];
+    return `${ok}${corpo}${fim}`;
+  }
+  if (dados.situacao === "turma" && dados.faltaTurma) {
+    const corpo = [
+      `O registro da turma foi guardado. Só me diga de qual turma é no AgilizaProf, em "Para confirmar".`,
+      `Guardei o registro da turma com carinho. Falta só você me dizer de qual turma é, no AgilizaProf, em "Para confirmar".`,
+      `O registro da turma está bem guardado. Quando abrir o AgilizaProf, escolha a turma em "Para confirmar".`,
+      `Seu registro da turma já está guardado. Como você tem mais de uma turma, ele te espera no AgilizaProf, em "Para confirmar".`,
+    ][f];
+    return `${ok}${corpo}${fim}`;
+  }
+  if (dados.situacao === "turma" && dados.turma) {
+    const t = dados.turma;
+    const corpo = [
+      `O registro da turma ${t} foi guardado no seu Diário de bordo.`,
+      `Guardei com carinho o registro da turma ${t} no seu Diário de bordo.`,
+      `O registro da turma ${t} está bem guardado no Diário de bordo do AgilizaProf.`,
+      `Anotei o registro da turma ${t} no seu Diário de bordo.`,
     ][f];
     return `${ok}${corpo}${fim}`;
   }
