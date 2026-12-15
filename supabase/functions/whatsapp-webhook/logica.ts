@@ -626,6 +626,7 @@ export function respostaDaAgenda(
   l: Lembrete,
   nomeCompleto: string | null | undefined,
   vez = 0,
+  primeiraDoDia = true,
 ): string {
   const q = quandoDoLembrete(l);
   const corpo = [
@@ -634,7 +635,7 @@ export function respostaDaAgenda(
     `Anotei na sua Agenda: ${q}. Pode ficar em paz que eu guardo.`,
     `Marquei na sua Agenda: ${q}.`,
   ][forma(vez)];
-  return `${saudacao(nomeCompleto, vez)}${corpo}${fecho(vez)}`;
+  return `${saudacao(nomeCompleto, vez)}${corpo}${fecho(vez, primeiraDoDia)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -676,7 +677,16 @@ export function saudacao(nomeCompleto: string | null | undefined, vez = 0): stri
   return nome ? `${abertura}, ${nome}. ` : `${abertura}. `;
 }
 
-function fecho(vez: number): string {
+/**
+ * O fecho carinhoso não vai em toda mensagem, para não cansar: sempre na
+ * primeira do dia e em cerca de 1 a cada 4 das seguintes.
+ */
+export function temFecho(vez: number, primeiraDoDia: boolean): boolean {
+  return primeiraDoDia || Math.floor(Math.max(0, vez) / 7) % 4 === 0;
+}
+
+function fecho(vez: number, primeiraDoDia = true): string {
+  if (!temFecho(vez, primeiraDoDia)) return "";
   return ` ${escolhe(FECHOS, vez, ABERTURAS.length * 4)}`;
 }
 
@@ -730,6 +740,7 @@ export function respostaDoPdf(
   situacao: "enviado" | "dia" | "mes",
   dados: { titulo: string; outras: number; nome?: string | null },
   vez = 0,
+  primeiraDoDia = true,
 ): string {
   const ok = saudacao(dados.nome, vez);
   if (situacao === "enviado") {
@@ -745,7 +756,7 @@ export function respostaDoPdf(
       `Segue com carinho: ${dados.titulo} (atividade e conceito).`,
       `Prontinho, aqui vai: ${dados.titulo} (atividade e conceito).`,
     ][forma(vez)];
-    return `${ok}${entrega} A fixação, a versão adaptada e o caderno do professor estão no AgilizaProf.${resto}${fecho(vez)}`;
+    return `${ok}${entrega} A fixação, a versão adaptada e o caderno do professor estão no AgilizaProf.${resto}${fecho(vez, primeiraDoDia)}`;
   }
   // Aviso de limite: primeiro a boa notícia (está guardado), depois o limite, sem bronca.
   const quanto =
@@ -776,10 +787,11 @@ export function respostaPara(
     faltaTurma?: boolean;
   },
   vez = 0,
+  primeiraDoDia = true,
 ): string {
   const ok = saudacao(dados.nome, vez);
   const f = forma(vez);
-  const fim = fecho(vez);
+  const fim = fecho(vez, primeiraDoDia);
   if (tipo === "atividade" || tipo === "aula") {
     const guardado = [
       "O pedido foi guardado.",
@@ -799,12 +811,20 @@ export function respostaPara(
   const aluno = dados.alunoNome ? ` (${dados.alunoNome})` : "";
   if (dados.situacao === "certo" && dados.alunoNome) {
     const n = dados.alunoNome;
-    const corpo = [
-      `O registro foi guardado na ficha de ${n}. Ele já conta para o parecer e para o PEI.`,
-      `Guardei com carinho na ficha de ${n}. Já vai contar para o parecer e para o PEI.`,
-      `Está na ficha de ${n}. Quando você fizer o parecer ou o PEI, isso já entra.`,
-      `Anotei na ficha de ${n}. O parecer e o PEI já passam a contar com isso.`,
-    ][f];
+    // "Já conta para o parecer e o PEI" só na primeira do dia; depois, direto ao ponto.
+    const corpo = primeiraDoDia
+      ? [
+          `O registro foi guardado na ficha de ${n}. Ele já conta para o parecer e para o PEI.`,
+          `Guardei com carinho na ficha de ${n}. Já vai contar para o parecer e para o PEI.`,
+          `Está na ficha de ${n}. Quando você fizer o parecer ou o PEI, isso já entra.`,
+          `Anotei na ficha de ${n}. O parecer e o PEI já passam a contar com isso.`,
+        ][f]
+      : [
+          `O registro foi guardado na ficha de ${n}.`,
+          `Guardei na ficha de ${n}.`,
+          `Está na ficha de ${n}.`,
+          `Anotei na ficha de ${n}.`,
+        ][f];
     return `${ok}${corpo}${fim}`;
   }
   if (dados.situacao === "turma" && dados.faltaTurma) {

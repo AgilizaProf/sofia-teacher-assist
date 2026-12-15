@@ -82,6 +82,17 @@ async function responder(numeroId: string | null, para: string, mensagem: string
   }
 }
 
+/** Ainda não chegou nenhuma mensagem guardada desta professora hoje? Na dúvida, sim. */
+async function primeiraDoDia(userId: string): Promise<boolean> {
+  const { dia } = inicioDoDiaEDoMes(new Date());
+  const { count, error } = await admin
+    .from("whatsapp_entradas")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .gte("recebido_em", dia);
+  return error ? true : (count ?? 0) === 0;
+}
+
 async function professoraDoTelefone(
   de: string,
 ): Promise<{ userId: string; nome: string | null } | null> {
@@ -146,6 +157,7 @@ async function enviarFicha(
   a: AtividadePronta,
   outras: number,
   nome: string | null,
+  primeira: boolean,
 ): Promise<boolean> {
   const token = Deno.env.get("WHATSAPP_TOKEN");
   if (!token || !m.numeroId) return false;
@@ -200,7 +212,12 @@ async function enviarFicha(
         document: {
           id: midia.id,
           filename: nome,
-          caption: respostaDoPdf("enviado", { titulo: a[2], outras, nome }, variacaoDe(m.id)),
+          caption: respostaDoPdf(
+            "enviado",
+            { titulo: a[2], outras, nome },
+            variacaoDe(m.id),
+            primeira,
+          ),
         },
       }),
     });
@@ -243,6 +260,8 @@ async function tratar(m: MensagemRecebida): Promise<void> {
   if (!conteudo) return;
   conteudo = conteudo.slice(0, 4000);
   const vez = variacaoDe(m.id);
+  // Primeira mensagem do dia (horário de Brasília)? Ela sempre leva o fecho carinhoso.
+  const primeira = await primeiraDoDia(userId);
 
   // Só um "obrigada": responde com carinho e não guarda como anotação.
   if (ehAgradecimento(conteudo)) {
@@ -289,7 +308,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         );
         return;
       }
-      const enviado = usados ? await enviarFicha(m, melhor, prontas - 1, nome) : false;
+      const enviado = usados ? await enviarFicha(m, melhor, prontas - 1, nome, primeira) : false;
       if (enviado) {
         await admin
           .from("whatsapp_entradas")
@@ -307,7 +326,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         return;
       }
     }
-    await responder(m.numeroId, m.de, respostaPara(tipo, { prontas, nome }, vez));
+    await responder(m.numeroId, m.de, respostaPara(tipo, { prontas, nome }, vez, primeira));
     return;
   }
 
@@ -352,7 +371,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         payload: { wa_id: m.id, origem: "whatsapp", auto: true, agenda_id: evento.id },
       });
       if (erroEntrada) console.warn("[whatsapp] agenda sem registro:", erroEntrada.message);
-      await responder(m.numeroId, m.de, respostaDaAgenda(lembrete, nome, vez));
+      await responder(m.numeroId, m.de, respostaDaAgenda(lembrete, nome, vez, primeira));
       return;
     }
   }
@@ -423,6 +442,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         faltaTurma,
       },
       vez,
+      primeira,
     ),
   );
 }

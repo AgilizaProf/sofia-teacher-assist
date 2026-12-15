@@ -505,3 +505,41 @@ describe("de qual turma é a anotação da turma", () => {
     expect(r).toContain("Para confirmar");
   });
 });
+
+import { temFecho } from "../../../supabase/functions/whatsapp-webhook/logica";
+
+describe("carinho na medida certa", () => {
+  const FECHO = /💛|🌻/;
+  const dados = { nome: "Ana", alunoNome: "Bento Xavier", situacao: "certo" as const };
+  it("a primeira mensagem do dia sempre leva o fecho e a frase do parecer", () => {
+    for (let vez = 0; vez < 200; vez++) {
+      const r = respostaPara("anotacao", dados, vez, true);
+      expect(r).toMatch(FECHO);
+      expect(r).toMatch(/parecer/);
+    }
+  });
+  it("nas seguintes, o fecho vem em cerca de 1 a cada 4 e a resposta é curta", () => {
+    let comFecho = 0;
+    for (let vez = 0; vez < 2800; vez++) {
+      const r = respostaPara("anotacao", dados, vez, false);
+      expect(r).toContain("Ana");
+      expect(r).toContain("na ficha de Bento Xavier.");
+      expect(r).not.toMatch(/parecer/);
+      if (FECHO.test(r)) comFecho++;
+      expect(FECHO.test(r)).toBe(temFecho(vez, false));
+    }
+    expect(comFecho).toBe(700);
+    expect(respostaPara("anotacao", dados, 7, false)).toBe(
+      "Pronto, Ana. Guardei na ficha de Bento Xavier.",
+    );
+  });
+  it("obrigado e aviso de limite continuam sempre carinhosos", () => {
+    for (let vez = 0; vez < 60; vez++) {
+      expect(respostaDoAgradecimento("ana", vez)).toMatch(FECHO);
+      expect(respostaDoPdf("dia", { titulo: "Frações", outras: 0 }, vez, false)).toMatch(FECHO);
+    }
+    expect(respostaDaAgenda({ data: "2026-12-18", hora: null }, "ana", 7, false)).toBe(
+      "Pronto, Ana. Já está na sua Agenda do AgilizaProf: sexta, 18/12.",
+    );
+  });
+});
