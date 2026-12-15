@@ -383,11 +383,17 @@ export function respostaDoPdf(
     ][forma(vez)];
     return `${ok}${entrega} A fixação, a versão adaptada e o caderno do professor estão no AgilizaProf.${resto}${fecho(vez)}`;
   }
-  const limite =
-    situacao === "dia"
-      ? `Você já recebeu os ${LIMITE_PDF_DIA} PDFs de hoje por aqui.`
-      : `Você já recebeu os ${LIMITE_PDF_MES} PDFs deste mês por aqui.`;
-  return `${ok}O pedido foi guardado. ${limite} A atividade "${dados.titulo}" está te esperando no AgilizaProf.${fecho(vez)}`;
+  // Aviso de limite: primeiro a boa notícia (está guardado), depois o limite, sem bronca.
+  const quanto =
+    situacao === "dia" ? `${LIMITE_PDF_DIA} PDFs de hoje` : `${LIMITE_PDF_MES} PDFs deste mês`;
+  const volta = situacao === "dia" ? "Amanhã" : "No mês que vem";
+  const corpo = [
+    `Pode ficar em paz, o seu pedido está guardado. Por aqui já foram os ${quanto}, mas a atividade "${dados.titulo}" está inteirinha te esperando no AgilizaProf. ${volta} eu volto a te mandar por aqui.`,
+    `Seu pedido está bem guardado. Como já te enviei os ${quanto} por aqui, deixei a atividade "${dados.titulo}" separada para você no AgilizaProf. ${volta} eu envio de novo por aqui, com todo o prazer.`,
+    `Já guardei o seu pedido com carinho. Os ${quanto} por aqui já foram, então a atividade "${dados.titulo}" ficou te esperando no AgilizaProf, é só abrir. ${volta} eu volto a enviar por aqui.`,
+    `Não se preocupe, o pedido está guardado. Já enviei os ${quanto} por aqui, e a atividade "${dados.titulo}" continua disponível para você no AgilizaProf. ${volta} tem mais por aqui.`,
+  ][forma(vez)];
+  return `${ok}${corpo}${fecho(vez)}`;
 }
 
 /** A frase que a professora recebe de volta no WhatsApp. */
