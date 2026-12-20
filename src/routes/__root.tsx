@@ -366,13 +366,14 @@ function RootComponent() {
         <RouteTracker />
         <GlobalClickTracker />
         {/* Ordem dos providers (externo → interno):
-          1. SofiaContextProvider     — contexto base (rota, turma, aluno)
-          2. SofiaUserDataProvider    — dados do usuário (depende do contexto base)
+          1. SofiaUserDataProvider    — dados do usuário (turmas, alunos, agenda)
+          2. SofiaContextProvider     — contexto da Sofia (rota, turma, aluno); LÊ os dados do
+                                        usuário, por isso precisa ficar dentro do provider acima
           3. SofiaNotificationsProvider — notificações (depende do user data)
           4. SofiaProvider            — chat Sofia (consome todos os anteriores)
           Componentes filhos sempre dentro dos providers que eles consomem. */}
-        <SofiaContextProvider>
-          <SofiaUserDataProvider>
+        <SofiaUserDataProvider>
+          <SofiaContextProvider>
             <SofiaNotificationsProvider>
               <SofiaProvider>
                 <CreditosGateProvider>
@@ -392,8 +393,8 @@ function RootComponent() {
                 <Toaster position="top-right" richColors />
               </SofiaProvider>
             </SofiaNotificationsProvider>
-          </SofiaUserDataProvider>
-        </SofiaContextProvider>
+          </SofiaContextProvider>
+        </SofiaUserDataProvider>
       </QueryClientProvider>
     </RootErrorBoundary>
   );

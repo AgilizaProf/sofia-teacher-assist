@@ -38,6 +38,13 @@ function temporal(): SofiaContext["temporal"] {
 // ----- React context -----
 const Ctx = createContext<SofiaContext | null>(null);
 
+/** Com várias turmas: o nível só vale se todas forem do mesmo nível. */
+function nivelComum(turmas: Array<{ nome: string; ano?: string | null }>) {
+  const niveis = turmas.map((t) => inferirNivelEnsino(t.ano) ?? inferirNivelEnsino(t.nome));
+  if (!niveis.length || niveis.some((n) => !n)) return null;
+  return niveis.every((n) => n === niveis[0]) ? niveis[0] : null;
+}
+
 export function SofiaContextProvider({ children }: { children: React.ReactNode }) {
   const loc = useLocation();
   const route = routeKeyOf(loc.pathname);
@@ -184,8 +191,9 @@ export function SofiaContextProvider({ children }: { children: React.ReactNode }
     const alunos = userData.alunos;
     const alunosPCD = userData.alunosPCD;
 
-    // Turma atual: primeira turma cadastrada (ou null)
-    const primeiraTurma = turmas[0] ?? null;
+    // Turma em foco: só quando a professora tem uma única turma. Com várias,
+    // não dá para adivinhar de qual ela está falando.
+    const primeiraTurma = turmas.length === 1 ? turmas[0] : null;
     const turma_atual = primeiraTurma
       ? {
           id: primeiraTurma.id,
@@ -201,7 +209,7 @@ export function SofiaContextProvider({ children }: { children: React.ReactNode }
         ?? inferirNivelEnsino(turma_atual.nome)
         ?? inferirNivelEnsino(etapaEnsino)
         ?? (etapaEnsino || null)
-      : inferirNivelEnsino(etapaEnsino) ?? (etapaEnsino || null);
+      : nivelComum(turmas) ?? inferirNivelEnsino(etapaEnsino) ?? (etapaEnsino || null);
 
     // Todos alunos PCD com nome e condição
     const todos_alunos_pcd = alunosPCD.map((a) => ({

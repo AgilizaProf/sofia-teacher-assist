@@ -164,6 +164,7 @@ function useRouteContext() {
     const nivel =
       inferirNivelEnsino(turma?.ano) ??
       inferirNivelEnsino(turma?.nome) ??
+      sofia?.entity?.nivel_ensino ??
       inferirNivelEnsino(etapaPerfil) ??
       (etapaPerfil && etapaPerfil.trim() ? etapaPerfil.trim() : null);
     const ds = sofia?.dataState;
@@ -180,7 +181,11 @@ function useRouteContext() {
       linhas.push(
         `Turma em foco: ${turma.nome}${turma.ano ? ` (${turma.ano})` : ""} — ${turma.total_alunos ?? 0} aluno(s).`,
       );
-    } else if (!ds || ds.turmas_count === 0) {
+    } else if (ds && ds.turmas_count > 1) {
+      linhas.push(
+        "Há mais de uma turma: se o pedido não disser de qual turma ou ano é, pergunte antes de produzir.",
+      );
+    } else if (ds && ds.turmas_count === 0 && sofia?.user?.carregado) {
       linhas.push("Turma atual: NENHUMA cadastrada ainda.");
     }
 
