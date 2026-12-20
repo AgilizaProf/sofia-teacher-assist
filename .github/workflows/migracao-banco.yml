@@ -190,6 +190,66 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Virada: troca só os DADOS do banco novo pelos da cópia mais recente do
+      # Lovable. A estrutura, as regras e as tabelas que só existem no banco novo
+      # (WhatsApp) ficam como estão. Tudo numa transação: se uma linha falhar,
+      # nada muda. "ensaio" faz tudo e desfaz no fim (rollback), só para conferir.
+      - name: Atualiza os dados com a cópia nova (virada)
+        run: |
+          pedido=$(cat .github/migracao/pedido.txt)
+          case "$pedido" in atualizar*) fim="commit;";; ensaio*) fim="rollback;";; *) echo "Pedido: $pedido (sem atualizar dados)"; exit 0;; esac
+          : > /tmp/tabs.txt; : > /tmp/avisos.txt
+          grep ' TABLE DATA ' /tmp/toc.txt | awk '{print $6"."$7}' | sort | while read t; do
+            case "$t" in
+              # A janela de manutenção do site antigo não vem: bloquearia o site novo.
+              public.maintenance_windows) echo "de fora de propósito: $t" >> /tmp/avisos.txt; continue;;
+              public.*|auth.users|auth.identities) ;;
+              *) continue;;
+            esac
+            if [ "$(psql -tAc "select to_regclass('$t') is not null")" = "t" ]; then echo "$t" >> /tmp/tabs.txt
+            else echo "NAO EXISTE no banco novo (dados não copiados): $t" >> /tmp/avisos.txt; fi
+          done
+          # Itens da cópia: dados das tabelas escolhidas e o valor das sequências de public.
+          awk 'NR==FNR {ok[$1]=1; next}
+               /^;/ {next}
+               $4=="TABLE" && $5=="DATA" && (($6"."$7) in ok) {print; next}
+               $4=="SEQUENCE" && $5=="SET" && $6=="public" {print}' /tmp/tabs.txt /tmp/toc.txt > /tmp/dados.list
+          # Sem as linhas \restrict/\unrestrict (pg_restore novo), que não cabem dentro de outro script.
+          pg_restore --no-owner -L /tmp/dados.list -f - /tmp/banco.backup | grep -vE '^\\(un)?restrict' > /tmp/dados.sql
+          {
+            echo "\\set ON_ERROR_STOP on"
+            echo "begin;"
+            echo "set local session_replication_role = replica;"
+            echo "set local statement_timeout = 0;"
+            # Guarda como estava antes, para poder voltar atrás.
+            echo "drop schema if exists antes_virada cascade;"
+            echo "create schema antes_virada;"
+            echo "revoke all on schema antes_virada from public, anon, authenticated;"
+            while read t; do
+              echo "create table antes_virada.\"${t%%.*}__${t#*.}\" as table ${t%%.*}.\"${t#*.}\";"
+            done < /tmp/tabs.txt
+            while read t; do echo "delete from ${t%%.*}.\"${t#*.}\";"; done < /tmp/tabs.txt
+            echo "\\i /tmp/dados.sql"
+            echo "\\echo == linhas depois da carga =="
+            while read t; do echo "select '${t}' as tabela, count(*) as linhas from ${t%%.*}.\"${t#*.}\";"; done < /tmp/tabs.txt
+            echo "$fim"
+          } > /tmp/virada.sql
+          psql -q -tA -F ' ' -f /tmp/virada.sql > /tmp/virada.out 2> /tmp/virada.err && r="ok ($fim)" || r="FALHOU (nada mudou)"
+          {
+            echo '## Atualização dos dados'
+            echo '```'
+            echo "pedido: $pedido"
+            echo "resultado: $r"
+            echo "tabelas trocadas: $(wc -l < /tmp/tabs.txt)"
+            cat /tmp/avisos.txt
+            echo "== erros (cortados, sem dados) =="
+            grep -iE 'error|erro' /tmp/virada.err | cut -c1-200 | head -20
+            echo "== linhas por tabela depois da carga =="
+            grep -E '^(public|auth)\.' /tmp/virada.out | head -80
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$r" in ok*) ;; *) exit 1;; esac
+
       - name: Confere tabela por tabela (cópia x banco novo)
         run: |
           {

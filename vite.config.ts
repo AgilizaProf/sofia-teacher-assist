@@ -14,8 +14,9 @@ import { nitro } from "nitro/vite";
  * Os dois geram a mesma saída (.output, preset cloudflare-module).
  */
 /**
- * Versão de teste: quando a Cloudflare monta o ramo da migração, o app usa o
- * Supabase novo (sem Lovable). O ramo main continua igual, com o Lovable.
+ * Quando a Cloudflare monta o ramo main (site oficial, desde a virada de
+ * 20/12/2026) ou o ramo da migração (versão de teste), o app usa o Supabase
+ * próprio, sem Lovable. Fora da Cloudflare (Lovable, computador local) nada muda.
  * A chave abaixo é a pública (anon), a mesma que vai no navegador.
  */
 const RAMO_DE_TESTE = "claude/project-thread-lls3io";
@@ -26,7 +27,9 @@ const SUPABASE_NOVO = {
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdqZnRyb2RsbXR0dXl2cW5mdG91Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzOTU1NjMsImV4cCI6MjA5NDk3MTU2M30.rlWzug9P07_j7eMnfIe1L8pz2XmIYDNH6J8JOC5Jono",
 };
 const GOOGLE_CLIENT_ID = "955686224145-2i3ogpognn86t4u045l4nv0d7t9kgt7k.apps.googleusercontent.com";
-const versaoDeTeste = process.env.WORKERS_CI_BRANCH === RAMO_DE_TESTE;
+const RAMO_OFICIAL = "main";
+const versaoDeTeste =
+  process.env.WORKERS_CI_BRANCH === RAMO_DE_TESTE || process.env.WORKERS_CI_BRANCH === RAMO_OFICIAL;
 if (versaoDeTeste) {
   process.env.VITE_SUPABASE_URL = SUPABASE_NOVO.url;
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY = SUPABASE_NOVO.chavePublica;
@@ -61,7 +64,7 @@ const configPropria = defineViteConfig(({ mode }) => {
         cloudflare: {
           nodeCompat: true,
           deployConfig: true,
-          // Na versão de teste, o servidor também aponta para o Supabase novo.
+          // Na Cloudflare, o servidor também aponta para o Supabase próprio.
           ...(versaoDeTeste && {
             wrangler: {
               vars: {

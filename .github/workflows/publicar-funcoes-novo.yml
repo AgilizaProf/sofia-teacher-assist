@@ -5,7 +5,7 @@ name: Publica as funcoes no Supabase novo (migracao)
 # (gjftrodlmttuyvqnftou), que ainda é só de teste. Não toca no Lovable.
 on:
   push:
-    branches: [claude/project-thread-lls3io]
+    branches: [claude/project-thread-lls3io, main]
     paths: [".github/migracao/publicar.txt"]
 
 jobs:
