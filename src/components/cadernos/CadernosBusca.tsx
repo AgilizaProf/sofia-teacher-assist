@@ -163,14 +163,14 @@ export function CadernosBusca() {
       )}
       {!cat && !erro && (q || ano || comp) && <p className="cb-res">Carregando os cadernos…</p>}
 
-      {res && res.atividades.length === 0 && res.cadernos.length === 0 && (
+      {res && res.atividades.length === 0 && (
         <div className="cb-vazio">
           Nada encontrado para <b>{q || [ano, comp].filter(Boolean).join(" · ")}</b>. Tente outra
           palavra, só o código da BNCC (ex.: EF03MA09) ou tire o filtro de ano.
         </div>
       )}
 
-      {res && (res.atividades.length > 0 || res.cadernos.length > 0) && (
+      {res && res.atividades.length > 0 && (
         <>
           <p className="cb-res" aria-live="polite">
             <b>{res.atividades.length}</b>{" "}
@@ -201,17 +201,6 @@ export function CadernosBusca() {
                   Mostrar mais {Math.min(PASSO, res.atividades.length - limite)}
                 </button>
               )}
-            </>
-          )}
-
-          {res.cadernos.length > 0 && (
-            <>
-              <h2 className="cb-h2">Cadernos completos</h2>
-              <div className="cb-cads">
-                {res.cadernos.map((c) => (
-                  <CartaoCaderno key={c.arquivo} c={c} abrindo={abrindo} onAbrir={abrir} />
-                ))}
-              </div>
             </>
           )}
         </>
@@ -295,37 +284,5 @@ function CartaoAtividade(props: {
         })}
       </div>
     </article>
-  );
-}
-
-function CartaoCaderno(props: {
-  c: CadernoCatalogo;
-  abrindo: string | null;
-  onAbrir: (arquivo: string, pagina: number | null, chave: string) => void;
-}) {
-  const { c, abrindo, onAbrir } = props;
-  const chave = `${c.arquivo}#inteiro`;
-  const mb = (c.tamanho / 1048576).toFixed(c.tamanho > 10485760 ? 0 : 1).replace(".", ",");
-  return (
-    <div className="cb-cad">
-      <span>
-        {nomeCaderno(c)}
-        <small>
-          {c.fichas.length
-            ? `${c.fichas.length} ${c.tipo === "jogos" ? "jogos" : "fichas"} · `
-            : ""}
-          {c.paginas ? `${c.paginas} páginas · ` : ""}
-          {mb} MB
-        </small>
-      </span>
-      <button
-        type="button"
-        className="cb-pdf"
-        disabled={abrindo === chave}
-        onClick={() => onAbrir(c.arquivo, null, chave)}
-      >
-        {abrindo === chave ? "Abrindo…" : "Abrir PDF"}
-      </button>
-    </div>
   );
 }
