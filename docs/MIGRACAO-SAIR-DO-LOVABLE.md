@@ -21,6 +21,9 @@ sugestões da Sofia já usam o Google direto quando `GOOGLE_API_KEY` existe.
 
 - Build: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID`
   apontando para o Supabase novo, `VITE_OAUTH_DIRECT=true`, `BUILD_SEM_LOVABLE=1`.
+  Também `VITE_GOOGLE_CLIENT_ID` (ID público do cliente OAuth do Google): liga o botão oficial
+  do Google na própria página, para a tela do Google não mostrar o endereço do Supabase.
+  A origem `https://agilizaprof.app.br` já está autorizada no cliente do Google Cloud.
 - `wrangler.jsonc`: trocar `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e os `VITE_*` para o projeto novo.
 - Secrets do worker: `SUPABASE_SERVICE_ROLE_KEY` (do projeto novo), `AI_PROVIDER=google`,
   `GOOGLE_API_KEY`, `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `AI_MONTHLY_LIMIT_BRL`,
