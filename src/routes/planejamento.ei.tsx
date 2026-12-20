@@ -5,6 +5,6 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 // caem direto nele.
 export const Route = createFileRoute("/planejamento/ei")({
   beforeLoad: () => {
-    throw redirect({ to: "/planejamento", search: { m: "atv", ei: "1" } as never });
+    throw redirect({ to: "/planejamento", search: { m: "atv" } as never });
   },
 });

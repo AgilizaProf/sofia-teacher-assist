@@ -74,3 +74,63 @@ describe("catálogo dos cadernos", () => {
     expect(cadernosLiberados(new Date("2027-03-13T00:00:00-03:00"))).toBe(true);
   });
 });
+
+import { pedeAtividade, sugerirParaConversa } from "./catalogo";
+
+describe("atividade pronta dentro da conversa com a Sofia", () => {
+  it("acha fichas quando a professora pede do jeito dela", () => {
+    const r = sugerirParaConversa(cat, "Crie uma atividade de frações para o 4º ano");
+    expect(r.length).toBeGreaterThan(0);
+    expect(r.every((a) => a.ano === "4º ano")).toBe(true);
+    expect(r[0].titulo.toLowerCase()).toContain("fraç");
+  });
+  it("acha pelo código da BNCC", () => {
+    const r = sugerirParaConversa(cat, "preciso trabalhar a EF03CI01");
+    expect(r.length).toBeGreaterThan(0);
+    expect(r[0].habilidades).toContain("EF03CI01");
+  });
+  it("não oferece nada quando a conversa não é sobre atividade", () => {
+    expect(pedeAtividade("como escrevo um parecer para um aluno com TDAH?")).toBe(false);
+    expect(sugerirParaConversa(cat, "como escrevo um parecer para um aluno com TDAH?")).toEqual([]);
+    expect(sugerirParaConversa(cat, "quero uma atividade")).toEqual([]);
+  });
+});
+
+import { fichasDasAtividades, sugestoesDaConversa } from "./catalogo";
+
+describe("atividades prontas e parecidas na conversa", () => {
+  it("separa as prontas das parecidas, sem repetir", () => {
+    const r = sugestoesDaConversa(cat, "atividade de frações 4º ano");
+    expect(r.prontas.length).toBeGreaterThan(0);
+    const chaves = new Set(r.prontas.map((a) => a.chave));
+    expect(r.parecidas.every((a) => !chaves.has(a.chave))).toBe(true);
+  });
+  it("imprimir tudo leva todos os cadernos da atividade", () => {
+    const r = sugestoesDaConversa(cat, "atividade de frações 4º ano");
+    const a = r.prontas[0];
+    const fichas = fichasDasAtividades([a]);
+    expect(fichas.length).toBe(a.pdfs.length);
+    expect(a.pdfs.map((p) => p.tipo)).toEqual(
+      expect.arrayContaining(["atividades", "conceito", "fixacao", "pcd", "caderno_professor"]),
+    );
+  });
+});
+
+describe("pedido de atividade escrito sem a palavra atividade", () => {
+  it("vale com verbo de pedir ou só com o assunto e o ano", () => {
+    expect(pedeAtividade("quero algo sobre frações para o 4º ano")).toBe(true);
+    expect(pedeAtividade("frações 4º ano")).toBe(true);
+    expect(pedeAtividade("me dá uma sugestão de ciclo da água")).toBe(true);
+    expect(sugerirParaConversa(cat, "frações 4º ano").length).toBeGreaterThan(0);
+    expect(
+      sugerirParaConversa(cat, "quero algo sobre frações para o 4º ano").length,
+    ).toBeGreaterThan(0);
+  });
+  it("não confunde com parecer, plano, prova ou pergunta", () => {
+    expect(pedeAtividade("quero um parecer do Bento do 4º ano")).toBe(false);
+    expect(pedeAtividade("crie um plano de aula de frações")).toBe(false);
+    expect(pedeAtividade("preciso de uma prova do 5º ano")).toBe(false);
+    expect(pedeAtividade("o que cai no 4º ano?")).toBe(false);
+    expect(pedeAtividade("bom dia")).toBe(false);
+  });
+});

@@ -13,6 +13,7 @@ import { descricaoDoc } from "@/lib/creditos/consume";
 import { acumularTempo } from "@/lib/tempo/acumular";
 import { CUSTOS } from "@/lib/creditos/policy";
 import { useCreditosGate } from "@/lib/creditos/CreditosGate";
+import { registrosComCelular, useAnotacoesCelular } from "@/lib/whatsapp/anotacoes";
 import { peiPartesPreenchidas, peiTemConteudo, PEI_TOTAL_PARTES, type PEIData } from "@/components/inclusao/PEIFormModal";
 
 type Student = {
@@ -88,6 +89,8 @@ export function PeiPdi() {
     return [...pcd, ...(Array.isArray(legado) ? legado : []).filter((s) => s?.name && !nomes.has(s.name.trim().toLowerCase()))];
   }, [doBanco, legado]);
   const [regByStudent] = usePersistentState<Record<string, Array<{ when?: string; cat?: string; body?: string }>>>("inc_reg", {});
+  // Anotações que chegaram pelo WhatsApp: entram junto com os registros do aluno.
+  const anotacoesCelular = useAnotacoesCelular();
   const [anamByStudent] = usePersistentState<Record<string, unknown[]>>("inc_anam", {});
   const [anamObsGeralByStudent] = usePersistentState<Record<string, string>>("inc_anam_obs_geral", {});
   const [peiByStudent] = usePersistentState<Record<string, Record<string, unknown>>>("inc_pei", {});
@@ -164,7 +167,7 @@ export function PeiPdi() {
       laudo: aluno.cid ? `CID: ${aluno.cid}` : "",
       bimestre,
       contexto_adicional: contexto,
-      registros: (regByStudent[aluno.id] || []).slice(0, 60).map((r) => ({
+      registros: registrosComCelular(regByStudent[aluno.id], anotacoesCelular, aluno.id, aluno.name).slice(0, 60).map((r) => ({
         when: r.when, cat: r.cat, body: r.body,
       })),
       anamneseResumo: (() => {

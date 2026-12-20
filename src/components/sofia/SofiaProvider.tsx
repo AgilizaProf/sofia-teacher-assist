@@ -1,3 +1,5 @@
+import { semBlocoContexto } from "@/lib/sofia/textoVisivel";
+import { contextoDoPedido } from "@/lib/sofia/contextoDoPedido";
 import React, {
   createContext,
   useCallback,
@@ -162,6 +164,7 @@ function useRouteContext() {
     const nivel =
       inferirNivelEnsino(turma?.ano) ??
       inferirNivelEnsino(turma?.nome) ??
+      sofia?.entity?.nivel_ensino ??
       inferirNivelEnsino(etapaPerfil) ??
       (etapaPerfil && etapaPerfil.trim() ? etapaPerfil.trim() : null);
     const ds = sofia?.dataState;
@@ -178,7 +181,11 @@ function useRouteContext() {
       linhas.push(
         `Turma em foco: ${turma.nome}${turma.ano ? ` (${turma.ano})` : ""} — ${turma.total_alunos ?? 0} aluno(s).`,
       );
-    } else if (!ds || ds.turmas_count === 0) {
+    } else if (ds && ds.turmas_count > 1) {
+      linhas.push(
+        "Há mais de uma turma: se o pedido não disser de qual turma ou ano é, pergunte antes de produzir.",
+      );
+    } else if (ds && ds.turmas_count === 0 && sofia?.user?.carregado) {
       linhas.push("Turma atual: NENHUMA cadastrada ainda.");
     }
 
@@ -478,8 +485,14 @@ export function SofiaProvider({ children }: { children: React.ReactNode }) {
       // Compõe o routeContext com o marcador invisível, se houver.
       const marker = pendingRouteMarker.current;
       pendingRouteMarker.current = null;
-      const composedRouteContext = marker ? `${routeContext}\n${marker}` : routeContext;
+      const comMarcador = marker ? `${routeContext}\n${marker}` : routeContext;
       try {
+        // O que o pedido já diz (ano, etapa, assunto) vai na frente do contexto:
+        // a Sofia não pergunta o nível de novo e recebe a BNCC oficial do ano.
+        const doPedido = await contextoDoPedido(
+          next.filter((m) => m.role === "user").map((m) => semBlocoContexto(m.content)),
+        ).catch(() => "");
+        const composedRouteContext = doPedido ? `${doPedido}\n${comMarcador}` : comMarcador;
         const stream = await askSofia({
           data: {
             conversationId: conversationId ?? undefined,

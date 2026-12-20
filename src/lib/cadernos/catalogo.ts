@@ -374,6 +374,190 @@ export function buscarNoCatalogo(
 }
 
 // ---------------------------------------------------------------------------
+// Sugestão dentro da conversa com a Sofia: a professora escreve do jeito dela
+// ("crie uma atividade de frações para o 4º ano") e daqui saem as fichas
+// prontas que combinam. Não usa IA.
+
+const PEDE_ATIVIDADE =
+  /atividade|exerc[ií]cio|ficha|folh(a|inha)|tarefa|imprim|caderno|li[çc][ãa]o de casa/i;
+
+const PALAVRAS_DE_PEDIDO = new Set([
+  "crie",
+  "criar",
+  "cria",
+  "faca",
+  "fazer",
+  "faz",
+  "quero",
+  "queria",
+  "preciso",
+  "gere",
+  "gerar",
+  "monte",
+  "montar",
+  "sugira",
+  "sugerir",
+  "sugestao",
+  "sugestoes",
+  "manda",
+  "mande",
+  "pode",
+  "poderia",
+  "sobre",
+  "minha",
+  "meu",
+  "meus",
+  "minhas",
+  "turma",
+  "turmas",
+  "aluno",
+  "alunos",
+  "aula",
+  "aulas",
+  "pronta",
+  "pronto",
+  "prontas",
+  "imprimir",
+  "impressao",
+  "favor",
+  "pra",
+  "tema",
+  "assunto",
+  "exercicio",
+  "exercicios",
+  "tarefa",
+  "tarefas",
+  "folha",
+  "folhas",
+  "licao",
+  "casa",
+  "sala",
+  "trabalhar",
+  "ensinar",
+  "ola",
+  "oi",
+  "sofia",
+  "ajuda",
+  "ajudar",
+  "voce",
+  "tem",
+  "algum",
+  "alguma",
+  "bem",
+  "legal",
+  "simples",
+  "facil",
+  "dificil",
+  "hoje",
+  "amanha",
+  "semana",
+  "criancas",
+  "crianca",
+]);
+
+// Pedidos que são de outra parte do app: não oferecem ficha pronta.
+const PEDE_OUTRA_COISA =
+  /parecer|\bpei\b|\bpdi\b|relat[oó]rio|planej|plano de aula|\bprovas?\b|simulado|\bjogos?\b|reuni[aã]o|agenda|bilhete|recado/i;
+const VERBO_DE_PEDIR =
+  /\b(quero|queria|preciso|precisava|crie|criar|cria|monte|montar|monta|fa[çc]a|gere|gerar|sugira|sugest[aã]o|sugest[oõ]es|me d[aáê]|me manda|me mande|tem algo|tem alguma)\b/i;
+
+/**
+ * A mensagem parece um pedido de atividade? Vale com a palavra ("atividade",
+ * "exercício", "ficha"…), com um código da BNCC, com um verbo de pedir ("quero
+ * algo sobre frações") ou quando é só o assunto e o ano ("frações 5º ano").
+ */
+export function pedeAtividade(texto: string): boolean {
+  if (PEDE_ATIVIDADE.test(texto) || codigosBncc(texto).length > 0) return true;
+  if (PEDE_OUTRA_COISA.test(texto)) return false;
+  if (VERBO_DE_PEDIR.test(texto)) return true;
+  const palavras = texto.trim().split(/\s+/).filter(Boolean);
+  return palavras.length <= 8 && !/[?]/.test(texto) && anoDoTexto(texto) !== null;
+}
+
+/** Fichas prontas que combinam com o que a professora escreveu para a Sofia. */
+export function sugerirParaConversa(cat: Catalogo, texto: string, max = 4): Atividade[] {
+  if (!pedeAtividade(texto)) return [];
+  const codigos = codigosBncc(texto);
+  const ano = anoDoTexto(texto);
+  const componente = componenteDoTexto(texto);
+  let resto = norm(texto)
+    .replace(/\b(?:ef|ei)\d{2}[a-z]{2}\d{2}\b/g, " ")
+    .replace(/\b[1-5]\s*[ºo°]?\s*ano\b|\b(primeiro|segundo|terceiro|quarto|quinto)\s+ano\b/g, " ")
+    .replace(/educacao infantil/g, " ");
+  if (componente) {
+    for (const [k, v] of Object.entries(COMPONENTES_SINONIMOS)) {
+      if (v === componente) resto = ` ${resto} `.replace(new RegExp(` ${k} `, "g"), " ");
+    }
+  }
+  const termos = [
+    ...new Set(
+      resto
+        .split(/[^a-z0-9]+/)
+        .filter((p) => p.length > 2 && !PALAVRAS_VAZIAS.has(p) && !PALAVRAS_DE_PEDIDO.has(p))
+        .map(raiz),
+    ),
+  ];
+  if (!codigos.length && !termos.length) return [];
+
+  const achadas: Array<{ a: Atividade; pontos: number }> = [];
+  for (const a of atividadesDoCatalogo(cat)) {
+    if (ano && a.ano !== ano) continue;
+    if (componente && a.componente !== componente) continue;
+    let pontos = 0;
+    pontos += 10 * a.habilidades.filter((h) => codigos.includes(h)).length;
+    const tit = raizes(a.titulo);
+    const tema = raizes(a.tema ?? "");
+    for (const t of termos) {
+      if (temTermo(tit, t)) pontos += 5;
+      else if (temTermo(tema, t)) pontos += 3;
+    }
+    if (pontos > 0) achadas.push({ a, pontos });
+  }
+  achadas.sort(
+    (x, y) =>
+      y.pontos - x.pontos ||
+      Number(x.a.componente === "Jogos") - Number(y.a.componente === "Jogos") ||
+      x.a.ano.localeCompare(y.a.ano) ||
+      x.a.n - y.a.n,
+  );
+  return achadas.slice(0, max).map((x) => x.a);
+}
+
+/**
+ * Para a conversa: as fichas que batem com o pedido e, separadas, as parecidas
+ * (mesma habilidade da BNCC, ou do mesmo ano e disciplina com o assunto no
+ * texto oficial da habilidade). As parecidas aparecem sinalizadas na tela.
+ */
+export function sugestoesDaConversa(
+  cat: Catalogo,
+  texto: string,
+): { prontas: Atividade[]; parecidas: Atividade[] } {
+  const prontas = sugerirParaConversa(cat, texto, 4);
+  if (!prontas.length) return { prontas, parecidas: [] };
+  const jaTem = new Set(prontas.map((a) => a.chave));
+  const codigos = new Set(prontas.flatMap((a) => a.habilidades));
+  const grupos = new Set(prontas.map((a) => `${a.ano}|${a.componente}`));
+  const termos = raizes(prontas[0].titulo).filter((t) => t.length > 3 && !PALAVRAS_VAZIAS.has(t));
+  const achadas: Array<{ a: Atividade; pontos: number }> = [];
+  for (const a of atividadesDoCatalogo(cat)) {
+    if (jaTem.has(a.chave) || a.componente === "Jogos") continue;
+    let pontos = 10 * a.habilidades.filter((h) => codigos.has(h)).length;
+    if (grupos.has(`${a.ano}|${a.componente}`)) {
+      const desc = raizes(a.habilidades.map((h) => cat.bncc[h] ?? "").join(" "));
+      const tit = raizes(a.titulo);
+      for (const t of termos) {
+        if (temTermo(tit, t)) pontos += 4;
+        else if (temTermo(desc, t)) pontos += 2;
+      }
+    }
+    // Só entra quem divide a habilidade ou tem o assunto no título (4 pontos ou mais).
+    if (pontos >= 4) achadas.push({ a, pontos });
+  }
+  achadas.sort((x, y) => y.pontos - x.pontos || x.a.ano.localeCompare(y.a.ano) || x.a.n - y.a.n);
+  return { prontas, parecidas: achadas.slice(0, 4).map((x) => x.a) };
+}
+
+// ---------------------------------------------------------------------------
 // Sugestão para o Planejamento (bloco "Atividades em folha")
 
 const CAMPOS_EI: Array<[string, string]> = [
@@ -412,25 +596,129 @@ export function atividadesParaPlano(
 }
 
 // ---------------------------------------------------------------------------
-// Abrir o PDF (link temporário do Storage, já na página da ficha)
+// Abrir o PDF.
+// Ficha: a função abrir-ficha devolve um PDF só com as páginas daquela ficha.
+// Caderno inteiro (sem página): link temporário do Storage.
 
-export async function urlDoPdf(arquivo: string, pagina?: number | null): Promise<string> {
+export async function urlDoPdf(arquivo: string): Promise<string> {
   const { data, error } = await supabase.storage
     .from(CADERNOS_BUCKET)
     .createSignedUrl(arquivo, 60 * 60);
   if (error || !data?.signedUrl) throw new Error(error?.message || "Não foi possível abrir o PDF.");
-  return pagina ? `${data.signedUrl}#page=${pagina}` : data.signedUrl;
+  return data.signedUrl;
 }
 
-/** Abre o PDF numa aba nova. A aba abre antes do pedido para o navegador não bloquear. */
+/** Endereço (só neste aparelho) de um PDF com apenas as páginas da ficha. */
+export async function urlDaFicha(arquivo: string, pagina: number): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("abrir-ficha", {
+    body: { arquivo, pagina },
+  });
+  if (error) throw error;
+  if (!(data instanceof Blob)) throw new Error("Não foi possível abrir a ficha.");
+  const url = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
+  // Libera a memória depois; a aba já carregou o PDF bem antes disso.
+  setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+  return url;
+}
+
+/**
+ * Abre numa aba nova: com página, só a ficha; sem página, o caderno inteiro.
+ * A aba abre antes do pedido para o navegador não bloquear.
+ */
 export async function abrirPdf(arquivo: string, pagina?: number | null): Promise<void> {
   const aba = typeof window !== "undefined" ? window.open("", "_blank") : null;
   try {
-    const url = await urlDoPdf(arquivo, pagina);
+    const url = pagina ? await urlDaFicha(arquivo, pagina) : await urlDoPdf(arquivo);
     if (aba) aba.location.href = url;
     else window.location.href = url;
   } catch (e) {
     aba?.close();
     throw e;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Várias fichas em um PDF só (conceito, atividade, fixação, adaptado, caderno
+// do professor e aprofundamento da mesma atividade, ou várias atividades):
+// a professora manda imprimir tudo de uma vez.
+
+export type FichaParaJuntar = { arquivo: string; pagina: number };
+
+async function bytesDaFicha(f: FichaParaJuntar): Promise<ArrayBuffer> {
+  const { data, error } = await supabase.functions.invoke("abrir-ficha", {
+    body: { arquivo: f.arquivo, pagina: f.pagina },
+  });
+  if (error) throw error;
+  if (!(data instanceof Blob)) throw new Error("Não foi possível abrir a ficha.");
+  return data.arrayBuffer();
+}
+
+/** Baixa as fichas (3 por vez), junta na ordem dada e devolve o endereço do PDF. */
+export async function urlDeVariasFichas(
+  fichas: FichaParaJuntar[],
+  aoAvancar?: (prontas: number, total: number) => void,
+): Promise<string> {
+  const unicas = fichas.filter(
+    (f, i) => fichas.findIndex((g) => g.arquivo === f.arquivo && g.pagina === f.pagina) === i,
+  );
+  if (!unicas.length) throw new Error("Nenhuma ficha escolhida.");
+  const partes: ArrayBuffer[] = new Array(unicas.length);
+  let proxima = 0;
+  let prontas = 0;
+  const trabalhar = async () => {
+    while (proxima < unicas.length) {
+      const i = proxima++;
+      partes[i] = await bytesDaFicha(unicas[i]);
+      aoAvancar?.(++prontas, unicas.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, unicas.length) }, trabalhar));
+
+  const { PDFDocument } = await import("pdf-lib");
+  const tudo = await PDFDocument.create();
+  for (const parte of partes) {
+    const doc = await PDFDocument.load(parte, { updateMetadata: false });
+    for (const pg of await tudo.copyPages(doc, doc.getPageIndices())) tudo.addPage(pg);
+  }
+  tudo.setTitle("Atividades AgilizaProf");
+  const bytes = await tudo.save();
+  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/pdf" }));
+  setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+  return url;
+}
+
+/** Abre as fichas juntas numa aba nova, já chamando a impressão quando o navegador deixa. */
+export async function imprimirVariasFichas(
+  fichas: FichaParaJuntar[],
+  aoAvancar?: (prontas: number, total: number) => void,
+): Promise<void> {
+  const aba = typeof window !== "undefined" ? window.open("", "_blank") : null;
+  try {
+    if (aba) {
+      aba.document.title = "Preparando as fichas…";
+      aba.document.body.innerHTML =
+        '<p style="font-family:sans-serif;font-size:18px;padding:32px">Preparando as fichas para imprimir. Aguarde um instante…</p>';
+    }
+    const url = await urlDeVariasFichas(fichas, aoAvancar);
+    if (aba) {
+      aba.location.href = url;
+      setTimeout(() => {
+        try {
+          aba.print();
+        } catch {
+          // Alguns navegadores não deixam: a professora usa o botão de imprimir do PDF.
+        }
+      }, 1800);
+    } else window.location.href = url;
+  } catch (e) {
+    aba?.close();
+    throw e;
+  }
+}
+
+/** Todas as fichas (de todos os tipos) de uma lista de atividades, na ordem. */
+export function fichasDasAtividades(atividades: Atividade[]): FichaParaJuntar[] {
+  return atividades.flatMap((a) =>
+    a.pdfs.filter((p) => p.pagina).map((p) => ({ arquivo: p.arquivo, pagina: p.pagina as number })),
+  );
 }

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   abrirPdf,
+  fichasDasAtividades,
+  imprimirVariasFichas,
   buscarNoCatalogo,
   carregarCatalogo,
   nomeCaderno,
@@ -58,6 +60,7 @@ const css = `
 .cb-pdf:hover{background:var(--pn-mint,#CDEFE2);}
 .cb-pdf.prim{background:var(--pn-green);color:#fff;}
 .cb-pdf.prim small{color:#e6fff4;}
+.cb-pdf.tudo{background:var(--pn-ink);color:#fff;}
 .cb-pdf[disabled]{opacity:.6;cursor:wait;}
 .cb-cads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
 .cb-cad{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--pn-surface);border:1.5px solid var(--pn-line);border-radius:12px;padding:10px 12px;font-size:14.5px;}
@@ -160,14 +163,14 @@ export function CadernosBusca() {
       )}
       {!cat && !erro && (q || ano || comp) && <p className="cb-res">Carregando os cadernos…</p>}
 
-      {res && res.atividades.length === 0 && res.cadernos.length === 0 && (
+      {res && res.atividades.length === 0 && (
         <div className="cb-vazio">
           Nada encontrado para <b>{q || [ano, comp].filter(Boolean).join(" · ")}</b>. Tente outra
           palavra, só o código da BNCC (ex.: EF03MA09) ou tire o filtro de ano.
         </div>
       )}
 
-      {res && (res.atividades.length > 0 || res.cadernos.length > 0) && (
+      {res && res.atividades.length > 0 && (
         <>
           <p className="cb-res" aria-live="polite">
             <b>{res.atividades.length}</b>{" "}
@@ -200,17 +203,6 @@ export function CadernosBusca() {
               )}
             </>
           )}
-
-          {res.cadernos.length > 0 && (
-            <>
-              <h2 className="cb-h2">Cadernos completos</h2>
-              <div className="cb-cads">
-                {res.cadernos.map((c) => (
-                  <CartaoCaderno key={c.arquivo} c={c} abrindo={abrindo} onAbrir={abrir} />
-                ))}
-              </div>
-            </>
-          )}
         </>
       )}
     </section>
@@ -231,6 +223,23 @@ function CartaoAtividade(props: {
         ? `Educação Infantil${a.tema ? ` · ${a.tema}` : ""}`
         : `${a.componente} · ${a.ano} · Ficha ${String(a.n).padStart(2, "0")}${a.tema ? ` · ${a.tema}` : ""}`;
   const desc = a.habilidades[0] ? cat.bncc[a.habilidades[0]] : "";
+  const juntaveis = fichasDasAtividades([a]);
+  const [juntando, setJuntando] = useState(false);
+  const [progresso, setProgresso] = useState("");
+  const imprimirTudo = async () => {
+    setJuntando(true);
+    setProgresso(`Preparando 0 de ${juntaveis.length}…`);
+    try {
+      await imprimirVariasFichas(juntaveis, (n, total) =>
+        setProgresso(`Preparando ${n} de ${total}…`),
+      );
+    } catch {
+      toast.error("Não consegui juntar as fichas agora. Tente de novo em instantes.");
+    } finally {
+      setJuntando(false);
+      setProgresso("");
+    }
+  };
   return (
     <article className="cb-at">
       <span className="cb-meta">{local}</span>
@@ -246,6 +255,17 @@ function CartaoAtividade(props: {
       )}
       {desc && <p className="cb-desc">{desc}</p>}
       <div className="cb-pdfs">
+        {juntaveis.length > 1 && (
+          <button
+            type="button"
+            className="cb-pdf tudo"
+            disabled={juntando || abrindo !== null}
+            onClick={imprimirTudo}
+            title="Junta todos os cadernos deste tópico em um PDF só"
+          >
+            {juntando ? progresso || "Preparando…" : "Imprimir tudo junto"}
+          </button>
+        )}
         {a.pdfs.map((p, i) => {
           const chave = `${p.arquivo}#${p.pagina}`;
           return (
@@ -253,48 +273,16 @@ function CartaoAtividade(props: {
               type="button"
               key={chave}
               className={"cb-pdf" + (i === 0 ? " prim" : "")}
-              disabled={abrindo === chave}
+              disabled={abrindo === chave || juntando}
               onClick={() => onAbrir(p.arquivo, p.pagina, chave)}
-              aria-label={`Abrir ${NOME_TIPO[p.tipo]}${p.pagina ? `, página ${p.pagina}` : ""}`}
+              aria-label={`Abrir a ficha: ${NOME_TIPO[p.tipo]}`}
             >
               {abrindo === chave ? "Abrindo…" : NOME_TIPO[p.tipo]}
-              {p.pagina && abrindo !== chave ? <small>p. {p.pagina}</small> : null}
+              {p.paginas > 1 && abrindo !== chave ? <small>{p.paginas} páginas</small> : null}
             </button>
           );
         })}
       </div>
     </article>
-  );
-}
-
-function CartaoCaderno(props: {
-  c: CadernoCatalogo;
-  abrindo: string | null;
-  onAbrir: (arquivo: string, pagina: number | null, chave: string) => void;
-}) {
-  const { c, abrindo, onAbrir } = props;
-  const chave = `${c.arquivo}#inteiro`;
-  const mb = (c.tamanho / 1048576).toFixed(c.tamanho > 10485760 ? 0 : 1).replace(".", ",");
-  return (
-    <div className="cb-cad">
-      <span>
-        {nomeCaderno(c)}
-        <small>
-          {c.fichas.length
-            ? `${c.fichas.length} ${c.tipo === "jogos" ? "jogos" : "fichas"} · `
-            : ""}
-          {c.paginas ? `${c.paginas} páginas · ` : ""}
-          {mb} MB
-        </small>
-      </span>
-      <button
-        type="button"
-        className="cb-pdf"
-        disabled={abrindo === chave}
-        onClick={() => onAbrir(c.arquivo, null, chave)}
-      >
-        {abrindo === chave ? "Abrindo…" : "Abrir PDF"}
-      </button>
-    </div>
   );
 }

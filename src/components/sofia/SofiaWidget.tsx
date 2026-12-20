@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { SofiaMarkdown } from "./SofiaMarkdown";
 import { useLocation, useNavigate } from "@tanstack/react-router";
+import { pedeAtividade } from "@/lib/cadernos/catalogo";
+import { guardarPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { useSofia } from "./SofiaProvider";
 import { useSofiaContext } from "@/lib/sofia/sofiaContext";
 import { parseQuickOptions, isFreeTextOption } from "@/lib/sofia/quickOptions";
@@ -185,11 +187,29 @@ export function SofiaWidget() {
     bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight, behavior: "smooth" });
   }, [s.messages, s.loading]);
 
+  // Pedido de atividade escrito na janelinha: abre a página da Sofia, que
+  // pergunta antes se a professora quer uma atividade pronta ou criar do zero.
+  const enviar = () => {
+    const texto = (s.draft ?? "").trim();
+    if (
+      texto &&
+      !s.busy &&
+      pedeAtividade(texto) &&
+      guardarPedidoPendente({ texto, envio: texto })
+    ) {
+      s.setDraft("");
+      s.setOpen(false);
+      navigate({ to: "/assistente" });
+      return;
+    }
+    s.send();
+  };
+
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     // No celular, Enter quebra a linha (o botão envia).
     if (e.key === "Enter" && !e.shiftKey && !isTouch) {
       e.preventDefault();
-      s.send();
+      enviar();
     }
   };
 
@@ -502,7 +522,7 @@ export function SofiaWidget() {
                     className="sofia-send"
                     aria-label="Enviar mensagem"
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => s.send()}
+                    onClick={enviar}
                     disabled={!s.draft.trim()}
                   >
                     <Send size={17} />

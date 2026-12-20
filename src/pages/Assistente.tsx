@@ -38,9 +38,22 @@ import { usePersistentState } from "@/lib/persist/usePersistentState";
 import { parseQuickOptions, isFreeTextOption } from "@/lib/sofia/quickOptions";
 import { textoParaCopiar } from "@/lib/sofia/markdownChat";
 import { lerAnexo, mensagemComAnexo, type Anexo } from "@/lib/sofia/anexoChat";
-import { baixarRespostaWord, imprimirResposta, tituloDaResposta } from "@/lib/sofia/exportarResposta";
+import {
+  baixarRespostaWord,
+  imprimirResposta,
+  tituloDaResposta,
+} from "@/lib/sofia/exportarResposta";
 import { guardarNaBiblioteca } from "@/lib/biblioteca";
 import { SofiaMarkdown } from "@/components/sofia/SofiaMarkdown";
+import { limparPedidoPendente, verPedidoPendente } from "@/lib/sofia/pedidoPendente";
+import { AtividadesProntasChat } from "@/components/cadernos/AtividadesProntasChat";
+import {
+  cadernosLiberados,
+  carregarCatalogo,
+  sugerirParaConversa,
+  type Catalogo,
+} from "@/lib/cadernos/catalogo";
+import { useIsAdmin } from "@/lib/admin/useIsAdmin";
 import { useDashClasses, useDashStudents, type LegacyDashStudent } from "@/hooks/useDashLegacyData";
 
 function fallbackCopy(texto: string) {
@@ -243,7 +256,45 @@ export function Assistente() {
       : ctx.temporal.periodo === "tarde"
         ? "Boa tarde"
         : "Boa noite";
-  const [collapsed, setCollapsed] = useState(false);
+  // O histórico começa fechado: a conversa ocupa a tela toda. Abre pelo botão.
+  const [collapsed, setCollapsed] = useState(true);
+  const adminCadernos = useIsAdmin();
+  const cadernosAbertos = cadernosLiberados() || (adminCadernos.ready && adminCadernos.isAdmin);
+  // Atividades prontas dos Cadernos dentro da conversa. Antes de mandar o
+  // pedido para a Sofia, a conversa pergunta: atividade pronta ou do zero?
+  const [catCadernos, setCatCadernos] = useState<Catalogo | null>(null);
+  const [catFalhou, setCatFalhou] = useState(false);
+  useEffect(() => {
+    if (!cadernosAbertos) return;
+    let vivo = true;
+    carregarCatalogo()
+      .then((c) => {
+        if (vivo) setCatCadernos(c);
+      })
+      .catch(() => {
+        if (vivo) setCatFalhou(true);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [cadernosAbertos]);
+  const cacheProntas = useRef(new Map<string, boolean>());
+  const temProntas = (texto: string): boolean => {
+    if (!catCadernos || !texto) return false;
+    let r = cacheProntas.current.get(texto);
+    if (r === undefined) {
+      r = sugerirParaConversa(catCadernos, texto, 1).length > 0;
+      cacheProntas.current.set(texto, r);
+    }
+    return r;
+  };
+  const [pergunta, setPergunta] = useState<{
+    texto: string;
+    fase: "escolha" | "prontas";
+    /** Mensagem completa para a Sofia, quando o pedido veio com contexto (página inicial). */
+    envio?: string;
+  } | null>(null);
+  const [prontasAbertas, setProntasAbertas] = useState<number[]>([]);
   const [mobileHistOpen, setMobileHistOpen] = useState(false);
   const [tab, setTab] = useState<TaskTab>("Mais usadas");
   const [search, setSearch] = useState("");
@@ -464,7 +515,8 @@ export function Assistente() {
   const colocarNaSemana = (markdown: string, idx: number) => {
     const d = new Date();
     d.setHours(12, 0, 0, 0);
-    do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6);
+    do d.setDate(d.getDate() + 1);
+    while (d.getDay() === 0 || d.getDay() === 6);
     const up = markdown.toUpperCase();
     const v = /MATEM|EF\d{2}MA/.test(up) ? "mat" : /CIÊNC|CIENC|EF\d{2}CI/.test(up) ? "ci" : "port";
     const bncc = [...new Set(up.match(/E[FI]\d{2}[A-Z]{2}\d{2}/g) ?? [])].slice(0, 3).join(", ");
@@ -481,9 +533,16 @@ export function Assistente() {
     });
     if (!ok) return;
     setNaSemanaIdx(idx);
-    const quando = d.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
+    const quando = d.toLocaleDateString("pt-BR", {
+      weekday: "long",
+      day: "2-digit",
+      month: "2-digit",
+    });
     toast.success(`Coloquei na sua semana: ${quando}.`, {
-      action: { label: "Ver semana", onClick: () => void navigate({ to: "/planejamento", search: { m: "m3" } }) },
+      action: {
+        label: "Ver semana",
+        onClick: () => void navigate({ to: "/planejamento", search: { m: "m3" } }),
+      },
     });
   };
   const guardarResposta = async (markdown: string, idx: number) => {
@@ -496,7 +555,9 @@ export function Assistente() {
       refId: sofia.conversationId,
       titulo: tituloDaResposta(markdown),
       ano: null,
-      habilidades: [...new Set(markdown.toUpperCase().match(/E[FI]\d{2}[A-Z]{2}\d{2}/g) ?? [])].slice(0, 12),
+      habilidades: [
+        ...new Set(markdown.toUpperCase().match(/E[FI]\d{2}[A-Z]{2}\d{2}/g) ?? []),
+      ].slice(0, 12),
     });
     if (r.ok) {
       setGuardadoIdx(idx);
@@ -589,10 +650,14 @@ export function Assistente() {
 
   const handleNew = () => {
     sofia.startNew();
+    setPergunta(null);
+    setProntasAbertas([]);
     setMobileHistOpen(false);
   };
   const pickConversation = (id: string) => {
     sofia.loadConversation(id);
+    setPergunta(null);
+    setProntasAbertas([]);
     setMobileHistOpen(false);
   };
 
@@ -601,11 +666,49 @@ export function Assistente() {
     // Atalhos (raw) não levam o anexo; só a mensagem escrita no campo.
     const comAnexo = raw === undefined ? anexo : null;
     if ((!texto && !comAnexo) || sofia.busy) return;
+    // Pedido de atividade com fichas prontas nos Cadernos: pergunta antes de gastar a IA.
+    if (raw === undefined && !comAnexo && temProntas(texto)) {
+      setPergunta({ texto, fase: "escolha" });
+      sofia.setDraft("");
+      return;
+    }
+    setPergunta(null);
     const content = mensagemComAnexo(texto, comAnexo);
     sofia.send(content, comAnexo?.tipo === "imagem" ? { imagem: comAnexo.dataUrl } : undefined);
     if (comAnexo) setAnexo(null);
     void import("@/lib/admin/track").then(({ trackEvent }) =>
       trackEvent("sofia_chat_mensagem", { origin: raw ? "shortcut" : "manual" }),
+    );
+  };
+  // Mostra a pergunta (pronta ou do zero) e a lista de fichas sem precisar rolar.
+  useEffect(() => {
+    if (!pergunta) return;
+    const el = scrollRef.current;
+    if (el) requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight }));
+  }, [pergunta]);
+  // Pedido escrito na página inicial ou na janelinha: chega aqui para a mesma
+  // pergunta. Sem fichas sobre o assunto, segue direto para a Sofia.
+  useEffect(() => {
+    const p = verPedidoPendente();
+    if (!p) return;
+    if (!adminCadernos.ready) return;
+    if (cadernosAbertos && !catCadernos && !catFalhou) return;
+    limparPedidoPendente();
+    if (catCadernos && sugerirParaConversa(catCadernos, p.texto, 1).length > 0) {
+      setPergunta({ texto: p.texto, fase: "escolha", envio: p.envio });
+      return;
+    }
+    if (sofia.busy) sofia.setDraft(p.envio);
+    else sofia.send(p.envio);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adminCadernos.ready, cadernosAbertos, catCadernos, catFalhou]);
+  const criarDoZero = () => {
+    if (!pergunta || sofia.busy) return;
+    const texto = pergunta.envio ?? pergunta.texto;
+    setPergunta(null);
+    sofia.send(texto);
+    void import("@/lib/admin/track").then(({ trackEvent }) =>
+      trackEvent("sofia_chat_mensagem", { origin: "manual" }),
     );
   };
   // Agrupa conversas por data
@@ -746,10 +849,10 @@ export function Assistente() {
                   <b>{turmaFoco}</b>
                   {ctx.dataState.alunos_count ? ` · ${ctx.dataState.alunos_count} alunos` : ""}
                 </>
+              ) : ctx.dataState.turmas_count > 0 ? (
+                `todas as suas ${ctx.dataState.turmas_count} turmas · toque em Editar para focar em uma`
               ) : (
-                ctx.dataState.turmas_count > 0
-                  ? `todas as suas ${ctx.dataState.turmas_count} turmas · toque em Editar para focar em uma`
-                  : "nenhuma turma cadastrada"
+                "nenhuma turma cadastrada"
               )}
               {sofia.userContext ? " · preferências salvas" : ""}
             </span>
@@ -765,7 +868,7 @@ export function Assistente() {
 
           <div className="as-scroll" ref={scrollRef}>
             <div className="as-inner">
-              {messages.length > 0 ? (
+              {messages.length > 0 || pergunta ? (
                 <div className="as-list" aria-live="polite">
                   {messages.map((m, i) => {
                     if (m.role === "user") {
@@ -858,8 +961,15 @@ export function Assistente() {
                                       type="button"
                                       className="as-tool"
                                       onClick={() => {
-                                        if (!imprimirResposta(htmlDaResposta(i), tituloDaResposta(parsed.clean)))
-                                          toast.error("O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.");
+                                        if (
+                                          !imprimirResposta(
+                                            htmlDaResposta(i),
+                                            tituloDaResposta(parsed.clean),
+                                          )
+                                        )
+                                          toast.error(
+                                            "O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.",
+                                          );
                                       }}
                                     >
                                       <Printer size={14} /> Imprimir
@@ -867,7 +977,12 @@ export function Assistente() {
                                     <button
                                       type="button"
                                       className="as-tool"
-                                      onClick={() => baixarRespostaWord(htmlDaResposta(i), tituloDaResposta(parsed.clean))}
+                                      onClick={() =>
+                                        baixarRespostaWord(
+                                          htmlDaResposta(i),
+                                          tituloDaResposta(parsed.clean),
+                                        )
+                                      }
                                     >
                                       <FileText size={14} /> Word
                                     </button>
@@ -877,7 +992,11 @@ export function Assistente() {
                                       onClick={() => void guardarResposta(parsed.clean, i)}
                                       title="Guardar na Minha Biblioteca"
                                     >
-                                      {guardadoIdx === i ? <Check size={14} /> : <BookmarkPlus size={14} />}{" "}
+                                      {guardadoIdx === i ? (
+                                        <Check size={14} />
+                                      ) : (
+                                        <BookmarkPlus size={14} />
+                                      )}{" "}
                                       {guardadoIdx === i ? "Guardado" : "Guardar"}
                                     </button>
                                     <button
@@ -886,15 +1005,44 @@ export function Assistente() {
                                       onClick={() => colocarNaSemana(parsed.clean, i)}
                                       title="Coloca no próximo dia de aula da sua semana"
                                     >
-                                      {naSemanaIdx === i ? <Check size={14} /> : <CalendarPlus size={14} />}{" "}
+                                      {naSemanaIdx === i ? (
+                                        <Check size={14} />
+                                      ) : (
+                                        <CalendarPlus size={14} />
+                                      )}{" "}
                                       {naSemanaIdx === i ? "Na semana" : "Colocar na minha semana"}
                                     </button>
+                                    {messages[i - 1]?.role === "user" &&
+                                      temProntas(semBlocoContexto(messages[i - 1].content)) && (
+                                        <button
+                                          type="button"
+                                          className={
+                                            "as-tool" + (prontasAbertas.includes(i) ? " ok" : "")
+                                          }
+                                          onClick={() =>
+                                            setProntasAbertas((xs) =>
+                                              xs.includes(i)
+                                                ? xs.filter((x) => x !== i)
+                                                : [...xs, i],
+                                            )
+                                          }
+                                          title="Fichas prontas dos Cadernos sobre este assunto"
+                                        >
+                                          <Printer size={14} /> Atividade pronta
+                                        </button>
+                                      )}
                                   </div>
                                 )}
                               </>
                             )}
                           </div>
                         </div>
+                        {prontasAbertas.includes(i) && messages[i - 1]?.role === "user" && (
+                          <AtividadesProntasChat
+                            pedido={semBlocoContexto(messages[i - 1].content)}
+                            onFechar={() => setProntasAbertas((xs) => xs.filter((x) => x !== i))}
+                          />
+                        )}
                         {isLast && !sofia.busy && !m.error && parsed.options.length > 0 && (
                           <div className="as-quick" role="group" aria-label="Respostas rápidas">
                             {parsed.options.map((opt) => (
@@ -911,6 +1059,46 @@ export function Assistente() {
                       </React.Fragment>
                     );
                   })}
+                  {pergunta && (
+                    <>
+                      <div className="as-msg user">
+                        <div className="as-bubble">{pergunta.texto}</div>
+                      </div>
+                      {pergunta.fase === "escolha" ? (
+                        <>
+                          <div className="as-msg assistant">
+                            <span className="as-msg-av" aria-hidden>
+                              <Sparkles size={14} />
+                            </span>
+                            <div className="as-bubble">
+                              Tenho atividades prontas sobre isso nos Cadernos, já para imprimir.
+                              Você quer uma atividade pronta ou prefere que eu crie uma do zero?
+                            </div>
+                          </div>
+                          <div
+                            className="as-quick"
+                            role="group"
+                            aria-label="Atividade pronta ou do zero"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setPergunta({ ...pergunta, fase: "prontas" })}
+                            >
+                              Quero a atividade pronta
+                            </button>
+                            <button type="button" onClick={criarDoZero}>
+                              Criar uma do zero
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <AtividadesProntasChat
+                          pedido={pergunta.texto}
+                          onCriarDoZero={criarDoZero}
+                        />
+                      )}
+                    </>
+                  )}
                   {loading && (
                     <div className="as-msg assistant">
                       <span className="as-msg-av" aria-hidden>
