@@ -1,5 +1,10 @@
 # Changelog da Constituição da Sofia
 
+## Chat — 2026-12-21 (Constituição continua v1.3)
+
+- Respostas curtas: novo bloco "Respostas curtas" no prompt do chat. Conversa em 1 a 3 frases, uma pergunta por vez (com botões), sem introdução, sem listas de "outras ideias" e sem explicar a metodologia. Documento pedido vem enxuto, um por vez; versões alternativas e níveis extras só são oferecidos em uma frase.
+- Primeiro acesso: depois do cadastro, a pessoa escolhe entre três atividades prontas do mês (conforme o calendário escolar e a etapa) ou criar uma do zero com a Sofia (`src/lib/sugestoesDoMes.ts`).
+
 ## v1.3 — 2026-11-16
 
 - Nova regra: nunca usar LaTeX nem cifrões em fórmulas. Frações, contas, potências e raízes são escritas como no caderno (½, 3 × 4, x², √16).
