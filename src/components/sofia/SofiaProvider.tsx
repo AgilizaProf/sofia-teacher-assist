@@ -554,8 +554,8 @@ export function SofiaProvider({ children }: { children: React.ReactNode }) {
         if (finalConversationId) setConversationId(finalConversationId);
         if (!open) setUnread((n) => n + 1);
         refreshConversations();
-        // Cobrança (CUSTOS.chat_sofia_mensagem por mensagem; geração longa =
-        // CUSTOS.chat_sofia_longa) é feita no servidor, em /api/sofia/chat.
+        // Cobrança pelo custo real de cada mensagem (mínimo
+        // CUSTOS.chat_sofia_mensagem) é feita no servidor, em /api/sofia/chat.
       } catch (err) {
         // Conversa trocada ou nova conversa: o envio antigo some sem aviso.
         if (!atual()) return;

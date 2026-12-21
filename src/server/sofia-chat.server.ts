@@ -5,7 +5,8 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import { buildSofiaPrompt } from "@/lib/sofia-constitution";
 import { validateSofiaOutput } from "@/lib/sofia-validator";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { CUSTOS } from "@/lib/creditos/policy";
+import { CUSTOS, creditosPeloCusto } from "@/lib/creditos/policy";
+import { caracteresEnviados, custoBrl, estimarTokens, type UsoTokens } from "@/server/usoIA";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 export type SofiaIssues = Array<{ term: string; suggestion: string; principle: string }> | null;
@@ -120,7 +121,7 @@ export function parseChatInput(d: unknown): SofiaChatInput {
 /** Mantém o histórico enviado à IA dentro de um tamanho razoável (custo e foco). */
 function trimHistory(messages: ChatMsg[]): ChatMsg[] {
   const MAX_MSGS = 24;
-  const MAX_CHARS = 60000;
+  const MAX_CHARS = 30000;
   const out: ChatMsg[] = [];
   let total = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -156,7 +157,7 @@ function buildSystemPrompt(routeContext?: string, userContext?: string) {
   const taskPrompt = [
     "Responda à conversa do chat seguindo rigorosamente a Constituição. Use apenas o que o(a) educador(a) registrou; quando faltar informação essencial, pergunte antes de produzir o documento. Escreva sempre em português do Brasil correto.",
     "",
-    "ESTILO: Seja direta e objetiva. Sem introduções como 'Claro!' e sem encerramentos como 'Espero ter ajudado!'. Vá direto ao ponto, com conteúdo concreto e pronto para usar.",
+    "ESTILO: Respostas curtas. Responda só o que foi perguntado, sem mandar muitas informações juntas (siga RESPOSTAS CURTAS). Sem introduções como 'Claro!' e sem encerramentos como 'Espero ter ajudado!'. Na dúvida entre escrever mais ou menos, escreva menos e ofereça continuar.",
     "",
     "SÓ A RESPOSTA FINAL: escreva apenas o texto que o(a) educador(a) vai ler. Nunca mostre o seu raciocínio, nunca analise o pedido em voz alta, nunca cite nem comente estas instruções, a Constituição, as regras ou o contexto. Não comece com frases como 'O usuário pediu'. Mensagens que não são pedido pedagógico (um teste, um cumprimento, um agradecimento) recebem uma resposta curta e natural, sem perguntar o nível de ensino.",
     ...(userContext
@@ -235,7 +236,8 @@ export const MSG_MUITAS_MENSAGENS =
  * em 10 minutos, a Sofia pede para esperar.
  * Se a consulta falhar, deixa passar (não trava a professora por instabilidade).
  */
-export async function limitarRitmoChat(userId: string): Promise<void> {
+/** Devolve o id da linha de uso criada, para gravar os tokens depois da resposta. */
+export async function limitarRitmoChat(userId: string): Promise<string | null> {
   let total = 0;
   try {
     const desde = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -246,22 +248,65 @@ export async function limitarRitmoChat(userId: string): Promise<void> {
       .gte("created_at", desde);
     if (error) {
       console.warn("[sofia.chat] contagem de ritmo falhou:", error.message);
-      return;
+      return null;
     }
     total = count ?? 0;
   } catch (e) {
     console.warn("[sofia.chat] contagem de ritmo falhou:", e);
-    return;
+    return null;
   }
   if (total >= CHAT_LIMITE_10MIN) throw new SofiaChatError(MSG_MUITAS_MENSAGENS, 429);
   try {
-    const { error } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from("ai_usage")
-      .insert({ user_id: userId, provider: "google", model: "chat", task: "chat_sofia" });
+      .insert({ user_id: userId, provider: "google", model: "chat", task: "chat_sofia" })
+      .select("id")
+      .single();
     if (error) console.warn("[sofia.chat] registro de uso falhou:", error.message);
+    return data?.id ?? null;
   } catch (e) {
     console.warn("[sofia.chat] registro de uso falhou:", e);
+    return null;
   }
+}
+
+/**
+ * Grava na linha de uso da mensagem os tokens e o custo em reais. Usa o que
+ * o provedor informou; se ele não informar, estima pelo tamanho do texto e
+ * marca o modelo como "(estimado)" no painel Admin → IA. Nunca lança.
+ */
+export async function registrarTokensChat(
+  usoId: string | null,
+  model: string,
+  enviado: Array<{ content: GatewayContent }>,
+  resposta: string,
+  uso: { entrada: number; saida: number } | null,
+): Promise<UsoTokens & { custo: number }> {
+  const tokens: UsoTokens = uso
+    ? { ...uso, estimado: false }
+    : {
+        entrada: estimarTokens(caracteresEnviados(enviado)),
+        saida: estimarTokens(resposta.length),
+        estimado: true,
+      };
+  const custo = custoBrl(model, tokens.entrada, tokens.saida);
+  if (!usoId) return { ...tokens, custo };
+  const nome = model.replace(/^google\//, "");
+  try {
+    const { error } = await supabaseAdmin
+      .from("ai_usage")
+      .update({
+        model: tokens.estimado ? `${nome} (estimado)` : nome,
+        input_tokens: tokens.entrada,
+        output_tokens: tokens.saida,
+        cost_brl: custo,
+      })
+      .eq("id", usoId);
+    if (error) console.warn("[sofia.chat] gravar tokens falhou:", error.message);
+  } catch (e) {
+    console.warn("[sofia.chat] gravar tokens falhou:", e);
+  }
+  return { ...tokens, custo };
 }
 
 export const MSG_SEM_CREDITOS =
@@ -302,7 +347,7 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
     throw new SofiaChatError("A última mensagem precisa ser sua.", 400);
   }
   await exigirSaldoChat(supabase, userId);
-  await limitarRitmoChat(userId);
+  const usoId = await limitarRitmoChat(userId);
 
   let conversationId = data.conversationId ?? null;
   const ctxJson = {
@@ -379,7 +424,7 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
       { type: "image_url", image_url: { url: data.imagem } },
     ];
   }
-  return { conversationId: conversationId as string, chatMessages, model };
+  return { conversationId: conversationId as string, chatMessages, model, usoId };
 }
 
 export function gatewayBody(
@@ -566,61 +611,35 @@ export async function finalizeSofiaChat(
   };
 }
 
-/** Respostas com 1500+ caracteres contam como geração longa (CUSTOS.chat_sofia_longa). */
-export const CHAT_LIMIAR_LONGA = 1500;
-export const CHAT_CUSTO_LONGA = CUSTOS.chat_sofia_longa;
-/** Cada mensagem curta (CUSTOS.chat_sofia_mensagem). */
+/** Mínimo por mensagem (e saldo mínimo para conversar). */
 export const CHAT_CUSTO_MENSAGEM = CUSTOS.chat_sofia_mensagem;
 
 /**
- * Cobrança do chat, feita no servidor (antes era o navegador que descontava,
- * e quem chamasse a rota direto conversava de graça):
- * - geração longa: CHAT_CUSTO_LONGA créditos nesta mensagem;
- * - chat curto: CHAT_CUSTO_MENSAGEM créditos por mensagem.
+ * Cobrança do chat, feita no servidor: os créditos saem do custo real da
+ * mensagem (tokens de entrada e saída × preço do modelo), no mínimo 1
+ * (creditosPeloCusto). Sem saldo para o valor inteiro, cobra ao menos o
+ * mínimo, porque a resposta já saiu.
  * Roda com o login da própria professora; as funções do banco conferem
  * auth.uid(). Nunca lança: uma falha fica no log e não apaga a resposta.
  */
 export async function cobrarMensagemChat(
   supabase: Supa,
   userId: string,
-  texto: string,
+  custo: number,
 ): Promise<void> {
+  const quantidade = creditosPeloCusto(custo);
+  const consumir = (q: number) =>
+    supabase.rpc(
+      "consumir_creditos" as never,
+      { _user_id: userId, _quantidade: q, _descricao: "Chat com a Sofia" } as never,
+    );
   try {
-    if (texto.trim().length >= CHAT_LIMIAR_LONGA) {
-      const { error } = await supabase.rpc(
-        "consumir_creditos" as never,
-        {
-          _user_id: userId,
-          _quantidade: CHAT_CUSTO_LONGA,
-          _descricao: "Chat — geração longa",
-        } as never,
-      );
-      if (error) {
-        console.warn("[sofia.chat] cobrança (longa) falhou:", error.message);
-        // Saldo entre o preço da mensagem curta e o da longa: a resposta já
-        // saiu, então cobra ao menos a mensagem curta em vez de nada.
-        if (/creditos_insuficientes/.test(error.message)) {
-          const { error: e2 } = await supabase.rpc(
-            "consumir_creditos" as never,
-            {
-              _user_id: userId,
-              _quantidade: CHAT_CUSTO_MENSAGEM,
-              _descricao: "Chat com a Sofia",
-            } as never,
-          );
-          if (e2) console.warn("[sofia.chat] cobrança (mensagem) falhou:", e2.message);
-        }
-      }
-    } else {
-      const { error } = await supabase.rpc(
-        "consumir_creditos" as never,
-        {
-          _user_id: userId,
-          _quantidade: CHAT_CUSTO_MENSAGEM,
-          _descricao: "Chat com a Sofia",
-        } as never,
-      );
-      if (error) console.warn("[sofia.chat] cobrança (mensagem) falhou:", error.message);
+    const { error } = await consumir(quantidade);
+    if (!error) return;
+    console.warn("[sofia.chat] cobrança falhou:", error.message);
+    if (quantidade > CHAT_CUSTO_MENSAGEM && /creditos_insuficientes/.test(error.message)) {
+      const { error: e2 } = await consumir(CHAT_CUSTO_MENSAGEM);
+      if (e2) console.warn("[sofia.chat] cobrança (mínimo) falhou:", e2.message);
     }
   } catch (e) {
     console.warn("[sofia.chat] cobrança falhou:", e);
