@@ -55,19 +55,21 @@ export const Route = createFileRoute("/api/sofia/chat")({
             // Texto já entregue à professora: é cobrado mesmo se a conexão
             // cair ou ela parar no meio (o que foi lido já foi usado).
             let acc = "";
+            // Grava os tokens da mensagem e cobra os créditos do custo real.
             let cobrado = false;
             let prep: Awaited<ReturnType<typeof prepareSofiaChat>> | null = null;
             let uso: { entrada: number; saida: number } | null = null;
-            let registrado = false;
-            const registrarTokens = async () => {
-              if (registrado || !prep) return;
-              registrado = true;
-              await registrarTokensChat(prep.usoId, prep.model, prep.chatMessages, acc, uso);
-            };
             const cobrar = async () => {
-              if (cobrado || !acc.trim()) return;
+              if (cobrado || !prep || !acc.trim()) return;
               cobrado = true;
-              await cobrarMensagemChat(supabase, userId, acc);
+              const r = await registrarTokensChat(
+                prep.usoId,
+                prep.model,
+                prep.chatMessages,
+                acc,
+                uso,
+              );
+              await cobrarMensagemChat(supabase, userId, r.custo);
             };
             try {
               prep = await prepareSofiaChat(supabase, userId, input);
@@ -133,7 +135,6 @@ export const Route = createFileRoute("/api/sofia/chat")({
                 finish,
               );
               await cobrar();
-              await registrarTokens();
               send({ type: "done", ...final });
             } catch (err) {
               const message =
@@ -144,7 +145,6 @@ export const Route = createFileRoute("/api/sofia/chat")({
               send({ type: "error", message });
             } finally {
               await cobrar();
-              await registrarTokens();
               cancel.abort();
               reader?.cancel().catch(() => {});
               request.signal?.removeEventListener?.("abort", pararTudo);

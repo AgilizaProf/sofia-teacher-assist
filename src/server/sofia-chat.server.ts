@@ -5,7 +5,7 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import { buildSofiaPrompt } from "@/lib/sofia-constitution";
 import { validateSofiaOutput } from "@/lib/sofia-validator";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { CUSTOS } from "@/lib/creditos/policy";
+import { CUSTOS, creditosPeloCusto } from "@/lib/creditos/policy";
 import { caracteresEnviados, custoBrl, estimarTokens, type UsoTokens } from "@/server/usoIA";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
@@ -281,8 +281,7 @@ export async function registrarTokensChat(
   enviado: Array<{ content: GatewayContent }>,
   resposta: string,
   uso: { entrada: number; saida: number } | null,
-): Promise<UsoTokens | null> {
-  if (!usoId) return null;
+): Promise<UsoTokens & { custo: number }> {
   const tokens: UsoTokens = uso
     ? { ...uso, estimado: false }
     : {
@@ -290,6 +289,8 @@ export async function registrarTokensChat(
         saida: estimarTokens(resposta.length),
         estimado: true,
       };
+  const custo = custoBrl(model, tokens.entrada, tokens.saida);
+  if (!usoId) return { ...tokens, custo };
   const nome = model.replace(/^google\//, "");
   try {
     const { error } = await supabaseAdmin
@@ -298,14 +299,14 @@ export async function registrarTokensChat(
         model: tokens.estimado ? `${nome} (estimado)` : nome,
         input_tokens: tokens.entrada,
         output_tokens: tokens.saida,
-        cost_brl: custoBrl(model, tokens.entrada, tokens.saida),
+        cost_brl: custo,
       })
       .eq("id", usoId);
     if (error) console.warn("[sofia.chat] gravar tokens falhou:", error.message);
   } catch (e) {
     console.warn("[sofia.chat] gravar tokens falhou:", e);
   }
-  return tokens;
+  return { ...tokens, custo };
 }
 
 export const MSG_SEM_CREDITOS =
@@ -610,61 +611,35 @@ export async function finalizeSofiaChat(
   };
 }
 
-/** Respostas com 1500+ caracteres contam como geração longa (CUSTOS.chat_sofia_longa). */
-export const CHAT_LIMIAR_LONGA = 1500;
-export const CHAT_CUSTO_LONGA = CUSTOS.chat_sofia_longa;
-/** Cada mensagem curta (CUSTOS.chat_sofia_mensagem). */
+/** Mínimo por mensagem (e saldo mínimo para conversar). */
 export const CHAT_CUSTO_MENSAGEM = CUSTOS.chat_sofia_mensagem;
 
 /**
- * Cobrança do chat, feita no servidor (antes era o navegador que descontava,
- * e quem chamasse a rota direto conversava de graça):
- * - geração longa: CHAT_CUSTO_LONGA créditos nesta mensagem;
- * - chat curto: CHAT_CUSTO_MENSAGEM créditos por mensagem.
+ * Cobrança do chat, feita no servidor: os créditos saem do custo real da
+ * mensagem (tokens de entrada e saída × preço do modelo), no mínimo 1
+ * (creditosPeloCusto). Sem saldo para o valor inteiro, cobra ao menos o
+ * mínimo, porque a resposta já saiu.
  * Roda com o login da própria professora; as funções do banco conferem
  * auth.uid(). Nunca lança: uma falha fica no log e não apaga a resposta.
  */
 export async function cobrarMensagemChat(
   supabase: Supa,
   userId: string,
-  texto: string,
+  custo: number,
 ): Promise<void> {
+  const quantidade = creditosPeloCusto(custo);
+  const consumir = (q: number) =>
+    supabase.rpc(
+      "consumir_creditos" as never,
+      { _user_id: userId, _quantidade: q, _descricao: "Chat com a Sofia" } as never,
+    );
   try {
-    if (texto.trim().length >= CHAT_LIMIAR_LONGA) {
-      const { error } = await supabase.rpc(
-        "consumir_creditos" as never,
-        {
-          _user_id: userId,
-          _quantidade: CHAT_CUSTO_LONGA,
-          _descricao: "Chat — geração longa",
-        } as never,
-      );
-      if (error) {
-        console.warn("[sofia.chat] cobrança (longa) falhou:", error.message);
-        // Saldo entre o preço da mensagem curta e o da longa: a resposta já
-        // saiu, então cobra ao menos a mensagem curta em vez de nada.
-        if (/creditos_insuficientes/.test(error.message)) {
-          const { error: e2 } = await supabase.rpc(
-            "consumir_creditos" as never,
-            {
-              _user_id: userId,
-              _quantidade: CHAT_CUSTO_MENSAGEM,
-              _descricao: "Chat com a Sofia",
-            } as never,
-          );
-          if (e2) console.warn("[sofia.chat] cobrança (mensagem) falhou:", e2.message);
-        }
-      }
-    } else {
-      const { error } = await supabase.rpc(
-        "consumir_creditos" as never,
-        {
-          _user_id: userId,
-          _quantidade: CHAT_CUSTO_MENSAGEM,
-          _descricao: "Chat com a Sofia",
-        } as never,
-      );
-      if (error) console.warn("[sofia.chat] cobrança (mensagem) falhou:", error.message);
+    const { error } = await consumir(quantidade);
+    if (!error) return;
+    console.warn("[sofia.chat] cobrança falhou:", error.message);
+    if (quantidade > CHAT_CUSTO_MENSAGEM && /creditos_insuficientes/.test(error.message)) {
+      const { error: e2 } = await consumir(CHAT_CUSTO_MENSAGEM);
+      if (e2) console.warn("[sofia.chat] cobrança (mínimo) falhou:", e2.message);
     }
   } catch (e) {
     console.warn("[sofia.chat] cobrança falhou:", e);

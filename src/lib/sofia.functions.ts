@@ -125,8 +125,14 @@ const askSofiaServer = createServerFn({ method: "POST" })
       texto,
       choice?.finish_reason ?? null,
     );
-    await cobrarMensagemChat(supabase, userId, texto);
-    await registrarTokensChat(prep.usoId, prep.model, prep.chatMessages, texto, lerUso(json));
+    const r = await registrarTokensChat(
+      prep.usoId,
+      prep.model,
+      prep.chatMessages,
+      texto,
+      lerUso(json),
+    );
+    if (texto.trim()) await cobrarMensagemChat(supabase, userId, r.custo);
     return final;
   });
 

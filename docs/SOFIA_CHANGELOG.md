@@ -5,6 +5,7 @@
 - Respostas curtas: novo bloco "Respostas curtas" no prompt do chat. Conversa em 1 a 3 frases, uma pergunta por vez (com botões), sem introdução, sem listas de "outras ideias" e sem explicar a metodologia. Documento pedido vem enxuto, um por vez; versões alternativas e níveis extras só são oferecidos em uma frase.
 - Regras do chat enxutas: o texto que vai em toda mensagem caiu de ~29,3 mil para ~24,7 mil caracteres (blocos de português, qualidade, reforço BNCC/transparência e nível de ensino estavam repetindo a Constituição). O histórico enviado à IA vai até 30 mil caracteres (antes 60 mil).
 - Tokens reais: cada mensagem do chat grava em `ai_usage` os tokens de entrada e saída e o custo em reais (`src/server/usoIA.ts`). Se o provedor não informar, grava uma estimativa e marca o modelo como "(estimado)" no Admin → IA.
+- Cobrança do chat pelo custo real: cada mensagem desconta os créditos do que gastou de IA (1 crédito = até R$ 0,00277), no mínimo 1. Sai o preço fixo de 3 (curta) e 6 (longa).
 - Primeiro acesso: depois do cadastro, a pessoa escolhe entre três atividades prontas do mês (conforme o calendário escolar e a etapa) ou criar uma do zero com a Sofia (`src/lib/sugestoesDoMes.ts`).
 
 ## v1.3 — 2026-11-16
