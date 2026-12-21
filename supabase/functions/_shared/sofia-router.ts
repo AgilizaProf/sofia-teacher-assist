@@ -174,14 +174,31 @@ export async function callAI(args: CallAIArgs): Promise<CallAIResult> {
     ...(direto ? { reasoning_effort: /pro/i.test(route.model) ? "low" : "none" } : {}),
   };
 
-  const resp = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${KEY}`,
-    },
-    body: JSON.stringify(body),
-  });
+  const chamar = () =>
+    fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${KEY}`,
+      },
+      body: JSON.stringify(body),
+    });
+  let resp = await chamar();
+  // O Google responde 503 ("high demand") e 429 (limite por minuto) em picos
+  // passageiros. No teste de 21/12/2026 a professora via "não conseguiu montar
+  // a atividade" na primeira falha. Espera um pouco e tenta de novo, como o
+  // chat já faz. Cota do dia esgotada não adianta repetir.
+  for (const espera of ESPERAS_NOVA_TENTATIVA_MS) {
+    if (resp.status !== 503 && resp.status !== 429 && resp.status !== 500) break;
+    const detalhe = await resp.text().catch(() => "");
+    if (resp.status === 429 && /PerDay|per day|daily/i.test(detalhe)) {
+      resp = new Response(detalhe, { status: 429 });
+      break;
+    }
+    console.warn(`[sofia-router] ${resp.status}, nova tentativa em ${espera} ms: ${detalhe.slice(0, 200)}`);
+    await new Promise((ok) => setTimeout(ok, espera));
+    resp = await chamar();
+  }
 
   if (!resp.ok) {
     const txt = await resp.text();
@@ -225,6 +242,9 @@ export async function callAI(args: CallAIArgs): Promise<CallAIResult> {
     ...route,
   };
 }
+
+/** Esperas antes de repetir a chamada à IA quando o provedor está sobrecarregado. */
+export const ESPERAS_NOVA_TENTATIVA_MS = [2_000, 6_000];
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
