@@ -8,8 +8,10 @@ import {
   finalizeSofiaChat,
   parseChatInput,
   prepareSofiaChat,
+  registrarTokensChat,
   supabaseFromRequest,
 } from "@/server/sofia-chat.server";
+import { lerUso } from "@/server/usoIA";
 
 // Chat da Sofia com resposta em tempo real (o texto aparece enquanto é escrito).
 // Resposta: uma linha JSON por evento (NDJSON):
@@ -54,13 +56,21 @@ export const Route = createFileRoute("/api/sofia/chat")({
             // cair ou ela parar no meio (o que foi lido já foi usado).
             let acc = "";
             let cobrado = false;
+            let prep: Awaited<ReturnType<typeof prepareSofiaChat>> | null = null;
+            let uso: { entrada: number; saida: number } | null = null;
+            let registrado = false;
+            const registrarTokens = async () => {
+              if (registrado || !prep) return;
+              registrado = true;
+              await registrarTokensChat(prep.usoId, prep.model, prep.chatMessages, acc, uso);
+            };
             const cobrar = async () => {
               if (cobrado || !acc.trim()) return;
               cobrado = true;
               await cobrarMensagemChat(supabase, userId, acc);
             };
             try {
-              const prep = await prepareSofiaChat(supabase, userId, input);
+              prep = await prepareSofiaChat(supabase, userId, input);
               send({ type: "meta", conversationId: prep.conversationId });
               const res = await callGateway(prep.model, prep.chatMessages, true, cancel.signal);
               reader = res.body!.getReader();
@@ -100,6 +110,9 @@ export const Route = createFileRoute("/api/sofia/chat")({
                   if (!payload || payload === "[DONE]") continue;
                   try {
                     const j = JSON.parse(payload);
+                    // O Gemini manda `usage` nos pedaços (sem precisar de stream_options,
+                    // que ele recusa): fica o último, que é o total.
+                    uso = lerUso(j) ?? uso;
                     const choice = j?.choices?.[0];
                     const piece: string = choice?.delta?.content ?? "";
                     if (choice?.finish_reason) finish = choice.finish_reason;
@@ -120,6 +133,7 @@ export const Route = createFileRoute("/api/sofia/chat")({
                 finish,
               );
               await cobrar();
+              await registrarTokens();
               send({ type: "done", ...final });
             } catch (err) {
               const message =
@@ -130,6 +144,7 @@ export const Route = createFileRoute("/api/sofia/chat")({
               send({ type: "error", message });
             } finally {
               await cobrar();
+              await registrarTokens();
               cancel.abort();
               reader?.cancel().catch(() => {});
               request.signal?.removeEventListener?.("abort", pararTudo);

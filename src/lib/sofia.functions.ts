@@ -61,8 +61,16 @@ export const getSofiaConversation = createServerFn({ method: "GET" })
 
     return {
       id: conversation.id,
-      messages: ((messages ?? []) as Array<{ role: string; content: string; issues: SofiaStoredMessage["issues"] }>)
-        .filter((message) => message.role === "user" || message.role === "assistant" || message.role === "system"),
+      messages: (
+        (messages ?? []) as Array<{
+          role: string;
+          content: string;
+          issues: SofiaStoredMessage["issues"];
+        }>
+      ).filter(
+        (message) =>
+          message.role === "user" || message.role === "assistant" || message.role === "system",
+      ),
     };
   });
 
@@ -95,15 +103,30 @@ const askSofiaServer = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => d as AskArgs["data"])
   .handler(async ({ data: raw, context }) => {
     const { supabase, userId } = context;
-    const { callGateway, cobrarMensagemChat, finalizeSofiaChat, parseChatInput, prepareSofiaChat } = await import("@/server/sofia-chat.server");
+    const {
+      callGateway,
+      cobrarMensagemChat,
+      finalizeSofiaChat,
+      parseChatInput,
+      prepareSofiaChat,
+      registrarTokensChat,
+    } = await import("@/server/sofia-chat.server");
+    const { lerUso } = await import("@/server/usoIA");
     const data = parseChatInput(raw);
     const prep = await prepareSofiaChat(supabase, userId, data);
     const res = await callGateway(prep.model, prep.chatMessages, false);
     const json = await res.json();
     const choice = json?.choices?.[0];
     const texto: string = choice?.message?.content ?? "";
-    const final = await finalizeSofiaChat(supabase, userId, prep.conversationId, texto, choice?.finish_reason ?? null);
+    const final = await finalizeSofiaChat(
+      supabase,
+      userId,
+      prep.conversationId,
+      texto,
+      choice?.finish_reason ?? null,
+    );
     await cobrarMensagemChat(supabase, userId, texto);
+    await registrarTokensChat(prep.usoId, prep.model, prep.chatMessages, texto, lerUso(json));
     return final;
   });
 
@@ -166,8 +189,10 @@ export async function* askSofia(args: AskArgs): AsyncGenerator<SofiaChunk> {
     return;
   }
   if (!res.ok || !res.body) {
-    const j = await res.json().catch(() => null) as { message?: string } | null;
-    throw new Error(j?.message || "A Sofia teve um problema para responder agora. Tente de novo em instantes.");
+    const j = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(
+      j?.message || "A Sofia teve um problema para responder agora. Tente de novo em instantes.",
+    );
   }
 
   const reader = res.body.getReader();
@@ -185,7 +210,11 @@ export async function* askSofia(args: AskArgs): AsyncGenerator<SofiaChunk> {
       buf = buf.slice(nl + 1);
       if (!line) continue;
       let ev: { type: string; [k: string]: unknown };
-      try { ev = JSON.parse(line); } catch { continue; }
+      try {
+        ev = JSON.parse(line);
+      } catch {
+        continue;
+      }
       if (ev.type === "meta" && typeof ev.conversationId === "string") {
         conversationId = ev.conversationId;
       } else if (ev.type === "delta" && typeof ev.content === "string") {
@@ -200,7 +229,9 @@ export async function* askSofia(args: AskArgs): AsyncGenerator<SofiaChunk> {
           truncated: Boolean(ev.truncated),
         };
       } else if (ev.type === "error") {
-        const err = new Error(String(ev.message || "A Sofia teve um problema para responder agora."));
+        const err = new Error(
+          String(ev.message || "A Sofia teve um problema para responder agora."),
+        );
         (err as Error & { conversationId?: string | null }).conversationId = conversationId;
         throw err;
       }

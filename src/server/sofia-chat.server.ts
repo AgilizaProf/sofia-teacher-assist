@@ -6,6 +6,7 @@ import { buildSofiaPrompt } from "@/lib/sofia-constitution";
 import { validateSofiaOutput } from "@/lib/sofia-validator";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { CUSTOS } from "@/lib/creditos/policy";
+import { caracteresEnviados, custoBrl, estimarTokens, type UsoTokens } from "@/server/usoIA";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 export type SofiaIssues = Array<{ term: string; suggestion: string; principle: string }> | null;
@@ -120,7 +121,7 @@ export function parseChatInput(d: unknown): SofiaChatInput {
 /** Mantém o histórico enviado à IA dentro de um tamanho razoável (custo e foco). */
 function trimHistory(messages: ChatMsg[]): ChatMsg[] {
   const MAX_MSGS = 24;
-  const MAX_CHARS = 60000;
+  const MAX_CHARS = 30000;
   const out: ChatMsg[] = [];
   let total = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -235,7 +236,8 @@ export const MSG_MUITAS_MENSAGENS =
  * em 10 minutos, a Sofia pede para esperar.
  * Se a consulta falhar, deixa passar (não trava a professora por instabilidade).
  */
-export async function limitarRitmoChat(userId: string): Promise<void> {
+/** Devolve o id da linha de uso criada, para gravar os tokens depois da resposta. */
+export async function limitarRitmoChat(userId: string): Promise<string | null> {
   let total = 0;
   try {
     const desde = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -246,22 +248,64 @@ export async function limitarRitmoChat(userId: string): Promise<void> {
       .gte("created_at", desde);
     if (error) {
       console.warn("[sofia.chat] contagem de ritmo falhou:", error.message);
-      return;
+      return null;
     }
     total = count ?? 0;
   } catch (e) {
     console.warn("[sofia.chat] contagem de ritmo falhou:", e);
-    return;
+    return null;
   }
   if (total >= CHAT_LIMITE_10MIN) throw new SofiaChatError(MSG_MUITAS_MENSAGENS, 429);
   try {
-    const { error } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from("ai_usage")
-      .insert({ user_id: userId, provider: "google", model: "chat", task: "chat_sofia" });
+      .insert({ user_id: userId, provider: "google", model: "chat", task: "chat_sofia" })
+      .select("id")
+      .single();
     if (error) console.warn("[sofia.chat] registro de uso falhou:", error.message);
+    return data?.id ?? null;
   } catch (e) {
     console.warn("[sofia.chat] registro de uso falhou:", e);
+    return null;
   }
+}
+
+/**
+ * Grava na linha de uso da mensagem os tokens e o custo em reais. Usa o que
+ * o provedor informou; se ele não informar, estima pelo tamanho do texto e
+ * marca o modelo como "(estimado)" no painel Admin → IA. Nunca lança.
+ */
+export async function registrarTokensChat(
+  usoId: string | null,
+  model: string,
+  enviado: Array<{ content: GatewayContent }>,
+  resposta: string,
+  uso: { entrada: number; saida: number } | null,
+): Promise<UsoTokens | null> {
+  if (!usoId) return null;
+  const tokens: UsoTokens = uso
+    ? { ...uso, estimado: false }
+    : {
+        entrada: estimarTokens(caracteresEnviados(enviado)),
+        saida: estimarTokens(resposta.length),
+        estimado: true,
+      };
+  const nome = model.replace(/^google\//, "");
+  try {
+    const { error } = await supabaseAdmin
+      .from("ai_usage")
+      .update({
+        model: tokens.estimado ? `${nome} (estimado)` : nome,
+        input_tokens: tokens.entrada,
+        output_tokens: tokens.saida,
+        cost_brl: custoBrl(model, tokens.entrada, tokens.saida),
+      })
+      .eq("id", usoId);
+    if (error) console.warn("[sofia.chat] gravar tokens falhou:", error.message);
+  } catch (e) {
+    console.warn("[sofia.chat] gravar tokens falhou:", e);
+  }
+  return tokens;
 }
 
 export const MSG_SEM_CREDITOS =
@@ -302,7 +346,7 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
     throw new SofiaChatError("A última mensagem precisa ser sua.", 400);
   }
   await exigirSaldoChat(supabase, userId);
-  await limitarRitmoChat(userId);
+  const usoId = await limitarRitmoChat(userId);
 
   let conversationId = data.conversationId ?? null;
   const ctxJson = {
@@ -379,7 +423,7 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
       { type: "image_url", image_url: { url: data.imagem } },
     ];
   }
-  return { conversationId: conversationId as string, chatMessages, model };
+  return { conversationId: conversationId as string, chatMessages, model, usoId };
 }
 
 export function gatewayBody(
