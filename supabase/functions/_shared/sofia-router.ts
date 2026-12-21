@@ -199,6 +199,15 @@ export async function callAI(args: CallAIArgs): Promise<CallAIResult> {
     await new Promise((ok) => setTimeout(ok, espera));
     resp = await chamar();
   }
+  // Ainda sobrecarregado: o Flash-Lite costuma estar livre quando o Flash
+  // não está (21/12/2026: Flash com 503 seguidos, Lite respondendo).
+  // Melhor um plano do modelo menor do que a professora sem nada.
+  if ((resp.status === 503 || resp.status === 500) && route.model !== MODELOS.LITE) {
+    await resp.text().catch(() => "");
+    console.warn(`[sofia-router] ${route.model} sobrecarregado; usando ${MODELOS.LITE}`);
+    body.model = direto ? MODELOS.LITE.replace(/^google\//, "") : MODELOS.LITE;
+    resp = await chamar();
+  }
 
   if (!resp.ok) {
     const txt = await resp.text();
