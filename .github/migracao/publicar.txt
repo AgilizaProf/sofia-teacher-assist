@@ -1,1 +1,2 @@
 publicar-15 whatsapp pergunta antes do pdf em pedido vago
+publicar-16 ia tenta de novo quando o google esta sobrecarregado (503/429)
