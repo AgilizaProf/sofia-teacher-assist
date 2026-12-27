@@ -17,6 +17,7 @@ type Painel = {
     deram_play: number;
     tempo_mediano_s: number | null;
     rolagem_media: number | null;
+    contas_criadas?: number;
   };
   por_dia: { dia: string; visitas: number; visitantes: number; cadastro: number }[];
   secoes: { secao: string; sessoes: number }[];
@@ -27,6 +28,7 @@ type Painel = {
   origens: { origem: string; visitas: number; cadastro: number }[];
   campanhas: { campanha: string; visitas: number; cadastro: number }[];
   dispositivos: { dispositivo: string; visitas: number; cadastro: number }[];
+  contas?: { origem: string; campanha: string | null; contas: number }[];
 };
 
 const ORDEM_SECOES = [
@@ -184,6 +186,12 @@ function LandingPage() {
               label="Clicaram para criar conta"
               val={t.clicaram_cadastro}
               sub={`${pct(t.clicaram_cadastro, base)} das visitas`}
+              accent
+            />
+            <Stat
+              label="Contas criadas vindas da página"
+              val={t.contas_criadas ?? 0}
+              sub={`${pct(t.contas_criadas ?? 0, base)} das visitas viraram conta`}
               accent
             />
             <Stat
@@ -351,6 +359,14 @@ function LandingPage() {
                 o.visitas,
                 `${o.cadastro} (${pct(o.cadastro, o.visitas)})`,
               ])}
+            />
+          </div>
+
+          <div style={{ marginBottom: 14 }}>
+            <Tabela
+              titulo="Contas criadas: de onde vieram"
+              cab={["Origem", "Campanha", "Contas"]}
+              linhas={(d.contas ?? []).map((c) => [c.origem, c.campanha ?? "—", c.contas])}
             />
           </div>
 

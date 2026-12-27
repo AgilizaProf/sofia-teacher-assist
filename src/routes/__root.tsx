@@ -32,6 +32,7 @@ import { MaintenanceBanner } from "@/components/admin/MaintenanceBanner";
 import { useLocation } from "@tanstack/react-router";
 import { PencilLogo } from "@/components/painel/PainelNav";
 import { META_PIXEL_ID, trackPageView } from "@/lib/tracking";
+import { guardarOrigemDaUrl, lerOrigem } from "@/lib/origemLanding";
 
 import appCss from "../styles.css?url";
 
@@ -264,6 +265,7 @@ function RootComponent() {
   }, []);
   const loc = useLocation();
   useEffect(() => {
+    guardarOrigemDaUrl();
     trackPageVisit(loc.pathname);
   }, [loc.pathname]);
   useEffect(() => {
@@ -284,6 +286,7 @@ function RootComponent() {
             provider: session?.user?.app_metadata?.provider ?? "email",
             email: session?.user?.email ?? null,
             display_name: meta.display_name ?? meta.name ?? null,
+            ...(isNew ? { origem: lerOrigem() } : {}),
           }),
         );
       } else if (event === "SIGNED_OUT" && prevUserId) {
