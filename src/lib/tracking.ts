@@ -80,13 +80,15 @@ const valor = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v :
  */
 const META_EVENTOS: Record<string, (props: TrackProps) => void> = {
   // Autenticação
-  click_logar: () => fbqSafe("track", "Lead", { content_name: "login" }),
-  click_entrar: () => fbqSafe("track", "Lead", { content_name: "entrar" }),
-  click_cadastrar_gratis: () =>
-    fbqSafe("track", "CompleteRegistration", { content_name: "cadastro_gratuito" }),
+  // Conta criada de verdade, por e-mail ou pelo Google. É a conversão dos
+  // anúncios de captação e sai uma vez por conta, de registrarContaNova
+  // (origemLanding.ts). Clique em aba ou em botão não é cadastro: quem clicou
+  // para criar conta já é contado como Lead na página de vendas.
   cadastro_concluido: () =>
-    fbqSafe("track", "CompleteRegistration", { content_name: "registro_completo" }),
-  login_concluido: () => fbqSafe("track", "Lead", { content_name: "login_sucesso" }),
+    fbqSafe("track", "CompleteRegistration", { content_name: "conta_criada" }),
+  // Quem já é usuário e entrou. Evento próprio, e não Lead, para dar para
+  // tirar quem já é cliente dos anúncios de captação.
+  login_concluido: () => fbqSafe("trackCustom", "LoginConcluido"),
   // Planos
   click_fazer_plano: (p) =>
     fbqSafe("track", "InitiateCheckout", {

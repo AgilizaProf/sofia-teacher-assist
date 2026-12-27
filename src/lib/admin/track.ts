@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { ehRobo } from "@/lib/origemLanding";
 // Catálogo central de eventos — use sempre estas constantes em vez de strings soltas.
 // Isso garante consistência nos nomes e facilita buscas no Admin.
 export const EVENTOS = {
@@ -47,16 +48,20 @@ function uaInfo() {
   const device_type: "mobile" | "tablet" | "desktop" = tablet ? "tablet" : mobile ? "mobile" : "desktop";
   let os = "Other";
   if (/Windows/i.test(ua)) os = "Windows";
-  else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS";
+  // iPhone e iPad antes de Mac: eles se anunciam "like Mac OS X" e entravam como macOS.
+  else if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
   else if (/Android/i.test(ua)) os = "Android";
-  else if (/iPhone|iPad|iOS/i.test(ua)) os = "iOS";
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS";
   else if (/Linux/i.test(ua)) os = "Linux";
   let browser = "Other";
-  if (/Edg\//.test(ua)) browser = "Edge";
+  // Navegador de dentro do Instagram e do Facebook: é onde o login mais dá problema.
+  if (/Instagram/i.test(ua)) browser = "Instagram";
+  else if (/FBAN|FBAV|FB_IAB/i.test(ua)) browser = "Facebook";
+  else if (/Edg\//.test(ua)) browser = "Edge";
   else if (/OPR\//.test(ua)) browser = "Opera";
-  else if (/Chrome\//.test(ua)) browser = "Chrome";
+  else if (/Chrome\/|CriOS/.test(ua)) browser = "Chrome";
   else if (/Safari\//.test(ua)) browser = "Safari";
-  else if (/Firefox\//.test(ua)) browser = "Firefox";
+  else if (/Firefox\/|FxiOS/.test(ua)) browser = "Firefox";
   return { device_type, os, browser, ua };
 }
 
@@ -74,6 +79,8 @@ function sessionId(): string {
 
 export async function trackPageVisit(route: string) {
   if (typeof window === "undefined") return;
+  // Robôs e testes automáticos não são visita: inflavam "Quem virou cliente".
+  if (ehRobo()) return;
   try {
     const { device_type, os, browser, ua } = uaInfo();
     const { data: { user } } = await supabase.auth.getUser();

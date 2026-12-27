@@ -32,6 +32,13 @@ import { MaintenanceBanner } from "@/components/admin/MaintenanceBanner";
 import { useLocation } from "@tanstack/react-router";
 import { PencilLogo } from "@/components/painel/PainelNav";
 import { META_PIXEL_ID, trackPageView } from "@/lib/tracking";
+import {
+  contaRecemCriada,
+  guardarOrigemDaUrl,
+  lerOrigem,
+  primeiraVez,
+  registrarContaNova,
+} from "@/lib/origemLanding";
 
 import appCss from "../styles.css?url";
 
@@ -264,6 +271,7 @@ function RootComponent() {
   }, []);
   const loc = useLocation();
   useEffect(() => {
+    guardarOrigemDaUrl();
     trackPageVisit(loc.pathname);
   }, [loc.pathname]);
   useEffect(() => {
@@ -277,13 +285,20 @@ function RootComponent() {
       const uid = session?.user?.id ?? null;
       if (event === "SIGNED_IN" && uid && uid !== prevUserId) {
         const meta = session?.user?.user_metadata ?? {};
-        const created = session?.user?.created_at ? new Date(session.user.created_at).getTime() : 0;
-        const isNew = created && Date.now() - created < 1000 * 60 * 5;
+        const provider = session?.user?.app_metadata?.provider ?? "email";
+        const recemCriada = contaRecemCriada(session?.user);
+        // auth_signup sai uma vez por conta: sem a marca, cada recarga da página
+        // nos primeiros minutos gravava o cadastro de novo.
+        const isNew = recemCriada && primeiraVez("signup", uid);
+        // Conta nova pelo Google: avisa o Meta e a medição da página de vendas.
+        // O cadastro por e-mail já avisou na tela de cadastro, antes da confirmação.
+        if (recemCriada && provider !== "email") registrarContaNova(uid, provider);
         void import("@/lib/admin/track").then(({ trackEvent }) =>
           trackEvent(isNew ? "auth_signup" : "auth_login", {
-            provider: session?.user?.app_metadata?.provider ?? "email",
+            provider,
             email: session?.user?.email ?? null,
             display_name: meta.display_name ?? meta.name ?? null,
+            ...(isNew ? { origem: lerOrigem() } : {}),
           }),
         );
       } else if (event === "SIGNED_OUT" && prevUserId) {

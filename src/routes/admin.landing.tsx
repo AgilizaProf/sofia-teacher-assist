@@ -17,16 +17,27 @@ type Painel = {
     deram_play: number;
     tempo_mediano_s: number | null;
     rolagem_media: number | null;
+    contas_criadas?: number;
+    contas_da_pagina?: number;
   };
-  por_dia: { dia: string; visitas: number; visitantes: number; cadastro: number }[];
+  por_dia: {
+    dia: string;
+    visitas: number;
+    visitantes: number;
+    cadastro: number;
+    contas?: number;
+  }[];
   secoes: { secao: string; sessoes: number }[];
   rolagem: { ate: number; sessoes: number }[];
   cliques: { destino: string; local: string | null; cliques: number; pessoas: number }[];
   video: { etapa: string; sessoes: number }[];
   faq: { pergunta: string; aberturas: number }[];
-  origens: { origem: string; visitas: number; cadastro: number }[];
-  campanhas: { campanha: string; visitas: number; cadastro: number }[];
-  dispositivos: { dispositivo: string; visitas: number; cadastro: number }[];
+  // "contas": contas criadas no app por quem veio daquela origem (evento "conta",
+  // gravado pelo app com o código do visitante que a página manda no link).
+  origens: { origem: string; visitas: number; cadastro: number; contas?: number }[];
+  campanhas: { campanha: string; visitas: number; cadastro: number; contas?: number }[];
+  dispositivos: { dispositivo: string; visitas: number; cadastro: number; contas?: number }[];
+  navegadores?: { navegador: string; visitas: number; cadastro: number; contas?: number }[];
 };
 
 const ORDEM_SECOES = [
@@ -75,6 +86,8 @@ const NOME_DESTINO: Record<string, string> = {
   entrar: "Entrar (já tem conta)",
   "whatsapp-duvidas": "WhatsApp: dúvidas",
   "whatsapp-quero-aviso": "WhatsApp: quero ser avisada",
+  "whatsapp-grupo": "WhatsApp: entrar no grupo",
+  "whatsapp-canal": "WhatsApp: seguir o canal",
   "whatsapp-compartilhar": "WhatsApp: mandar para colega",
   "copiar-link": "Copiar o link",
   "materia-uol": "Matéria no UOL",
@@ -97,7 +110,28 @@ const nomeSecaoAncora = (id: string) =>
     }) as Record<string, string>
   )[id] ?? id;
 
+const NOME_ORIGEM: Record<string, string> = {
+  direto: "Direto (digitou o endereço ou link sem etiqueta)",
+  "direto no app": "Direto no app (não passou pela página)",
+  colega: "Indicação de colega (botões de compartilhar)",
+  "facebook ou instagram": "Anúncio do Meta (Facebook ou Instagram)",
+};
+const nomeOrigem = (o: string) => NOME_ORIGEM[o] ?? o;
+const NOME_NAVEGADOR: Record<string, string> = {
+  Instagram: "Dentro do app do Instagram",
+  Facebook: "Dentro do app do Facebook",
+  TikTok: "Dentro do app do TikTok",
+};
+
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+// Linha das tabelas de origem: visitas, cliques para criar conta e contas criadas.
+const linhaFunil = (nome: string, o: { visitas: number; cadastro: number; contas?: number }) => [
+  nome,
+  o.visitas,
+  `${o.cadastro} (${pct(o.cadastro, o.visitas)})`,
+  o.contas ?? 0,
+];
+const CAB_FUNIL = ["Visitas", "Clicaram em criar conta", "Contas criadas"];
 const tempo = (s: number | null) => {
   if (s == null) return "—";
   const m = Math.floor(s / 60),
@@ -187,6 +221,12 @@ function LandingPage() {
               accent
             />
             <Stat
+              label="Contas criadas vindas da página"
+              val={t.contas_da_pagina ?? 0}
+              sub={`${pct(t.contas_da_pagina ?? 0, t.visitantes)} das pessoas · ${t.contas_criadas ?? 0} contas criadas no app ao todo`}
+              accent
+            />
+            <Stat
               label="Clicaram em Entrar"
               val={t.clicaram_entrar}
               sub={`${pct(t.clicaram_entrar, base)} das visitas`}
@@ -220,7 +260,7 @@ function LandingPage() {
                 {d.por_dia.map((x) => (
                   <div
                     key={x.dia}
-                    title={`${x.dia.split("-").reverse().join("/")}: ${x.visitas} visitas, ${x.cadastro} clicaram para criar conta`}
+                    title={`${x.dia.split("-").reverse().join("/")}: ${x.visitas} visitas, ${x.cadastro} clicaram para criar conta, ${x.contas ?? 0} contas criadas`}
                     style={{
                       flex: "1 0 10px",
                       display: "flex",
@@ -327,32 +367,31 @@ function LandingPage() {
           >
             <Tabela
               titulo="De onde vieram"
-              cab={["Origem", "Visitas", "Criar conta"]}
-              linhas={d.origens.map((o) => [
-                o.origem,
-                o.visitas,
-                `${o.cadastro} (${pct(o.cadastro, o.visitas)})`,
-              ])}
+              cab={["Origem", ...CAB_FUNIL]}
+              linhas={d.origens.map((o) => linhaFunil(nomeOrigem(o.origem), o))}
             />
             <Tabela
               titulo="Campanhas (links com utm)"
-              cab={["Campanha", "Visitas", "Criar conta"]}
-              linhas={d.campanhas.map((o) => [
-                o.campanha,
-                o.visitas,
-                `${o.cadastro} (${pct(o.cadastro, o.visitas)})`,
-              ])}
+              cab={["Campanha", ...CAB_FUNIL]}
+              linhas={d.campanhas.map((o) => linhaFunil(o.campanha, o))}
             />
             <Tabela
               titulo="Aparelho"
-              cab={["Aparelho", "Visitas", "Criar conta"]}
-              linhas={d.dispositivos.map((o) => [
-                o.dispositivo,
-                o.visitas,
-                `${o.cadastro} (${pct(o.cadastro, o.visitas)})`,
-              ])}
+              cab={["Aparelho", ...CAB_FUNIL]}
+              linhas={d.dispositivos.map((o) => linhaFunil(o.dispositivo, o))}
+            />
+            <Tabela
+              titulo="Navegador"
+              cab={["Navegador", ...CAB_FUNIL]}
+              linhas={(d.navegadores ?? []).map((o) =>
+                linhaFunil(NOME_NAVEGADOR[o.navegador] ?? o.navegador, o),
+              )}
             />
           </div>
+          <p style={{ fontSize: 11, color: "#6B7280", margin: "-6px 0 14px" }}>
+            Contas criadas: contas feitas no app por quem veio daquela origem. Vale a última visita
+            com origem conhecida antes do cadastro, mesmo que a pessoa tenha voltado depois direto.
+          </p>
 
           <Tabela
             titulo="Dúvidas e detalhes mais abertos"
