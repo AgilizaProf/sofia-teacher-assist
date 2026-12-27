@@ -12,7 +12,7 @@ import { codigosBncc, type EtapaFolha, type TipoFolha } from "@/lib/cadernos/fol
 
 export const CADERNOS_BUCKET = "cadernos";
 
-// Quem abre: plano PRO pago (ou dado por admin) e admin. O período grátis não
+// Quem abre: plano PRO pago e admin. O período grátis (e o PRO concedido) não
 // abre. Regra em lib/plano/acessoPro.ts (temProPago / useAcessoPro).
 
 export type TipoCaderno = TipoFolha | "jogos";

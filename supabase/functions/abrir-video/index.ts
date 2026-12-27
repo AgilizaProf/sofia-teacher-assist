@@ -10,7 +10,7 @@
 //   { acao: "listar" }          -> { ok, videos: [{ chave, tamanho }] }
 //       Qualquer conta logada: quem não é PRO vê os títulos com cadeado.
 //   { acao: "abrir", chave }    -> { ok, url }
-//       Só PRO pago (ou dado por admin) e admin. O link expira em 1 hora.
+//       Só PRO pago e admin. O link expira em 1 hora.
 //
 // Segredos (Supabase > Edge Functions > Secrets):
 //   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
@@ -54,14 +54,13 @@ async function podeAbrir(userId: string): Promise<boolean> {
   if (ehAdmin === true) return true;
   const { data } = await admin
     .from("subscriptions")
-    .select("plano, source, status, current_period_end, granted_by")
+    .select("plano, source, status, current_period_end")
     .eq("user_id", userId)
     .eq("plano", "pro");
   const agora = Date.now();
   return (data ?? []).some((s) => {
     if (s.current_period_end && new Date(s.current_period_end).getTime() <= agora) return false;
     if (s.source === "mercadopago") return s.status === "active" || s.status === "canceled";
-    if (s.source === "admin_grant") return s.status === "active" && !!s.granted_by;
     return false;
   });
 }
