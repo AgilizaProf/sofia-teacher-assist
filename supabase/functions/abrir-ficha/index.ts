@@ -7,7 +7,7 @@
 // Pedido: POST { arquivo, pagina } com o login da professora.
 // Resposta: um PDF só com as páginas daquela ficha.
 // Quem pode: a mesma regra do bucket (admin sempre; professora com o plano
-// PRO pago ou dado por um admin; o período grátis não abre).
+// PRO pago; o período grátis, inclusive o PRO concedido, não abre).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument } from "https://esm.sh/pdf-lib@1.17.1";
 import { userIdFromAuthHeader } from "../_shared/ai-budget.ts";
@@ -32,14 +32,13 @@ async function podeAbrir(userId: string): Promise<boolean> {
   if (ehAdmin === true) return true;
   const { data } = await admin
     .from("subscriptions")
-    .select("plano, source, status, current_period_end, granted_by")
+    .select("plano, source, status, current_period_end")
     .eq("user_id", userId)
     .eq("plano", "pro");
   const agora = Date.now();
   return (data ?? []).some((s) => {
     if (s.current_period_end && new Date(s.current_period_end).getTime() <= agora) return false;
     if (s.source === "mercadopago") return s.status === "active" || s.status === "canceled";
-    if (s.source === "admin_grant") return s.status === "active" && !!s.granted_by;
     return false;
   });
 }

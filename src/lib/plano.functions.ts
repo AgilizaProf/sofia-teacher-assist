@@ -20,7 +20,7 @@ export type PlanoAtualDTO = {
   source: string;
   current_period_end: string | null;
   preapproval_id: string | null;
-  /** Abre cadernos e vídeos (PRO pago ou dado por admin; o período grátis não abre). */
+  /** Abre cadernos e vídeos (só PRO pago; o período grátis e o PRO concedido não abrem). */
   pro_pago: boolean;
   pode_cancelar: boolean;
   pode_migrar_anual: boolean;

@@ -6,7 +6,7 @@ export type AcessoPro = {
   /** Já sabemos a resposta (antes disso, não mostre nem cadeado nem conteúdo). */
   ready: boolean;
   isAdmin: boolean;
-  /** Plano PRO pago (ou dado por um admin). */
+  /** Plano PRO pago (Mercado Pago). */
   pro: boolean;
   /** Abre cadernos e vídeos: PRO ou admin. */
   aberto: boolean;
