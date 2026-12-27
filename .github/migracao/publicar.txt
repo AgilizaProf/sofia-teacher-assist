@@ -1,1 +1,1 @@
-publicar-16 cadernos e videos so no PRO (abrir-ficha, abrir-video)
+publicar-17 10 cadernos de jogos novos (abrir-ficha, whatsapp-webhook)
