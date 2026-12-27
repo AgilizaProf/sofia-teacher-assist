@@ -5,6 +5,7 @@ import {
   SofiaChatError,
   callGateway,
   cobrarMensagemChat,
+  espacoEmBrancoDesgovernado,
   finalizeSofiaChat,
   parseChatInput,
   prepareSofiaChat,
@@ -86,7 +87,7 @@ export const Route = createFileRoute("/api/sofia/chat")({
               const decoder = new TextDecoder();
               let buf = "";
               let finish: string | null = null;
-              for (;;) {
+              leitura: for (;;) {
                 if (cancel.signal.aborted) throw new SofiaChatError("Resposta interrompida.", 499);
                 const { value, done } = await lerComTempoLimite();
                 if (done) break;
@@ -106,6 +107,15 @@ export const Route = createFileRoute("/api/sofia/chat")({
                     if (piece) {
                       acc += piece;
                       send({ type: "delta", content: piece });
+                      // O modelo às vezes "trava" alinhando tabela com espaços
+                      // até o limite de tokens (40 s esperando e custo alto
+                      // para nada). Para aí e marca a resposta como cortada.
+                      if (espacoEmBrancoDesgovernado(acc)) {
+                        console.warn("[sofia.chat] resposta parada: espaço em branco sem fim");
+                        finish = "length";
+                        r.cancel().catch(() => {});
+                        break leitura;
+                      }
                     }
                   } catch {
                     // linha parcial ou comentário: ignora

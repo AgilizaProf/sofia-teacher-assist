@@ -1,1 +1,1 @@
-publicar-17 so quem paga e PRO (abrir-ficha, abrir-video)
+publicar-18 ia tenta de novo quando o google esta sobrecarregado (503/429)
