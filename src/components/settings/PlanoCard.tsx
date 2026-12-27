@@ -128,7 +128,7 @@ export function PlanoCard() {
       </div>
       <p style={{ color: MUTED, fontSize: 13, margin: "0 0 18px" }}>
         {data && ehCortesia(data)
-          ? "Você está no período grátis, com tudo liberado. Nada é cobrado sem você escolher."
+          ? "Você está no período grátis. Cadernos prontos e vídeos fazem parte do plano PRO, que você pode assinar quando quiser."
           : "Assine, troque de ciclo ou cancele a qualquer momento. Pagamento processado pelo Mercado Pago."}
       </p>
 
@@ -161,14 +161,15 @@ function PlanoBody({
   const isMpActive = isPro && data.source === "mercadopago" && data.status === "active";
   const isMpCanceled = isPro && data.source === "mercadopago" && data.status !== "active";
   const isAdminGrant = isPro && data.source === "admin_grant";
-  // Promoção "grátis até 13/03/2027" (N4): sem checkout nem oferta de compra
-  // enquanto a cortesia vale, mesmo que o servidor mande pode_assinar_*.
+  // Período grátis até 13/03/2027: o app fica aberto, mas cadernos e vídeos
+  // são do PRO, que pode ser comprado a qualquer momento (regra de 27/12/2026).
   const cortesiaAtiva = ehCortesia(data);
-  const podeAssinarMensal = data.pode_assinar_mensal && !cortesiaAtiva;
-  const podeAssinarAnual = data.pode_assinar_anual && !cortesiaAtiva;
+  const podeAssinarMensal = data.pode_assinar_mensal;
+  const podeAssinarAnual = data.pode_assinar_anual;
 
   // Resumo (3 campos)
-  const planoNome = isPro ? "Pro" : "Free";
+  // No período grátis o banco guarda "pro", mas cadernos e vídeos não abrem.
+  const planoNome = data.pro_pago ? "Pro" : cortesiaAtiva ? "Grátis" : "Free";
   const cicloNome = isPro
     ? data.source === "admin_grant"
       ? "Cortesia"
@@ -217,8 +218,8 @@ function PlanoBody({
     labelStyle = pill("#E8F6EF", "#064E36");
     const creditos = `${CREDITOS_MENSAIS.toLocaleString("pt-BR")} créditos por mês`;
     descricao = comBonus && dentroDaPromo
-      ? `Tudo liberado, com ${creditos}. A promoção vai até ${PROMO_ATE_TEXTO} e, com o bônus das suas indicações, o seu acesso grátis vai até ${fmtData(data.current_period_end!)}. Nada é cobrado sem você escolher.`
-      : `Tudo liberado, com ${creditos}. Você não paga nada e não precisa escolher plano agora.`;
+      ? `O app está liberado, com ${creditos}. A promoção vai até ${PROMO_ATE_TEXTO} e, com o bônus das suas indicações, o seu acesso grátis vai até ${fmtData(data.current_period_end!)}. Cadernos prontos e vídeos são do plano PRO.`
+      : `O app está liberado, com ${creditos}, sem pagar nada. Cadernos prontos e vídeos são do plano PRO: assine quando quiser.`;
   } else if (isAdminGrant) {
     label = "Pro · Cortesia";
     labelStyle = pill("#E8F6EF", "#064E36");

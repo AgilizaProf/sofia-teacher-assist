@@ -38,6 +38,7 @@ import { Route as RelatoriosRouteImport } from './routes/relatorios'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SimuladosRouteImport } from './routes/simulados'
 import { Route as TermosRouteImport } from './routes/termos'
+import { Route as VideosRouteImport } from './routes/videos'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAtividadesRouteImport } from './routes/admin.atividades'
 import { Route as AdminAvisosRouteImport } from './routes/admin.avisos'
@@ -211,6 +212,11 @@ const TermosRoute = TermosRouteImport.update({
   path: '/termos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VideosRoute = VideosRouteImport.update({
+  id: '/videos',
+  path: '/videos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -369,6 +375,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/simulados': typeof SimuladosRoute
   '/termos': typeof TermosRoute
+  '/videos': typeof VideosRoute
   '/admin/atividades': typeof AdminAtividadesRoute
   '/admin/avisos': typeof AdminAvisosRoute
   '/admin/cadernos': typeof AdminCadernosRoute
@@ -424,6 +431,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/simulados': typeof SimuladosRoute
   '/termos': typeof TermosRoute
+  '/videos': typeof VideosRoute
   '/admin/atividades': typeof AdminAtividadesRoute
   '/admin/avisos': typeof AdminAvisosRoute
   '/admin/cadernos': typeof AdminCadernosRoute
@@ -481,6 +489,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/simulados': typeof SimuladosRoute
   '/termos': typeof TermosRoute
+  '/videos': typeof VideosRoute
   '/admin/atividades': typeof AdminAtividadesRoute
   '/admin/avisos': typeof AdminAvisosRoute
   '/admin/cadernos': typeof AdminCadernosRoute
@@ -539,6 +548,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/simulados'
     | '/termos'
+    | '/videos'
     | '/admin/atividades'
     | '/admin/avisos'
     | '/admin/cadernos'
@@ -594,6 +604,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/simulados'
     | '/termos'
+    | '/videos'
     | '/admin/atividades'
     | '/admin/avisos'
     | '/admin/cadernos'
@@ -650,6 +661,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/simulados'
     | '/termos'
+    | '/videos'
     | '/admin/atividades'
     | '/admin/avisos'
     | '/admin/cadernos'
@@ -707,6 +719,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SimuladosRoute: typeof SimuladosRoute
   TermosRoute: typeof TermosRoute
+  VideosRoute: typeof VideosRoute
   ApiSofiaChatRoute: typeof ApiSofiaChatRoute
   ApiSofiaSuggestionsRoute: typeof ApiSofiaSuggestionsRoute
   ApiPublicWebhooksMercadopagoRoute: typeof ApiPublicWebhooksMercadopagoRoute
@@ -916,6 +929,13 @@ declare module '@tanstack/react-router' {
       path: '/termos'
       fullPath: '/termos'
       preLoaderRoute: typeof TermosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/videos': {
+      id: '/videos'
+      path: '/videos'
+      fullPath: '/videos'
+      preLoaderRoute: typeof VideosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -1204,6 +1224,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SimuladosRoute: SimuladosRoute,
   TermosRoute: TermosRoute,
+  VideosRoute: VideosRoute,
   ApiSofiaChatRoute: ApiSofiaChatRoute,
   ApiSofiaSuggestionsRoute: ApiSofiaSuggestionsRoute,
   ApiPublicWebhooksMercadopagoRoute: ApiPublicWebhooksMercadopagoRoute,
