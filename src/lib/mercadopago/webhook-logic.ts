@@ -120,7 +120,12 @@ export function decidePlannedAction(input: DecideInput): PlannedAction {
 
   const now = input.now ?? new Date();
   const cur = input.currentSubscription;
+  const status = (input.preapproval?.status || "").toLowerCase();
+  // Pagamento autorizado sempre vira PRO pago, mesmo no período grátis
+  // (cortesia): o PRO pode ser comprado a qualquer momento. As outras
+  // notificações não mexem numa cortesia que ainda vale.
   const blocking =
+    status !== "authorized" &&
     !!cur &&
     cur.source === "admin_grant" &&
     cur.plano === "pro" &&
@@ -128,7 +133,6 @@ export function decidePlannedAction(input: DecideInput): PlannedAction {
     new Date(cur.current_period_end) > now;
   if (blocking) return "skip:active_admin_grant";
 
-  const status = (input.preapproval?.status || "").toLowerCase();
   if (status === "authorized") return "upsert:active";
   if (status === "paused" || status === "cancelled") return "update:canceled";
   return "update:metadata_only";

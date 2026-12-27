@@ -2,13 +2,10 @@
 // quando a professora de Educação Infantil ou Fundamental 1 busca uma
 // atividade pela BNCC.
 //
-// Os cadernos ainda estão trancados (acesso a partir de CADERNOS_LIBERA_EM) e
-// o catálogo real ainda não foi carregado: CATALOGO_FOLHAS começa vazio e NÃO
+// Os cadernos abrem só com o plano PRO (lib/plano/acessoPro.ts). O catálogo
+// real fica em lib/cadernos/catalogo: CATALOGO_FOLHAS começa vazio e NÃO
 // deve receber fichas inventadas. A regra de "mostrar só o que está de acordo
 // com a busca" já está pronta em `folhasDeAcordo` para quando ele chegar.
-
-export const CADERNOS_LIBERA_EM = "13/03/2027";
-export const CADERNOS_LIBERA_CURTO = "13/03";
 
 export type EtapaFolha = "infantil" | "fund1";
 

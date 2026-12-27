@@ -318,6 +318,12 @@ export const ICONS = {
       <line x1="18" y1="6" x2="6" y2="18" />
     </>
   ),
+  play: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <polygon points="10 9 15 12 10 15 10 9" />
+    </>
+  ),
   star: <path d="M12 2l2.9 6.9L22 10l-5.5 4.7L18.2 22 12 18.3 5.8 22l1.7-7.3L2 10l7.1-1.1z" />,
   out: (
     <>
@@ -344,6 +350,7 @@ const MAIS: Array<{ to: string; label: string; icon: keyof typeof ICONS }> = [
   { to: "/inclusao/pei", label: "PEI / PDI", icon: "target" },
   { to: "/biblioteca", label: "Minha Biblioteca", icon: "shelf" },
   { to: "/cadernos", label: "Cadernos prontos", icon: "layers" },
+  { to: "/videos", label: "Vídeos", icon: "play" },
 ];
 
 export function PainelNav() {
@@ -662,6 +669,9 @@ export function PainelNav() {
               </Link>
               <Link to="/cadernos">
                 <Svg>{ICONS.layers}</Svg>Cadernos prontos
+              </Link>
+              <Link to="/videos">
+                <Svg>{ICONS.play}</Svg>Vídeos
               </Link>
               <Link to="/biblioteca">
                 <Svg>{ICONS.shelf}</Svg>Minha Biblioteca

@@ -48,12 +48,11 @@ import { SofiaMarkdown } from "@/components/sofia/SofiaMarkdown";
 import { limparPedidoPendente, verPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { AtividadesProntasChat } from "@/components/cadernos/AtividadesProntasChat";
 import {
-  cadernosLiberados,
   carregarCatalogo,
   sugerirParaConversa,
   type Catalogo,
 } from "@/lib/cadernos/catalogo";
-import { useIsAdmin } from "@/lib/admin/useIsAdmin";
+import { useAcessoPro } from "@/lib/plano/useAcessoPro";
 import { useDashClasses, useDashStudents, type LegacyDashStudent } from "@/hooks/useDashLegacyData";
 
 function fallbackCopy(texto: string) {
@@ -258,8 +257,9 @@ export function Assistente() {
         : "Boa noite";
   // O histórico começa fechado: a conversa ocupa a tela toda. Abre pelo botão.
   const [collapsed, setCollapsed] = useState(true);
-  const adminCadernos = useIsAdmin();
-  const cadernosAbertos = cadernosLiberados() || (adminCadernos.ready && adminCadernos.isAdmin);
+  // Atividades prontas dos Cadernos: só para quem tem o plano PRO (ou admin).
+  const adminCadernos = useAcessoPro();
+  const cadernosAbertos = adminCadernos.ready && adminCadernos.aberto;
   // Atividades prontas dos Cadernos dentro da conversa. Antes de mandar o
   // pedido para a Sofia, a conversa pergunta: atividade pronta ou do zero?
   const [catCadernos, setCatCadernos] = useState<Catalogo | null>(null);

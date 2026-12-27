@@ -173,11 +173,24 @@ describe("decidePlannedAction", () => {
       }),
     ).toBe("skip:no_profile");
   });
-  it("skip:active_admin_grant when admin grant is still valid", () => {
+  it("pagamento autorizado vira PRO pago mesmo no período grátis (cortesia)", () => {
     expect(
       decidePlannedAction({
         ...baseValid,
         preapproval: upstreamAuthorized,
+        currentSubscription: {
+          source: "admin_grant",
+          plano: "pro",
+          current_period_end: "2026-12-31T00:00:00Z",
+        },
+      }),
+    ).toBe("upsert:active");
+  });
+  it("skip:active_admin_grant para cancelamento enquanto a cortesia vale", () => {
+    expect(
+      decidePlannedAction({
+        ...baseValid,
+        preapproval: upstreamCancelled,
         currentSubscription: {
           source: "admin_grant",
           plano: "pro",
