@@ -3,13 +3,12 @@
 // Regra do Pedro (27/12/2026): o app é grátis até 13/03/2027, mas os cadernos
 // e os vídeos ficam só no plano PRO, que pode ser comprado a qualquer momento.
 //
-// No banco, todo mundo que está no período grátis aparece como plano "pro"
-// com source "admin_grant" e granted_by vazio (é a promoção automática do
-// cadastro). Isso NÃO abre o conteúdo PRO. Abre:
+// No banco, quem está no período grátis aparece como plano "pro" com source
+// "admin_grant" (a promoção do cadastro e também o PRO concedido pelo painel,
+// que o Pedro trata como período grátis). Isso NÃO abre o conteúdo PRO. Abre:
 //   - quem pagou pelo Mercado Pago (ativo, ou cancelado ainda dentro do
 //     período pago);
-//   - quem ganhou PRO de um admin (admin_grant com granted_by preenchido);
-//   - admin, sempre.
+//   - admin, sempre (fora daqui: has_role).
 //
 // A mesma regra está na função SQL public.tem_pro_pago (migração
 // 20261227170000_pro_pago_cadernos_videos.sql), que vale para o bucket dos
@@ -32,9 +31,6 @@ export function temProPago(sub: AssinaturaParaAcesso, agora: Date = new Date()):
   if (sub.source === "mercadopago") {
     // Cancelada continua valendo até o fim do período já pago.
     return sub.status === "active" || sub.status === "canceled";
-  }
-  if (sub.source === "admin_grant") {
-    return sub.status === "active" && !!sub.granted_by;
   }
   return false;
 }
