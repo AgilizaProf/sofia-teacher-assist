@@ -10,6 +10,12 @@ import { PencilLogo } from "@/components/painel/PainelNav";
 import { trackEvent } from "@/lib/tracking";
 import { textoGratis } from "@/lib/creditos/policy";
 import { BotaoGoogleOficial, temBotaoGoogleOficial } from "@/components/auth/BotaoGoogleOficial";
+import { registrarContaNova } from "@/lib/origemLanding";
+
+// "Continuar com Apple" só aparece onde a Apple está ligada como forma de login.
+// No Supabase próprio ela está desligada, e o botão levava a uma página de erro.
+const TEM_LOGIN_APPLE =
+  import.meta.env.VITE_OAUTH_DIRECT !== "true" || import.meta.env.VITE_LOGIN_APPLE === "true";
 
 async function postLoginRoute(): Promise<"/" | "/onboarding"> {
   try {
@@ -40,6 +46,9 @@ export function AuthPage() {
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotLoading, setForgotLoading] = useState(false);
+  // E-mail que ainda falta confirmar: mostra o aviso fixo com "Reenviar e-mail".
+  const [confirmar, setConfirmar] = useState<string | null>(null);
+  const [reenvio, setReenvio] = useState<"" | "enviando" | "enviado">("");
 
   // Botões "Cadastrar grátis" da landing chegam com ?modo=cadastro.
   useEffect(() => {
@@ -85,7 +94,7 @@ export function AuthPage() {
       if (mode === "register") {
         trackEvent("click_cadastrar_gratis", { location: "register_page" });
         const ref = getPendingReferral();
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
@@ -94,7 +103,15 @@ export function AuthPage() {
           },
         });
         if (error) throw error;
-        trackEvent("cadastro_concluido", { location: "register_page" });
+        // Quando o e-mail já tem cadastro, o Supabase responde sem erro e sem
+        // identidade. Só conta nova de verdade vai para o Meta e para a medição.
+        if (data.user && (data.user.identities?.length ?? 1) > 0) {
+          registrarContaNova(data.user.id, "email");
+        }
+        if (!data.session) {
+          setReenvio("");
+          setConfirmar(email);
+        }
         toast.success("Conta criada! Verifique seu e-mail para confirmar.");
       } else {
         trackEvent("click_logar", { location: "login_page" });
@@ -114,6 +131,11 @@ export function AuthPage() {
         navigate({ to: await postLoginRoute() });
       }
     } catch (err) {
+      // Tentou entrar sem ter confirmado o e-mail: oferece o reenvio do link.
+      if (mode === "login" && err instanceof Error && /email not confirmed/i.test(err.message)) {
+        setReenvio("");
+        setConfirmar(email);
+      }
       trackEvent("form_error", {
         location: mode === "login" ? "login_page" : "register_page",
         error: err instanceof Error ? err.message : "auth_error",
@@ -161,6 +183,24 @@ export function AuthPage() {
     }
     if (result.redirected) {
       return;
+    }
+  };
+
+  const reenviarConfirmacao = async () => {
+    if (!confirmar || reenvio) return;
+    setReenvio("enviando");
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: confirmar,
+        options: { emailRedirectTo: `${window.location.origin}/` },
+      });
+      if (error) throw error;
+      setReenvio("enviado");
+      toast.success("E-mail reenviado. Olhe também na caixa de spam.");
+    } catch (err) {
+      setReenvio("");
+      toast.error(traduzirErroAuth(err, "Não foi possível reenviar. Espere um minuto e tente de novo."));
     }
   };
 
@@ -229,6 +269,22 @@ export function AuthPage() {
             <p className="form-sub">
               {mode === "login" ? "Entre para continuar economizando seu tempo." : <><strong>{textoGratis()}</strong> Sem cartão de crédito. Sem pegadinha.</>}
             </p>
+
+            {confirmar && (
+              <div className="aviso-email" role="status">
+                <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1.2 }}>📩</span>
+                <div>
+                  <strong>Falta só confirmar seu e-mail</strong>
+                  Enviamos um link para <b>{confirmar}</b>. Abra o e-mail e toque no link para entrar. Se não achar, olhe na caixa de spam.
+                  <div className="aviso-acoes">
+                    <button type="button" onClick={reenviarConfirmacao} disabled={reenvio !== ""}>
+                      {reenvio === "enviando" ? "Enviando..." : reenvio === "enviado" ? "E-mail reenviado ✓" : "Reenviar e-mail"}
+                    </button>
+                  </div>
+                  <small>Já tinha conta com esse e-mail? Então não chega link novo: entre com o Google ou use "Esqueci minha senha".</small>
+                </div>
+              </div>
+            )}
 
             {popupBlocked && (
               <div className="toast show">
@@ -320,10 +376,12 @@ export function AuthPage() {
               </button>
             </form>
 
-            <div className="more-opts">
-              <button type="button" onClick={() => setShowMore(!showMore)}>+ Mais opções de login</button>
-            </div>
-            {showMore && (
+            {TEM_LOGIN_APPLE && (
+              <div className="more-opts">
+                <button type="button" onClick={() => setShowMore(!showMore)}>+ Mais opções de login</button>
+              </div>
+            )}
+            {TEM_LOGIN_APPLE && showMore && (
               <div className="more-content show">
                 <button type="button" className="apple-btn" onClick={apple}> Continuar com Apple</button>
               </div>
@@ -432,6 +490,13 @@ const css = `
 .legal a{color:var(--ink);text-decoration:underline;font-weight:600;}
 .toast{background:#FDE3DE;border:1.5px solid var(--coral);color:#A3301F;padding:12px 14px;border-radius:12px;font-size:13.5px;margin-bottom:16px;display:flex;align-items:flex-start;gap:10px;}
 .toast strong{display:block;margin-bottom:2px;}
+.aviso-email{background:var(--green-soft);border:2px solid var(--ink);color:var(--ink);padding:14px 16px;border-radius:14px;font-size:14px;line-height:1.45;margin-bottom:16px;display:flex;align-items:flex-start;gap:12px;}
+.aviso-email strong{display:block;font-family:'Sora',sans-serif;font-size:15px;margin-bottom:3px;}
+.aviso-email b{overflow-wrap:anywhere;}
+.aviso-email small{display:block;margin-top:10px;font-size:12.5px;color:#3D4457;}
+.aviso-acoes{margin-top:10px;}
+.aviso-acoes button{padding:9px 14px;min-height:40px;border-radius:10px;border:2px solid var(--ink);background:#fff;box-shadow:2px 2px 0 var(--ink);font-family:inherit;font-weight:700;font-size:13.5px;color:var(--ink);cursor:pointer;}
+.aviso-acoes button:disabled{opacity:.65;cursor:default;box-shadow:none;}
 @media(max-width:1024px){.split{grid-template-columns:1fr;}.left{padding:28px 24px 8px;}.left-inner{gap:22px;}.headline-block{margin-top:0;gap:18px;}.right{padding:12px 24px 48px;order:0;}.uol-card{display:none;}}
 @media(max-width:560px){.left{padding:20px 16px 4px;}.right{padding:10px 16px 40px;}.right-shell{padding:22px 18px 18px;border-radius:18px;box-shadow:4px 4px 0 var(--ink);}.logo{font-size:24px;}.headline{font-size:30px;}.subhead{display:none;}.eyebrow{font-size:11px;}.form-title{font-size:25px;}.trust-row{gap:10px;}}
 `;
