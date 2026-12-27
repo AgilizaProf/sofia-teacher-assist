@@ -118,22 +118,24 @@ async function professoraDoTelefone(
     : null;
 }
 
-// A mesma regra do app para abrir os cadernos (função abrir-ficha): admin
-// sempre; professora com plano Pro ativo a partir da data de liberação.
-const LIBERA_EM = new Date("2027-03-13T00:00:00-03:00").getTime();
-
+// A mesma regra do app para abrir os cadernos (src/lib/plano/acessoPro.ts,
+// função SQL tem_pro_pago e abrir-ficha): admin sempre; professora só com o
+// plano PRO pago (Mercado Pago ativo, ou cancelado dentro do período pago).
+// O período grátis, inclusive o PRO concedido, não abre.
 async function temPlanoAtivo(userId: string): Promise<boolean> {
   const { data: ehAdmin } = await admin.rpc("has_role", { _user_id: userId, _role: "admin" });
   if (ehAdmin === true) return true;
-  if (Date.now() < LIBERA_EM) return false;
   const { data } = await admin
     .from("subscriptions")
-    .select("current_period_end")
+    .select("plano, source, status, current_period_end")
     .eq("user_id", userId)
     .eq("plano", "pro")
-    .eq("status", "active");
+    .eq("source", "mercadopago");
+  const agora = Date.now();
   return (data ?? []).some(
-    (s) => !s.current_period_end || new Date(s.current_period_end).getTime() > Date.now(),
+    (s) =>
+      (s.status === "active" || s.status === "canceled") &&
+      (!s.current_period_end || new Date(s.current_period_end).getTime() > agora),
   );
 }
 
