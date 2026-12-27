@@ -3,12 +3,15 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
-// Plan IDs do Mercado Pago (mesmos usados no webhook).
-export const MP_PLAN_ID_MENSAL = "e2da862aba6042019234b1840f2593ef";
-export const MP_PLAN_ID_ANUAL = "7798ddd616d8438a92b0e2bceaa20bab";
-
-export const MP_CHECKOUT_MENSAL = `https://www.mercadopago.com.br/subscriptions/checkout?preapproval_plan_id=${MP_PLAN_ID_MENSAL}`;
-export const MP_CHECKOUT_ANUAL = `https://www.mercadopago.com.br/subscriptions/checkout?preapproval_plan_id=${MP_PLAN_ID_ANUAL}`;
+// Plan IDs e links do Mercado Pago (mesmos usados no webhook).
+import { MP_CHECKOUT_ANUAL, MP_CHECKOUT_MENSAL } from "@/lib/plano/checkout";
+import { temProPago } from "@/lib/plano/acessoPro";
+export {
+  MP_PLAN_ID_MENSAL,
+  MP_PLAN_ID_ANUAL,
+  MP_CHECKOUT_MENSAL,
+  MP_CHECKOUT_ANUAL,
+} from "@/lib/plano/checkout";
 
 export type PlanoAtualDTO = {
   plano: "free" | "pro";
@@ -17,6 +20,8 @@ export type PlanoAtualDTO = {
   source: string;
   current_period_end: string | null;
   preapproval_id: string | null;
+  /** Abre cadernos e vídeos (PRO pago ou dado por admin; o período grátis não abre). */
+  pro_pago: boolean;
   pode_cancelar: boolean;
   pode_migrar_anual: boolean;
   pode_assinar_mensal: boolean;
@@ -31,7 +36,7 @@ export const getPlanoAtual = createServerFn({ method: "GET" })
     const { userId } = context;
     const { data } = await supabaseAdmin
       .from("subscriptions")
-      .select("plano, ciclo, status, source, current_period_end, metadata")
+      .select("plano, ciclo, status, source, current_period_end, metadata, granted_by")
       .eq("user_id", userId)
       .maybeSingle();
 
@@ -56,11 +61,14 @@ export const getPlanoAtual = createServerFn({ method: "GET" })
       source,
       current_period_end,
       preapproval_id,
+      pro_pago: temProPago(data ?? null),
       pode_cancelar: !!preapproval_id && isMpActive,
       pode_migrar_anual: isMpActive && ciclo === "mensal",
-      // Free pode assinar qualquer; também pode reassinar se cancelado/expirado.
-      pode_assinar_mensal: plano === "free" || isMpCanceled || (isMpActive && ciclo === "anual" && false),
-      pode_assinar_anual: plano === "free" || isMpCanceled || (isMpActive && ciclo === "mensal"),
+      // Quem não paga pode assinar a qualquer momento, inclusive no período
+      // grátis (cortesia): cadernos e vídeos só abrem com o PRO pago.
+      // Também pode reassinar se cancelado/expirado.
+      pode_assinar_mensal: !isMpActive,
+      pode_assinar_anual: !isMpActive || ciclo === "mensal",
       checkout_mensal: MP_CHECKOUT_MENSAL,
       checkout_anual: MP_CHECKOUT_ANUAL,
     };

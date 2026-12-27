@@ -1,18 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { useIsAdmin } from "@/lib/admin/useIsAdmin";
+import { useAcessoPro } from "@/lib/plano/useAcessoPro";
+import { ConvitePro } from "@/components/plano/ConvitePro";
 import {
   abrirPdf,
   atividadesParaPlano,
-  cadernosLiberados,
   carregarCatalogo,
   NOME_TIPO,
   type Atividade,
 } from "@/lib/cadernos/catalogo";
 import {
-  CADERNOS_LIBERA_CURTO,
-  CADERNOS_LIBERA_EM,
   CATALOGO_FOLHAS,
   TIPOS_FOLHA,
   tiposDeAcordo,
@@ -21,10 +19,10 @@ import {
 
 // Bloco "Atividades em folha (PDF)": complemento à atividade da BNCC que a
 // professora está buscando. Aparece só para Educação Infantil e Fundamental 1.
-// Enquanto os cadernos estão trancados (até 13/03/2027), mostra os seis tipos
-// de folha com a prévia desfocada e a data de acesso, igual à página Cadernos.
-// Depois disso (e antes para o admin), mostra as fichas reais do catálogo que
-// batem com a habilidade, o ano e a disciplina, com o PDF na página certa.
+// Para quem não tem o plano PRO pago (inclusive no período grátis), mostra os
+// tipos de folha com a prévia desfocada e os botões para assinar, igual à
+// página Cadernos. Com o PRO (e sempre para o admin), mostra as fichas reais
+// do catálogo que batem com a habilidade, o ano e a disciplina.
 
 const PREVIAS = ["/cadernos/previa-1.jpg", "/cadernos/previa-2.jpg", "/cadernos/previa-3.jpg"];
 
@@ -89,9 +87,9 @@ type PropsFolhas = {
 };
 
 export function FolhasSugeridas(props: PropsFolhas) {
-  const { ready, isAdmin } = useIsAdmin();
-  if (!props.etapa) return null;
-  if (cadernosLiberados() || (ready && isAdmin)) return <FolhasDoCatalogo {...props} />;
+  const acesso = useAcessoPro();
+  if (!props.etapa || !acesso.ready) return null;
+  if (acesso.aberto) return <FolhasDoCatalogo {...props} />;
   return <FolhasTrancadas {...props} />;
 }
 
@@ -225,12 +223,7 @@ function FolhasTrancadas(props: PropsFolhas) {
         ))}
       </ul>
 
-      <div className="fs-lock" role="note">
-        <Cadeado />
-        <span>
-          <b>Acesso a partir de {CADERNOS_LIBERA_EM}.</b> Até lá, as folhas aparecem desfocadas.
-        </span>
-      </div>
+      <ConvitePro oQue="As folhas prontas" local="folhas_sugeridas" />
 
       <div className="fs-grid">
         {tipos.map((t, i) => (
@@ -238,13 +231,13 @@ function FolhasTrancadas(props: PropsFolhas) {
             type="button"
             className="fs-card"
             key={t.id}
-            aria-label={`${t.nome}: acesso a partir de ${CADERNOS_LIBERA_EM}`}
+            aria-label={`${t.nome}: só no plano PRO`}
             onClick={() => setAviso(t.nome)}
           >
             <span className="fs-th">
               <img src={PREVIAS[i % PREVIAS.length]} alt="" loading="lazy" />
               <span className="fs-selo">
-                <Cadeado />a partir de {CADERNOS_LIBERA_CURTO}
+                <Cadeado />Plano PRO
               </span>
             </span>
             <span className="fs-nome">{t.nome}</span>
@@ -263,10 +256,8 @@ function FolhasTrancadas(props: PropsFolhas) {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 id="fs-modal-h">{aviso}</h3>
-            <p>
-              Acesso a partir de {CADERNOS_LIBERA_EM}. Nessa data, a folha em PDF fica disponível
-              para ver e imprimir.
-            </p>
+            <p>A folha em PDF, pronta para ver e imprimir, abre com o plano PRO.</p>
+            <ConvitePro oQue="As folhas prontas" local="folhas_sugeridas_previa" />
             <button type="button" className="fs-ok" autoFocus onClick={() => setAviso(null)}>
               Entendi
             </button>

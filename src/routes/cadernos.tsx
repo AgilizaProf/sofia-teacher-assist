@@ -10,7 +10,7 @@ export const Route = createFileRoute("/cadernos")({
       {
         name: "description",
         content:
-          "Atividades prontas para imprimir por disciplina, ano e habilidade da BNCC, com versão PCD e caderno do professor. Acesso a partir de 13/03/2027.",
+          "Atividades prontas para imprimir por disciplina, ano e habilidade da BNCC, com versão PCD e caderno do professor. No plano PRO.",
       },
     ],
   }),

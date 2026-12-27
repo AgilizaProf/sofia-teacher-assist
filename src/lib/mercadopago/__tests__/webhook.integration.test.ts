@@ -403,9 +403,31 @@ describe("POST /api/public/webhooks/mercadopago (production)", () => {
     expect((updates[0].payload as Record<string, unknown>).status).toBeUndefined();
   });
 
-  it("respects an active admin_grant — no writes", async () => {
+  it("período grátis (admin_grant) + pagamento autorizado vira PRO pago", async () => {
     mockMpFetch(() => ({
       body: { id: PREAPPROVAL_ID, status: "authorized", payer_email: EMAIL },
+    }));
+    queueProfile(true);
+    queueCurrentSub({
+      source: "admin_grant",
+      plano: "pro",
+      current_period_end: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+
+    const res = await callProd(buildSignedRequest({ url: URL_PROD, body: subscriptionEvent }));
+    expect(res.status).toBe(200);
+    const upserts = sb.calls.filter((c) => c.table === "subscriptions" && c.op === "upsert");
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0].payload).toMatchObject({
+      source: "mercadopago",
+      plano: "pro",
+      status: "active",
+    });
+  });
+
+  it("respects an active admin_grant on cancel — no writes", async () => {
+    mockMpFetch(() => ({
+      body: { id: PREAPPROVAL_ID, status: "cancelled", payer_email: EMAIL },
     }));
     queueProfile(true);
     queueCurrentSub({

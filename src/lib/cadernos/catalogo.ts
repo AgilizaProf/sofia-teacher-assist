@@ -12,11 +12,8 @@ import { codigosBncc, type EtapaFolha, type TipoFolha } from "@/lib/cadernos/fol
 
 export const CADERNOS_BUCKET = "cadernos";
 
-/** Liberação para as professoras: 13/03/2027, 00h de Brasília. Admin vê antes. */
-export const CADERNOS_LIBERA_ISO = "2027-03-13T00:00:00-03:00";
-export function cadernosLiberados(agora: Date = new Date()): boolean {
-  return agora.getTime() >= new Date(CADERNOS_LIBERA_ISO).getTime();
-}
+// Quem abre: plano PRO pago (ou dado por admin) e admin. O período grátis não
+// abre. Regra em lib/plano/acessoPro.ts (temProPago / useAcessoPro).
 
 export type TipoCaderno = TipoFolha | "jogos";
 

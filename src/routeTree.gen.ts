@@ -38,6 +38,7 @@ import { Route as RelatoriosRouteImport } from './routes/relatorios'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SimuladosRouteImport } from './routes/simulados'
 import { Route as TermosRouteImport } from './routes/termos'
+import { Route as VideosRouteImport } from './routes/videos'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAtividadesRouteImport } from './routes/admin.atividades'
 import { Route as AdminAvisosRouteImport } from './routes/admin.avisos'
@@ -49,6 +50,7 @@ import { Route as AdminFunilRouteImport } from './routes/admin.funil'
 import { Route as AdminIaRouteImport } from './routes/admin.ia'
 import { Route as AdminIndicacoesRouteImport } from './routes/admin.indicacoes'
 import { Route as AdminInfraRouteImport } from './routes/admin.infra'
+import { Route as AdminLandingRouteImport } from './routes/admin.landing'
 import { Route as AdminManutencaoRouteImport } from './routes/admin.manutencao'
 import { Route as AdminProRouteImport } from './routes/admin.pro'
 import { Route as AdminRetencaoRouteImport } from './routes/admin.retencao'
@@ -210,6 +212,11 @@ const TermosRoute = TermosRouteImport.update({
   path: '/termos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VideosRoute = VideosRouteImport.update({
+  id: '/videos',
+  path: '/videos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -263,6 +270,11 @@ const AdminIndicacoesRoute = AdminIndicacoesRouteImport.update({
 const AdminInfraRoute = AdminInfraRouteImport.update({
   id: '/infra',
   path: '/infra',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminLandingRoute = AdminLandingRouteImport.update({
+  id: '/landing',
+  path: '/landing',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminManutencaoRoute = AdminManutencaoRouteImport.update({
@@ -363,6 +375,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/simulados': typeof SimuladosRoute
   '/termos': typeof TermosRoute
+  '/videos': typeof VideosRoute
   '/admin/atividades': typeof AdminAtividadesRoute
   '/admin/avisos': typeof AdminAvisosRoute
   '/admin/cadernos': typeof AdminCadernosRoute
@@ -373,6 +386,7 @@ export interface FileRoutesByFullPath {
   '/admin/ia': typeof AdminIaRoute
   '/admin/indicacoes': typeof AdminIndicacoesRoute
   '/admin/infra': typeof AdminInfraRoute
+  '/admin/landing': typeof AdminLandingRoute
   '/admin/manutencao': typeof AdminManutencaoRoute
   '/admin/pro': typeof AdminProRoute
   '/admin/retencao': typeof AdminRetencaoRoute
@@ -417,6 +431,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/simulados': typeof SimuladosRoute
   '/termos': typeof TermosRoute
+  '/videos': typeof VideosRoute
   '/admin/atividades': typeof AdminAtividadesRoute
   '/admin/avisos': typeof AdminAvisosRoute
   '/admin/cadernos': typeof AdminCadernosRoute
@@ -427,6 +442,7 @@ export interface FileRoutesByTo {
   '/admin/ia': typeof AdminIaRoute
   '/admin/indicacoes': typeof AdminIndicacoesRoute
   '/admin/infra': typeof AdminInfraRoute
+  '/admin/landing': typeof AdminLandingRoute
   '/admin/manutencao': typeof AdminManutencaoRoute
   '/admin/pro': typeof AdminProRoute
   '/admin/retencao': typeof AdminRetencaoRoute
@@ -473,6 +489,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/simulados': typeof SimuladosRoute
   '/termos': typeof TermosRoute
+  '/videos': typeof VideosRoute
   '/admin/atividades': typeof AdminAtividadesRoute
   '/admin/avisos': typeof AdminAvisosRoute
   '/admin/cadernos': typeof AdminCadernosRoute
@@ -483,6 +500,7 @@ export interface FileRoutesById {
   '/admin/ia': typeof AdminIaRoute
   '/admin/indicacoes': typeof AdminIndicacoesRoute
   '/admin/infra': typeof AdminInfraRoute
+  '/admin/landing': typeof AdminLandingRoute
   '/admin/manutencao': typeof AdminManutencaoRoute
   '/admin/pro': typeof AdminProRoute
   '/admin/retencao': typeof AdminRetencaoRoute
@@ -530,6 +548,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/simulados'
     | '/termos'
+    | '/videos'
     | '/admin/atividades'
     | '/admin/avisos'
     | '/admin/cadernos'
@@ -540,6 +559,7 @@ export interface FileRouteTypes {
     | '/admin/ia'
     | '/admin/indicacoes'
     | '/admin/infra'
+    | '/admin/landing'
     | '/admin/manutencao'
     | '/admin/pro'
     | '/admin/retencao'
@@ -584,6 +604,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/simulados'
     | '/termos'
+    | '/videos'
     | '/admin/atividades'
     | '/admin/avisos'
     | '/admin/cadernos'
@@ -594,6 +615,7 @@ export interface FileRouteTypes {
     | '/admin/ia'
     | '/admin/indicacoes'
     | '/admin/infra'
+    | '/admin/landing'
     | '/admin/manutencao'
     | '/admin/pro'
     | '/admin/retencao'
@@ -639,6 +661,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/simulados'
     | '/termos'
+    | '/videos'
     | '/admin/atividades'
     | '/admin/avisos'
     | '/admin/cadernos'
@@ -649,6 +672,7 @@ export interface FileRouteTypes {
     | '/admin/ia'
     | '/admin/indicacoes'
     | '/admin/infra'
+    | '/admin/landing'
     | '/admin/manutencao'
     | '/admin/pro'
     | '/admin/retencao'
@@ -695,6 +719,7 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SimuladosRoute: typeof SimuladosRoute
   TermosRoute: typeof TermosRoute
+  VideosRoute: typeof VideosRoute
   ApiSofiaChatRoute: typeof ApiSofiaChatRoute
   ApiSofiaSuggestionsRoute: typeof ApiSofiaSuggestionsRoute
   ApiPublicWebhooksMercadopagoRoute: typeof ApiPublicWebhooksMercadopagoRoute
@@ -906,6 +931,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/videos': {
+      id: '/videos'
+      path: '/videos'
+      fullPath: '/videos'
+      preLoaderRoute: typeof VideosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/': {
       id: '/admin/'
       path: '/'
@@ -981,6 +1013,13 @@ declare module '@tanstack/react-router' {
       path: '/infra'
       fullPath: '/admin/infra'
       preLoaderRoute: typeof AdminInfraRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/landing': {
+      id: '/admin/landing'
+      path: '/landing'
+      fullPath: '/admin/landing'
+      preLoaderRoute: typeof AdminLandingRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/manutencao': {
@@ -1088,6 +1127,7 @@ interface AdminRouteChildren {
   AdminIaRoute: typeof AdminIaRoute
   AdminIndicacoesRoute: typeof AdminIndicacoesRoute
   AdminInfraRoute: typeof AdminInfraRoute
+  AdminLandingRoute: typeof AdminLandingRoute
   AdminManutencaoRoute: typeof AdminManutencaoRoute
   AdminProRoute: typeof AdminProRoute
   AdminRetencaoRoute: typeof AdminRetencaoRoute
@@ -1107,6 +1147,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminIaRoute: AdminIaRoute,
   AdminIndicacoesRoute: AdminIndicacoesRoute,
   AdminInfraRoute: AdminInfraRoute,
+  AdminLandingRoute: AdminLandingRoute,
   AdminManutencaoRoute: AdminManutencaoRoute,
   AdminProRoute: AdminProRoute,
   AdminRetencaoRoute: AdminRetencaoRoute,
@@ -1183,6 +1224,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SimuladosRoute: SimuladosRoute,
   TermosRoute: TermosRoute,
+  VideosRoute: VideosRoute,
   ApiSofiaChatRoute: ApiSofiaChatRoute,
   ApiSofiaSuggestionsRoute: ApiSofiaSuggestionsRoute,
   ApiPublicWebhooksMercadopagoRoute: ApiPublicWebhooksMercadopagoRoute,

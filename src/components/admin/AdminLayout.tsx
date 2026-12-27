@@ -58,6 +58,7 @@ const navItems = [
     label: "Aviso para todos",
     icon: "M3 11l18-5v12L3 14v-3z M11.6 16.8a3 3 0 1 1-5.8-1.6",
   },
+  { to: "/admin/landing", label: "Página de vendas", icon: "M3 3h18v18H3z M3 9h18 M9 21V9" },
   { to: "/admin/funil", label: "Caminho do usuário", icon: "M22 3H2l8 9.46V19l4 2v-8.54L22 3z" },
   {
     to: "/admin/cadernos",
@@ -78,7 +79,13 @@ const GROUPS: { label: string; icon: string; items: string[] }[] = [
   {
     label: "Vendas",
     icon: "M12 1v22 M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6",
-    items: ["/admin/conversao", "/admin/funil", "/admin/retencao", "/admin/cupons"],
+    items: [
+      "/admin/landing",
+      "/admin/conversao",
+      "/admin/funil",
+      "/admin/retencao",
+      "/admin/cupons",
+    ],
   },
   {
     label: "Uso e IA",
