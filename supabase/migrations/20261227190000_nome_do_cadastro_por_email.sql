@@ -47,8 +47,12 @@ BEGIN
 END;
 $function$;
 
--- Quem já está na promoção com a data antiga passa para 13/03/2027.
-UPDATE public.subscriptions
-   SET current_period_end = '2027-03-13 23:59:59-03'::timestamptz, updated_at = now()
- WHERE source = 'admin_grant'
-   AND current_period_end = '2027-03-12 23:59:59-03'::timestamptz;
+-- Contas já criadas pelo cadastro por e-mail que ficaram com o começo do
+-- e-mail como nome: passam a usar o nome digitado no cadastro. Só mexe em
+-- quem ainda não trocou o nome.
+UPDATE public.profiles p
+   SET display_name = trim(u.raw_user_meta_data->>'full_name')
+  FROM auth.users u
+ WHERE u.id = p.user_id
+   AND p.display_name = split_part(p.email, '@', 1)
+   AND coalesce(trim(u.raw_user_meta_data->>'full_name'), '') <> '';
