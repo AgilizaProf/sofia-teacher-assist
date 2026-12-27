@@ -30,14 +30,14 @@ const CORS = {
   "access-control-allow-methods": "*",
 };
 
-type Anotado = { meta: string[] };
+type Anotado = { meta: string[]; banco: { tabela: string; linha: Record<string, unknown> }[] };
 
 /** Prepara o navegador: banco e Meta de mentira, e a escolha já guardada, se houver. */
 async function preparar(
   context: BrowserContext,
   opcoes: { guardado?: string; robo?: boolean } = {},
 ): Promise<Anotado> {
-  const anotado: Anotado = { meta: [] };
+  const anotado: Anotado = { meta: [], banco: [] };
   // Navegador automatizado também conta como robô.
   if (!opcoes.robo) {
     await context.addInitScript(() =>
@@ -56,6 +56,14 @@ async function preparar(
     const pedido = rota.request();
     if (pedido.method() === "OPTIONS") return rota.fulfill({ status: 204, headers: CORS });
     const caminho = new URL(pedido.url()).pathname;
+    const tabela = /^\/rest\/v1\/([a-z_]+)$/.exec(caminho)?.[1];
+    if (tabela && pedido.method() === "POST") {
+      try {
+        anotado.banco.push({ tabela, linha: JSON.parse(pedido.postData() ?? "{}") });
+      } catch {
+        /* corpo que não é JSON não interessa aos testes */
+      }
+    }
     const semSessao = caminho.startsWith("/auth/v1/");
     return rota.fulfill({
       status: semSessao ? 401 : 200,
@@ -101,6 +109,85 @@ async function recarregar(page: Page) {
 }
 /** Dá tempo de qualquer chamada atrasada sair antes de afirmar que nada saiu. */
 const assentar = (page: Page) => page.waitForTimeout(1200);
+
+/** Anota o endereço da página no instante em que o Pixel é criado. */
+async function anotarEnderecosDoPixel(context: BrowserContext) {
+  await context.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    let pixel: unknown;
+    w.__enderecosDoPixel = [];
+    Object.defineProperty(window, "fbq", {
+      configurable: true,
+      get: () => pixel,
+      set: (v) => {
+        (w.__enderecosDoPixel as string[]).push(location.href);
+        pixel = v;
+      },
+    });
+  });
+}
+const enderecosDoPixel = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __enderecosDoPixel: string[] }).__enderecosDoPixel);
+
+/**
+ * Faz o banco de mentira reconhecer uma conta e devolve o código de acesso com
+ * que ela volta ao app agora (do Google ou do link de confirmação do e-mail).
+ * `criadaHaMin`: há quantos minutos a conta nasceu (padrão: agora, conta nova).
+ * `segurar` atrasa a primeira resposta do login até a promessa resolver.
+ */
+async function contaQueVolta(
+  context: BrowserContext,
+  opcoes: { provedor: "google" | "email"; criadaHaMin?: number; segurar?: Promise<void> },
+): Promise<string> {
+  const ha = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  const criada = ha(opcoes.criadaHaMin ?? 0);
+  const usuario = {
+    id: "11111111-2222-4333-8444-555555555555",
+    aud: "authenticated",
+    role: "authenticated",
+    email: "professora@example.com",
+    created_at: criada,
+    // No Google o e-mail já chega confirmado; por e-mail, a pessoa confirma agora.
+    email_confirmed_at: opcoes.provedor === "email" ? ha(0) : criada,
+    last_sign_in_at: ha(0),
+    app_metadata: { provider: opcoes.provedor, providers: [opcoes.provedor] },
+    user_metadata: { name: "Professora de Teste" },
+    identities: [],
+  };
+  let primeira = true;
+  await context.route(/\/auth\/v1\/user(\?|$)/, async (rota) => {
+    if (rota.request().method() === "OPTIONS") return rota.fulfill({ status: 204, headers: CORS });
+    if (primeira) {
+      primeira = false;
+      await opcoes.segurar;
+    }
+    return rota.fulfill({
+      status: 200,
+      headers: { ...CORS, "content-type": "application/json" },
+      body: JSON.stringify(usuario),
+    });
+  });
+  const parte = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const validade = Math.floor(Date.now() / 1000) + 3600;
+  const codigo = [
+    parte({ alg: "HS256", typ: "JWT" }),
+    parte({ sub: usuario.id, aud: "authenticated", role: "authenticated", exp: validade }),
+    "assinatura-de-teste",
+  ].join(".");
+  return `access_token=${codigo}&refresh_token=ddd&expires_in=3600&token_type=bearer`;
+}
+const CADASTRO_NO_PIXEL = ["track", "CompleteRegistration", { content_name: "conta_criada" }];
+const cadastrosNoPixel = async (page: Page) =>
+  ((await pedidosAoPixel(page)) ?? []).filter((pedido) => pedido[1] === "CompleteRegistration");
+/** O que o app gravou no banco sobre a conta: no painel de vendas e no registro interno. */
+const contasGravadas = (anotado: Anotado) => ({
+  painelDeVendas: anotado.banco
+    .filter((g) => g.tabela === "landing_eventos" && g.linha.evento === "conta")
+    .map((g) => g.linha.detalhe),
+  registroInterno: anotado.banco
+    .filter((g) => g.tabela === "activity_events" && /^auth_/.test(String(g.linha.event_type)))
+    .map((g) => g.linha.event_type),
+});
 
 test.describe("Aviso de cookies — quem ainda não escolheu", () => {
   test("a página que o servidor entrega não traz nada do Meta", async ({ request }) => {
@@ -389,30 +476,92 @@ test.describe("Aviso de cookies — endereço com código de acesso", () => {
     context,
   }) => {
     await preparar(context, { guardado: `sim.${Date.now() - DIA}` });
-    // Anota o endereço da página no instante em que o Pixel é criado.
-    await context.addInitScript(() => {
-      const w = window as unknown as Record<string, unknown>;
-      let pixel: unknown;
-      w.__enderecosDoPixel = [];
-      Object.defineProperty(window, "fbq", {
-        configurable: true,
-        get: () => pixel,
-        set: (v) => {
-          (w.__enderecosDoPixel as string[]).push(location.href);
-          pixel = v;
-        },
-      });
-    });
+    await anotarEnderecosDoPixel(context);
     await abrir(
       page,
       "/reset-password#access_token=aaa.bbb.ccc&refresh_token=ddd&expires_in=3600&token_type=bearer&type=recovery",
     );
     await assentar(page);
-    const enderecos = await page.evaluate(
-      () => (window as unknown as { __enderecosDoPixel: string[] }).__enderecosDoPixel,
-    );
+    const enderecos = await enderecosDoPixel(page);
     expect(enderecos.filter((e) => /access_token|refresh_token/.test(e))).toEqual([]);
     const aindaTemCodigo = await page.evaluate(() => /access_token/.test(location.hash));
     if (aindaTemCodigo) expect(enderecos).toEqual([]);
+  });
+
+  test("conta nova volta do Google e a sessão fica pronta antes de o app montar: o cadastro é contado", async ({
+    page,
+    context,
+  }) => {
+    const anotado = await preparar(context, { guardado: `sim.${Date.now() - DIA}` });
+    await anotarEnderecosDoPixel(context);
+    const volta = await contaQueVolta(context, { provedor: "google" });
+    await abrir(page, `/auth/callback#${volta}`);
+    await expect
+      .poll(() => cadastrosNoPixel(page), { timeout: 15_000 })
+      .toEqual([CADASTRO_NO_PIXEL]);
+    await assentar(page);
+    expect(await cadastrosNoPixel(page)).toEqual([CADASTRO_NO_PIXEL]);
+    expect(contasGravadas(anotado)).toEqual({
+      painelDeVendas: ["google"],
+      registroInterno: ["auth_signup"],
+    });
+    const enderecos = await enderecosDoPixel(page);
+    expect(enderecos.filter((e) => /access_token|refresh_token/.test(e))).toEqual([]);
+  });
+
+  test("conta nova volta do Google com o app já montado: o cadastro é contado uma vez só", async ({
+    page,
+    context,
+  }) => {
+    const anotado = await preparar(context, { guardado: `sim.${Date.now() - DIA}` });
+    let soltar = () => {};
+    const segurar = new Promise<void>((ok) => (soltar = ok));
+    const volta = await contaQueVolta(context, { provedor: "google", segurar });
+    await page.goto(`/auth/callback?utm_source=teste#${volta}`);
+    // O app guarda a origem (utm) na mesma hora em que começa a ouvir o login.
+    await page.waitForFunction(() => localStorage.getItem("agp_origem_landing") !== null);
+    soltar();
+    await expect
+      .poll(() => cadastrosNoPixel(page), { timeout: 15_000 })
+      .toEqual([CADASTRO_NO_PIXEL]);
+    await assentar(page);
+    expect(await cadastrosNoPixel(page)).toEqual([CADASTRO_NO_PIXEL]);
+    expect(contasGravadas(anotado)).toEqual({
+      painelDeVendas: ["google"],
+      registroInterno: ["auth_signup"],
+    });
+  });
+
+  test("conta nova volta do link de confirmação do e-mail: entra no registro interno e não vai de novo ao Meta", async ({
+    page,
+    context,
+  }) => {
+    const anotado = await preparar(context, { guardado: `sim.${Date.now() - DIA}` });
+    // Por e-mail a pessoa se cadastra e só depois abre o link de confirmação.
+    const volta = await contaQueVolta(context, { provedor: "email", criadaHaMin: 10 });
+    await abrir(page, `/#${volta}&type=signup`);
+    await expect
+      .poll(() => contasGravadas(anotado).registroInterno, { timeout: 15_000 })
+      .toEqual(["auth_signup"]);
+    await assentar(page);
+    // O cadastro por e-mail já foi contado na tela de cadastro, antes da confirmação.
+    expect(await cadastrosNoPixel(page)).toEqual([]);
+    expect(contasGravadas(anotado)).toEqual({
+      painelDeVendas: [],
+      registroInterno: ["auth_signup"],
+    });
+  });
+
+  test("conta antiga que volta do Google não é contada como cadastro", async ({
+    page,
+    context,
+  }) => {
+    const anotado = await preparar(context, { guardado: `sim.${Date.now() - DIA}` });
+    const volta = await contaQueVolta(context, { provedor: "google", criadaHaMin: 90 * 24 * 60 });
+    await abrir(page, `/auth/callback#${volta}`);
+    await assentar(page);
+    expect(await cadastrosNoPixel(page)).toEqual([]);
+    expect(contasGravadas(anotado).painelDeVendas).toEqual([]);
+    expect(contasGravadas(anotado).registroInterno).not.toContain("auth_signup");
   });
 });

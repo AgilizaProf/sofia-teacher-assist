@@ -37,6 +37,7 @@ import { AvisoCookies } from "@/components/AvisoCookies";
 import {
   contaRecemCriada,
   guardarOrigemDaUrl,
+  leituraDaSessao,
   lerOrigem,
   primeiraVez,
   registrarContaNova,
@@ -271,7 +272,8 @@ function RootComponent() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event: AuthChangeEvent, session: Session | null) => {
       const uid = session?.user?.id ?? null;
-      if (event === "SIGNED_IN" && uid && uid !== prevUserId) {
+      const leitura = leituraDaSessao(event, uid, prevUserId);
+      if (leitura && uid) {
         const meta = session?.user?.user_metadata ?? {};
         const provider = session?.user?.app_metadata?.provider ?? "email";
         const recemCriada = contaRecemCriada(session?.user);
@@ -281,14 +283,18 @@ function RootComponent() {
         // Conta nova pelo Google: avisa o Meta e a medição da página de vendas.
         // O cadastro por e-mail já avisou na tela de cadastro, antes da confirmação.
         if (recemCriada && provider !== "email") registrarContaNova(uid, provider);
-        void import("@/lib/admin/track").then(({ trackEvent }) =>
-          trackEvent(isNew ? "auth_signup" : "auth_login", {
-            provider,
-            email: session?.user?.email ?? null,
-            display_name: meta.display_name ?? meta.name ?? null,
-            ...(isNew ? { origem: lerOrigem() } : {}),
-          }),
-        );
+        // Sessão que já estava pronta só entra no registro se a conta for nova:
+        // sem isto, cada abertura do app contaria como um login.
+        if (leitura === "entrou" || isNew) {
+          void import("@/lib/admin/track").then(({ trackEvent }) =>
+            trackEvent(isNew ? "auth_signup" : "auth_login", {
+              provider,
+              email: session?.user?.email ?? null,
+              display_name: meta.display_name ?? meta.name ?? null,
+              ...(isNew ? { origem: lerOrigem() } : {}),
+            }),
+          );
+        }
       } else if (event === "SIGNED_OUT" && prevUserId) {
         void import("@/lib/admin/track").then(({ trackEvent }) =>
           trackEvent("auth_logout", { user_id: prevUserId }),
