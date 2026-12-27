@@ -172,6 +172,27 @@ export function registrarContaNova(uid: string, provedor: string): void {
   void gravarConta(provedor);
 }
 
+/**
+ * O que um aviso de sessão do Supabase significa para a medição:
+ *  - "entrou": login feito agora (SIGNED_IN de quem não era o usuário desta aba;
+ *    o mesmo aviso se repete quando a aba volta ao foco, e aí não conta);
+ *  - "ja-estava": a sessão já estava pronta quando o app começou a ouvir
+ *    (INITIAL_SESSION). Na volta do Google por redirecionamento e no link de
+ *    confirmação de e-mail, o Supabase às vezes termina antes de a tela montar;
+ *    o SIGNED_IN se perde, e sem esta leitura a conta nova ficava sem ser contada;
+ *  - null: nada a contar (renovação de token, troca de dados, saída).
+ */
+export function leituraDaSessao(
+  aviso: string,
+  uid: string | null,
+  uidAnterior: string | null,
+): "entrou" | "ja-estava" | null {
+  if (!uid) return null;
+  if (aviso === "SIGNED_IN") return uid !== uidAnterior ? "entrou" : null;
+  if (aviso === "INITIAL_SESSION") return "ja-estava";
+  return null;
+}
+
 type UsuarioAuth = {
   created_at?: string;
   email_confirmed_at?: string | null;
