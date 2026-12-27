@@ -49,6 +49,7 @@ import { Route as AdminFunilRouteImport } from './routes/admin.funil'
 import { Route as AdminIaRouteImport } from './routes/admin.ia'
 import { Route as AdminIndicacoesRouteImport } from './routes/admin.indicacoes'
 import { Route as AdminInfraRouteImport } from './routes/admin.infra'
+import { Route as AdminLandingRouteImport } from './routes/admin.landing'
 import { Route as AdminManutencaoRouteImport } from './routes/admin.manutencao'
 import { Route as AdminProRouteImport } from './routes/admin.pro'
 import { Route as AdminRetencaoRouteImport } from './routes/admin.retencao'
@@ -265,6 +266,11 @@ const AdminInfraRoute = AdminInfraRouteImport.update({
   path: '/infra',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminLandingRoute = AdminLandingRouteImport.update({
+  id: '/landing',
+  path: '/landing',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminManutencaoRoute = AdminManutencaoRouteImport.update({
   id: '/manutencao',
   path: '/manutencao',
@@ -373,6 +379,7 @@ export interface FileRoutesByFullPath {
   '/admin/ia': typeof AdminIaRoute
   '/admin/indicacoes': typeof AdminIndicacoesRoute
   '/admin/infra': typeof AdminInfraRoute
+  '/admin/landing': typeof AdminLandingRoute
   '/admin/manutencao': typeof AdminManutencaoRoute
   '/admin/pro': typeof AdminProRoute
   '/admin/retencao': typeof AdminRetencaoRoute
@@ -427,6 +434,7 @@ export interface FileRoutesByTo {
   '/admin/ia': typeof AdminIaRoute
   '/admin/indicacoes': typeof AdminIndicacoesRoute
   '/admin/infra': typeof AdminInfraRoute
+  '/admin/landing': typeof AdminLandingRoute
   '/admin/manutencao': typeof AdminManutencaoRoute
   '/admin/pro': typeof AdminProRoute
   '/admin/retencao': typeof AdminRetencaoRoute
@@ -483,6 +491,7 @@ export interface FileRoutesById {
   '/admin/ia': typeof AdminIaRoute
   '/admin/indicacoes': typeof AdminIndicacoesRoute
   '/admin/infra': typeof AdminInfraRoute
+  '/admin/landing': typeof AdminLandingRoute
   '/admin/manutencao': typeof AdminManutencaoRoute
   '/admin/pro': typeof AdminProRoute
   '/admin/retencao': typeof AdminRetencaoRoute
@@ -540,6 +549,7 @@ export interface FileRouteTypes {
     | '/admin/ia'
     | '/admin/indicacoes'
     | '/admin/infra'
+    | '/admin/landing'
     | '/admin/manutencao'
     | '/admin/pro'
     | '/admin/retencao'
@@ -594,6 +604,7 @@ export interface FileRouteTypes {
     | '/admin/ia'
     | '/admin/indicacoes'
     | '/admin/infra'
+    | '/admin/landing'
     | '/admin/manutencao'
     | '/admin/pro'
     | '/admin/retencao'
@@ -649,6 +660,7 @@ export interface FileRouteTypes {
     | '/admin/ia'
     | '/admin/indicacoes'
     | '/admin/infra'
+    | '/admin/landing'
     | '/admin/manutencao'
     | '/admin/pro'
     | '/admin/retencao'
@@ -983,6 +995,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminInfraRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/landing': {
+      id: '/admin/landing'
+      path: '/landing'
+      fullPath: '/admin/landing'
+      preLoaderRoute: typeof AdminLandingRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/manutencao': {
       id: '/admin/manutencao'
       path: '/manutencao'
@@ -1088,6 +1107,7 @@ interface AdminRouteChildren {
   AdminIaRoute: typeof AdminIaRoute
   AdminIndicacoesRoute: typeof AdminIndicacoesRoute
   AdminInfraRoute: typeof AdminInfraRoute
+  AdminLandingRoute: typeof AdminLandingRoute
   AdminManutencaoRoute: typeof AdminManutencaoRoute
   AdminProRoute: typeof AdminProRoute
   AdminRetencaoRoute: typeof AdminRetencaoRoute
@@ -1107,6 +1127,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminIaRoute: AdminIaRoute,
   AdminIndicacoesRoute: AdminIndicacoesRoute,
   AdminInfraRoute: AdminInfraRoute,
+  AdminLandingRoute: AdminLandingRoute,
   AdminManutencaoRoute: AdminManutencaoRoute,
   AdminProRoute: AdminProRoute,
   AdminRetencaoRoute: AdminRetencaoRoute,
