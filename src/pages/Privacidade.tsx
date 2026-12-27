@@ -1,8 +1,9 @@
 import { Header as AppHeader } from "@/components/Header";
 import { Link } from "@tanstack/react-router";
 import { ShieldCheck } from "lucide-react";
+import { pedirPreferencias } from "@/lib/cookies";
 
-const VIGENCIA = "25 de maio de 2026";
+const VIGENCIA = "27 de dezembro de 2026";
 
 export function Privacidade() {
   return (
@@ -19,6 +20,10 @@ export function Privacidade() {
         .legal-meta { background:#E8F6EF; border:1px solid #CDEFE2; color:#064E36; border-radius:10px; padding:10px 14px; font-size:13px; margin-bottom:18px; }
         .rights-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin: 8px 0 4px; }
         .right-chip { background:#FBFAF6; border:1px solid #E4E8F0; border-radius:10px; padding:10px 12px; font-size:13px; color:#14161F; }
+        .legal-card h2#cookies { scroll-margin-top: 84px; }
+        .ck-pref { min-height:44px; padding:10px 16px; background:#fff; color:#14161F; border:2px solid #14161F; border-radius:12px; font:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+        .ck-pref:hover { background:#EDF0F5; }
+        .ck-pref:focus-visible { outline:3px solid #3D8BFD; outline-offset:2px; }
         @media (max-width: 900px) { .legal-grid { grid-template-columns: 1fr; } .legal-pad { padding: 20px; } .rights-grid { grid-template-columns: 1fr; } }
       `}</style>
       <div className="legal-grid">
@@ -85,6 +90,7 @@ export function Privacidade() {
               <h2>8. Compartilhamento</h2>
               <ul>
                 <li><strong>Operadores</strong> (provedores de nuvem, gateway de pagamento, e-mail transacional, modelos de IA), sob contrato e dever de sigilo.</li>
+                <li><strong>Meta (Facebook e Instagram)</strong>, somente se você aceitar os cookies de anúncio (item 13).</li>
                 <li><strong>Autoridades</strong>, mediante ordem legal válida.</li>
                 <li>Não vendemos dados pessoais. Não compartilhamos dados de estudantes para fins comerciais.</li>
               </ul>
@@ -121,9 +127,19 @@ export function Privacidade() {
                 Para exercer qualquer direito, escreva para <strong>dpo@agilizaprof.com.br</strong>. Responderemos em até <strong>15 dias</strong>.
               </p>
 
-              <h2>13. Cookies e tecnologias similares</h2>
+              <h2 id="cookies">13. Cookies e tecnologias similares</h2>
+              <ul>
+                <li><strong>Essenciais:</strong> cookies e armazenamento do navegador usados para login, segurança e para lembrar suas preferências. Sem eles o aplicativo não funciona.</li>
+                <li><strong>Medição própria:</strong> registramos o uso do aplicativo e do site agilizaprof.com.br para entender o que funciona e melhorar a experiência. No site, um código aleatório guardado no seu navegador registra as visitas e os cliques, sem nome nem e-mail, e acompanha o link de cadastro para sabermos por qual divulgação cada pessoa chegou. Para não ser contado(a) no site, abra agilizaprof.com.br/?nao_contar=1 no seu navegador.</li>
+                <li><strong>Cookies de anúncio (Pixel do Meta):</strong> só são usados se você aceitar no aviso de cookies do site ou do aplicativo. Com o seu aceite, avisamos ao Meta o que este navegador fez no site e nas telas de entrada, cadastro e planos do aplicativo: visitou a página, assistiu ao vídeo, clicou para criar conta, falar no WhatsApp ou compartilhar, criou conta, entrou, viu os planos ou assinou (com o plano e o valor). Usamos isso para medir o resultado dos nossos anúncios e para mostrar anúncios do AgilizaProf no Facebook e no Instagram. Não enviamos seu nome, seu e-mail nem qualquer dado de aluno. O Meta recebe também dados técnicos do navegador, como o endereço IP e os cookies dele, e os trata conforme a própria política de dados.</li>
+              </ul>
               <p>
-                Utilizamos cookies <strong>essenciais</strong> para autenticação e segurança, e cookies <strong>analíticos</strong> agregados para entender o uso e melhorar a experiência. Nas páginas de entrada, cadastro e planos usamos também o Pixel do Meta, para medir de onde vêm os cadastros. Nenhum dado de aluno é enviado. Você pode gerenciá-los pelo seu navegador.
+                Sua escolha sobre os cookies de anúncio vale por <strong>6 meses</strong>; depois perguntamos de novo. Você pode mudá-la quando quiser no botão abaixo ou em “Preferências de cookies”, no rodapé do site. Se recusar, o site e o aplicativo funcionam do mesmo jeito e os cookies do Meta são apagados deste navegador. Você também pode bloquear ou apagar cookies nas configurações do seu navegador.
+              </p>
+              <p style={{ marginTop: 12 }}>
+                <button type="button" className="ck-pref" onClick={pedirPreferencias}>
+                  Preferências de cookies
+                </button>
               </p>
 
               <h2>14. Alterações desta Política</h2>

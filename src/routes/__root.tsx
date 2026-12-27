@@ -31,7 +31,9 @@ import { syncOnboardingFlagIfPending } from "@/lib/onboarding";
 import { MaintenanceBanner } from "@/components/admin/MaintenanceBanner";
 import { useLocation } from "@tanstack/react-router";
 import { PencilLogo } from "@/components/painel/PainelNav";
-import { META_PIXEL_ID, trackPageView } from "@/lib/tracking";
+import { trackPageView } from "@/lib/tracking";
+import { receberEscolhaDaPaginaDeVendas } from "@/lib/cookies";
+import { AvisoCookies } from "@/components/AvisoCookies";
 import {
   contaRecemCriada,
   guardarOrigemDaUrl,
@@ -42,8 +44,13 @@ import {
 
 import appCss from "../styles.css?url";
 
-// Antes de qualquer tela montar: evita dezenas de getUser() iguais ao servidor.
-if (typeof window !== "undefined") installGetUserCache();
+if (typeof window !== "undefined") {
+  // Antes de qualquer tela montar: evita dezenas de getUser() iguais ao servidor.
+  installGetUserCache();
+  // Quem já respondeu ao aviso de cookies na página de vendas chega com a
+  // escolha no link. Vale antes do primeiro PageView.
+  receberEscolhaDaPaginaDeVendas();
+}
 
 export const Route = createRootRoute({
   head: () => ({
@@ -121,27 +128,8 @@ function RootShell({ children }: { children: React.ReactNode }) {
     <html lang="pt-BR">
       <head>
         <HeadContent />
-        {/* Meta Pixel (A2/LGPD): sem coleta automática de cliques/formulários
-            (autoConfig false), sem PageView automático em troca de rota
-            (disablePushState). O PageView sai do RouteTracker (trackPageView),
-            só nas páginas de funil permitidas. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-          !function(f,b,e,v,n,t,s)
-          {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-          n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-          if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-          n.queue=[];t=b.createElement(e);t.async=!0;
-          t.src=v;s=b.getElementsByTagName(e)[0];
-          s.parentNode.insertBefore(t,s)}(window, document,'script',
-          'https://connect.facebook.net/en_US/fbevents.js');
-          fbq.disablePushState = true;
-          fbq('set', 'autoConfig', false, '${META_PIXEL_ID}');
-          fbq('init', '${META_PIXEL_ID}');
-        `,
-          }}
-        />
+        {/* O Pixel do Meta não entra aqui: só é carregado por tracking.ts,
+            depois que a pessoa aceita os cookies de anúncio (aviso de cookies). */}
         <style
           dangerouslySetInnerHTML={{
             __html: `
@@ -380,6 +368,8 @@ function RootComponent() {
         <RealtimeSyncMount />
         <RouteTracker />
         <GlobalClickTracker />
+        {/* Primeiro item da página: quem navega pelo teclado chega nele antes de tudo. */}
+        <AvisoCookies />
         {/* Ordem dos providers (externo → interno):
           1. SofiaUserDataProvider    — dados do usuário (turmas, alunos, agenda)
           2. SofiaContextProvider     — contexto da Sofia (rota, turma, aluno); LÊ os dados do
