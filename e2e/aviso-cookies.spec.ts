@@ -200,9 +200,11 @@ test.describe("Aviso de cookies — quem ainda não escolheu", () => {
     const anotado = await preparar(context);
     await abrir(page, CADASTRO);
     await expect(aviso(page)).toBeVisible();
-    await expect(aviso(page)).toContainText(
-      "Podemos usar cookies do Meta para medir e mostrar nossos anúncios no Facebook e no Instagram?",
+    // A pergunta é em tom de conversa e diz para que servem os cookies do Meta.
+    await expect(aviso(page).locator("p").first()).toHaveText(
+      "Tudo bem se usarmos cookies do Meta? Eles nos ajudam a medir nossos anúncios e a mostrá-los a você no Facebook e no Instagram.",
     );
+    await expect(aviso(page).getByRole("button")).toHaveText(["Prefiro não", "Tudo bem"]);
     await assentar(page);
     expect(anotado.meta).toEqual([]);
     expect(await pedidosAoPixel(page)).toBeNull();
@@ -210,7 +212,7 @@ test.describe("Aviso de cookies — quem ainda não escolheu", () => {
     expect(await guardado(page)).toBeNull();
   });
 
-  test("Recusar e Aceitar têm o mesmo destaque; Saiba mais abre a política em outra aba", async ({
+  test("Prefiro não e Tudo bem têm o mesmo destaque; Saiba mais abre a política em outra aba", async ({
     page,
     context,
   }) => {
@@ -231,8 +233,8 @@ test.describe("Aviso de cookies — quem ainda não escolheu", () => {
             letra: `${c.fontWeight} ${c.fontSize}`,
           };
         });
-    const recusar = await aparencia("Recusar");
-    expect(await aparencia("Aceitar")).toEqual(recusar);
+    const recusar = await aparencia("Prefiro não");
+    expect(await aparencia("Tudo bem")).toEqual(recusar);
     expect(recusar.altura).toBeGreaterThanOrEqual(44);
     const saibaMais = aviso(page).getByRole("link", { name: "Saiba mais" });
     await expect(saibaMais).toHaveAttribute("href", "/privacidade#cookies");
@@ -246,9 +248,11 @@ test.describe("Aviso de cookies — quem ainda não escolheu", () => {
     await page.keyboard.press("Tab");
     await expect(aviso(page).getByRole("link", { name: "Saiba mais" })).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(aviso(page).getByRole("button", { name: "Recusar", exact: true })).toBeFocused();
+    await expect(
+      aviso(page).getByRole("button", { name: "Prefiro não", exact: true }),
+    ).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(aviso(page).getByRole("button", { name: "Aceitar", exact: true })).toBeFocused();
+    await expect(aviso(page).getByRole("button", { name: "Tudo bem", exact: true })).toBeFocused();
   });
 
   test("no computador, o aviso continua à vista enquanto a pessoa digita", async ({
@@ -263,10 +267,10 @@ test.describe("Aviso de cookies — quem ainda não escolheu", () => {
     await expect(aviso(page)).toBeVisible();
   });
 
-  test("Aceitar guarda a escolha, fecha o aviso e liga o Pixel", async ({ page, context }) => {
+  test("Tudo bem guarda o aceite, fecha o aviso e liga o Pixel", async ({ page, context }) => {
     const anotado = await preparar(context);
     await abrir(page, CADASTRO);
-    await aviso(page).getByRole("button", { name: "Aceitar", exact: true }).click();
+    await aviso(page).getByRole("button", { name: "Tudo bem", exact: true }).click();
     await expect(aviso(page)).toBeHidden();
     expect(await guardado(page)).toMatch(/^sim\.\d{13}$/);
     await expect.poll(() => pedidosAoPixel(page)).toEqual(PIXEL_LIGADO);
@@ -278,13 +282,13 @@ test.describe("Aviso de cookies — quem ainda não escolheu", () => {
     await expect(aviso(page)).toBeHidden();
   });
 
-  test("Recusar guarda a escolha, fecha o aviso e nada do Meta é carregado", async ({
+  test("Prefiro não guarda a recusa, fecha o aviso e nada do Meta é carregado", async ({
     page,
     context,
   }) => {
     const anotado = await preparar(context);
     await abrir(page, CADASTRO);
-    await aviso(page).getByRole("button", { name: "Recusar", exact: true }).click();
+    await aviso(page).getByRole("button", { name: "Prefiro não", exact: true }).click();
     await expect(aviso(page)).toBeHidden();
     expect(await guardado(page)).toMatch(/^nao\.\d{13}$/);
     await recarregar(page);
@@ -370,6 +374,52 @@ test.describe("Aviso de cookies — no celular", () => {
   });
 });
 
+test.describe("Aviso de cookies — em celular estreito", () => {
+  test.use({
+    userAgent: CELULAR,
+    viewport: { width: 320, height: 568 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("as duas respostas cabem em uma linha cada, do mesmo tamanho", async ({ page, context }) => {
+    await preparar(context);
+    await abrir(page, CADASTRO);
+    await expect(aviso(page)).toBeVisible();
+    const medidas = (nome: string) =>
+      aviso(page)
+        .getByRole("button", { name: nome, exact: true })
+        .evaluate((b) => {
+          const texto = document.createRange();
+          texto.selectNodeContents(b);
+          const caixa = b.getBoundingClientRect();
+          return {
+            linhas: Math.round(
+              texto.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight),
+            ),
+            largura: Math.round(caixa.width),
+            altura: Math.round(caixa.height),
+            topo: Math.round(caixa.top),
+            direita: Math.round(caixa.right),
+          };
+        });
+    const recusar = await medidas("Prefiro não");
+    const aceitar = await medidas("Tudo bem");
+    expect({ recusar: recusar.linhas, aceitar: aceitar.linhas }).toEqual({
+      recusar: 1,
+      aceitar: 1,
+    });
+    expect([aceitar.largura, aceitar.altura, aceitar.topo]).toEqual([
+      recusar.largura,
+      recusar.altura,
+      recusar.topo,
+    ]);
+    expect(recusar.altura).toBeGreaterThanOrEqual(44);
+    expect(aceitar.direita).toBeLessThanOrEqual(320);
+    expect((await aviso(page).boundingBox())!.height).toBeLessThanOrEqual(160);
+  });
+});
+
 test.describe("Aviso de cookies — quem já escolheu na página de vendas", () => {
   const agora = () => Math.floor(Date.now() / 1000) - 60;
 
@@ -444,7 +494,7 @@ test.describe("Aviso de cookies — mudar de ideia", () => {
     await expect(aviso(page)).toContainText("Sua escolha hoje: você aceitou.");
     await expect(aviso(page)).toBeFocused();
 
-    await aviso(page).getByRole("button", { name: "Recusar", exact: true }).click();
+    await aviso(page).getByRole("button", { name: "Prefiro não", exact: true }).click();
     await expect(aviso(page)).toBeHidden();
     expect(await guardado(page)).toMatch(/^nao\.\d{13}$/);
     expect(await pedidosAoPixel(page)).toEqual([...PIXEL_LIGADO, ["consent", "revoke"]]);
@@ -452,7 +502,7 @@ test.describe("Aviso de cookies — mudar de ideia", () => {
 
     await page.getByRole("button", { name: "Preferências de cookies" }).click();
     await expect(aviso(page)).toContainText("Sua escolha hoje: você recusou.");
-    await aviso(page).getByRole("button", { name: "Aceitar", exact: true }).click();
+    await aviso(page).getByRole("button", { name: "Tudo bem", exact: true }).click();
     await expect(aviso(page)).toBeHidden();
     const depoisDeVoltarAtras = [
       ...PIXEL_LIGADO,
@@ -464,7 +514,7 @@ test.describe("Aviso de cookies — mudar de ideia", () => {
 
     // Confirmar o que já estava aceito não conta a mesma visita duas vezes.
     await page.getByRole("button", { name: "Preferências de cookies" }).click();
-    await aviso(page).getByRole("button", { name: "Aceitar", exact: true }).click();
+    await aviso(page).getByRole("button", { name: "Tudo bem", exact: true }).click();
     await expect(aviso(page)).toBeHidden();
     expect(await pedidosAoPixel(page)).toEqual(depoisDeVoltarAtras);
   });

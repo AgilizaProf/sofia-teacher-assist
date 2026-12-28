@@ -10,7 +10,7 @@ import { trackPageView } from "@/lib/tracking";
  *
  * Pergunta nas telas de entrada a quem ainda não escolheu. Enquanto a pessoa
  * não aceitar, o Pixel do Meta não é carregado (a trava fica em tracking.ts).
- * "Recusar" e "Aceitar" têm o mesmo destaque, como pede a ANPD.
+ * As respostas "Prefiro não" e "Tudo bem" têm o mesmo destaque, como pede a ANPD.
  */
 
 const CAMPO_DE_TEXTO =
@@ -39,6 +39,11 @@ html.agp-ck-aberto body{padding-bottom:var(--agp-ck-h,0px)}
   .agp-ck-c{display:block}
   .agp-ck-b{margin-top:8px}
   .agp-ck-b button{flex:1 1 0;width:auto;min-width:0}
+}
+@media (max-width:359px){
+  .agp-ck a{margin-right:0}
+  .agp-ck-b{gap:8px}
+  .agp-ck-b button{padding:0 4px}
 }
 `;
 
@@ -139,8 +144,8 @@ export function AvisoCookies() {
       <div className="agp-ck-c">
         <div className="agp-ck-t">
           <p>
-            Podemos usar cookies do Meta para medir e mostrar nossos anúncios no Facebook e no
-            Instagram?
+            Tudo bem se usarmos cookies do Meta? Eles nos ajudam a medir nossos anúncios e a
+            mostrá-los a você no Facebook e no Instagram.
           </p>
           {atual && (
             <p className="agp-ck-e">
@@ -157,10 +162,10 @@ export function AvisoCookies() {
             </a>
           )}
           <button type="button" onClick={() => escolher(false)}>
-            Recusar
+            Prefiro não
           </button>
           <button type="button" onClick={() => escolher(true)}>
-            Aceitar
+            Tudo bem
           </button>
         </div>
       </div>
