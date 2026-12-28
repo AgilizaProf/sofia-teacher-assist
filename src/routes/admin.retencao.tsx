@@ -2,6 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
+import { comNota, semInternas, semInternasEventos, useInternas } from "@/lib/admin/contasInternas";
 
 export const Route = createFileRoute("/admin/retencao")({
   beforeLoad: async () => {
@@ -45,16 +46,31 @@ function addWeeks(isoW: string, n: number): string {
 function RetencaoPage() {
   const [cohorts, setCohorts] = useState<Cohort[]>([]);
   const [loading, setLoading] = useState(true);
+  // As contas internas e de teste não entram nos grupos de cadastro.
+  const internas = useInternas();
 
   useEffect(() => {
+    if (!internas) return;
     (async () => {
       setLoading(true);
       const cutoff = new Date();
       cutoff.setDate(cutoff.getDate() - 90); // últimas 13 semanas
 
       const [profilesQ, eventsQ] = await Promise.all([
-        supabase.from("profiles").select("user_id, created_at").gte("created_at", cutoff.toISOString()),
-        supabase.from("activity_events").select("user_id, created_at").gte("created_at", cutoff.toISOString()),
+        semInternas(
+          supabase
+            .from("profiles")
+            .select("user_id, created_at")
+            .gte("created_at", cutoff.toISOString()),
+          internas.ids,
+        ),
+        semInternasEventos(
+          supabase
+            .from("activity_events")
+            .select("user_id, created_at")
+            .gte("created_at", cutoff.toISOString()),
+          internas.ids,
+        ),
       ]);
 
       const profiles = profilesQ.data ?? [];
@@ -96,7 +112,7 @@ function RetencaoPage() {
       setCohorts(result.reverse()); // mais recente primeiro
       setLoading(false);
     })();
-  }, []);
+  }, [internas]);
 
   const pct = (n: number, total: number) =>
     total === 0 ? "—" : `${Math.round((n / total) * 100)}%`;
@@ -114,7 +130,13 @@ function RetencaoPage() {
     : 0;
 
   return (
-    <AdminLayout title="Quem volta a usar o app" subtitle="Para cada semana de cadastro, quantas pessoas voltaram nas semanas seguintes">
+    <AdminLayout
+      title="Quem volta a usar o app"
+      subtitle={comNota(
+        "Para cada semana de cadastro, quantas pessoas voltaram nas semanas seguintes",
+        internas,
+      )}
+    >
       <div className="ad-stat-grid" style={{ marginBottom: 18 }}>
         <div className="ad-stat">
           <div className="ad-stat-label">Semanas analisadas</div>

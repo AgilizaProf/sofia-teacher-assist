@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
+import { comNota, useInternas } from "@/lib/admin/contasInternas";
 
 export const Route = createFileRoute("/admin/usuarios")({ component: UsersPage });
 
@@ -17,15 +18,18 @@ type Row = {
   current_period_end: string | null;
   last_seen: string | null;
   events_month: number;
+  /** Conta interna ou de teste: não entra na lista nem na contagem de cadastrados. */
+  interna: boolean;
 };
 
 function UsersPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<"all"|"pro"|"free"|"active"|"inactive">("all");
+  const [filter, setFilter] = useState<"all"|"pro"|"free"|"active"|"inactive"|"internas">("all");
   const [drawer, setDrawer] = useState<Row | null>(null);
   const [sortKey, setSortKey] = useState<"plano"|"last_seen"|"events_month"|null>(null);
   const [sortDir, setSortDir] = useState<"asc"|"desc">("desc");
+  const internas = useInternas();
 
   const toggleSort = (key: "plano"|"last_seen"|"events_month") => {
     if (sortKey === key) {
@@ -37,6 +41,8 @@ function UsersPage() {
   };
 
   useEffect(() => {
+    if (!internas) return;
+    const fora = new Set(internas.ids);
     (async () => {
       const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
       const [profilesQ, subsQ, evQ] = await Promise.all([
@@ -66,15 +72,21 @@ function UsersPage() {
           current_period_end: sub?.current_period_end ?? null,
           last_seen: last,
           events_month: cntMap.get(p.user_id) ?? 0,
+          interna: fora.has(p.user_id),
         };
       });
       setRows(out);
     })();
-  }, []);
+  }, [internas]);
+
+  // Quem conta como cadastrado: todo mundo menos as contas internas e de teste.
+  const cadastrados = useMemo(() => rows.filter((r) => !r.interna).length, [rows]);
 
   const filtered = useMemo(() => {
     const ql = q.toLowerCase();
     const base = rows.filter(r => {
+      // As contas internas e de teste só aparecem no filtro delas.
+      if (r.interna !== (filter === "internas")) return false;
       if (ql && !(r.display_name?.toLowerCase().includes(ql) || r.email?.toLowerCase().includes(ql))) return false;
       if (filter === "pro" && r.plano !== "pro") return false;
       if (filter === "free" && r.plano !== "free") return false;
@@ -98,7 +110,10 @@ function UsersPage() {
     sortKey === key ? (sortDir === "asc" ? " ↑" : " ↓") : " ⇅";
 
   return (
-    <AdminLayout title="Usuários" subtitle={`${rows.length} cadastrados — ${filtered.length} exibidos`}>
+    <AdminLayout
+      title="Usuários"
+      subtitle={comNota(`${cadastrados} cadastrados — ${filtered.length} exibidos`, internas)}
+    >
       <div className="ad-card" style={{marginBottom:14}}>
         <div className="ad-row">
           <div className="ad-field" style={{flex:1,minWidth:240}}>
@@ -113,6 +128,9 @@ function UsersPage() {
               <option value="free">Apenas Free</option>
               <option value="active">Ativos no mês</option>
               <option value="inactive">Sem acesso recente</option>
+              {internas && internas.ids.length > 0 && (
+                <option value="internas">Internas e de teste (não contam)</option>
+              )}
             </select>
           </div>
         </div>

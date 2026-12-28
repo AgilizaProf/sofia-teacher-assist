@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
+import { comNota, pessoasDe, semInternasEventos, useInternas } from "@/lib/admin/contasInternas";
 
 export const Route = createFileRoute("/admin/funil")({ component: FunilPage });
 
@@ -11,8 +12,11 @@ function FunilPage() {
   const [etapas, setEtapas] = useState<Etapa[]>([]);
   const [loading, setLoading] = useState(true);
   const [periodo, setPeriodo] = useState(30);
+  // As contas internas e de teste não entram em nenhum passo.
+  const internas = useInternas();
 
   useEffect(() => {
+    if (!internas) return;
     void (async () => {
       setLoading(true);
       const since = new Date(Date.now() - periodo * 864e5).toISOString();
@@ -31,12 +35,15 @@ function FunilPage() {
       let anterior = 0;
 
       for (const { ev, label } of eventos) {
-        const { data } = await supabase
-          .from("activity_events")
-          .select("user_id")
-          .eq("event_type", ev)
-          .gte("created_at", since);
-        const uniq = new Set((data ?? []).map((r) => r.user_id)).size;
+        const { data } = await semInternasEventos(
+          supabase
+            .from("activity_events")
+            .select("user_id")
+            .eq("event_type", ev)
+            .gte("created_at", since),
+          internas.ids,
+        );
+        const uniq = pessoasDe(data ?? []).size;
         if (baseline === 0) baseline = uniq;
         const conv = anterior > 0 ? (uniq / anterior) * 100 : 100;
         out.push({ label, users: uniq, pct: baseline ? (uniq / baseline) * 100 : 0, conv });
@@ -45,10 +52,16 @@ function FunilPage() {
       setEtapas(out);
       setLoading(false);
     })();
-  }, [periodo]);
+  }, [periodo, internas]);
 
   return (
-    <AdminLayout title="Caminho do usuário até o primeiro resultado" subtitle="Em qual passo as professoras estão parando antes de aproveitar o app">
+    <AdminLayout
+      title="Caminho do usuário até o primeiro resultado"
+      subtitle={comNota(
+        "Em qual passo as professoras estão parando antes de aproveitar o app",
+        internas,
+      )}
+    >
       <div className="ad-card" style={{ marginBottom: 14 }}>
         <div className="ad-row">
           <div className="ad-field">
