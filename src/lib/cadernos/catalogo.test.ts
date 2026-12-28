@@ -159,3 +159,22 @@ describe("pedido de atividade escrito sem a palavra atividade", () => {
     expect(pedeAtividade("bom dia")).toBe(false);
   });
 });
+
+describe("cadernos de jogos na conversa com a Sofia", () => {
+  it("acha o caça-palavras pelo nome e pelo tema", () => {
+    const r = sugerirParaConversa(cat, "quero um caça-palavras de frutas para o 2º ano");
+    expect(r[0]).toMatchObject({ titulo: "Frutas", caderno: "Caderno de Caça-palavras" });
+  });
+  it("vale sem verbo de pedir e para qualquer ano", () => {
+    expect(pedeAtividade("cruzadinha de animais")).toBe(true);
+    const r = sugerirParaConversa(cat, "cruzadinha de animais 4º ano");
+    expect(r.length).toBeGreaterThan(0);
+    expect(r.every((a) => a.caderno === "Caderno de Cruzadinhas")).toBe(true);
+    const s = sugerirParaConversa(cat, "sudoku");
+    expect(s[0]?.caderno).toBe("Caderno de Jogos de Matemática");
+  });
+  it("sem nome de jogo, as fichas do ano vêm antes dos jogos", () => {
+    const r = sugerirParaConversa(cat, "atividade de frações para o 4º ano");
+    expect(r[0].jogo).toBe(false);
+  });
+});

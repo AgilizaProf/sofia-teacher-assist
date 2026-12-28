@@ -397,7 +397,7 @@ export function buscarNoCatalogo(
 // prontas que combinam. Não usa IA.
 
 const PEDE_ATIVIDADE =
-  /atividade|exerc[ií]cio|ficha|folh(a|inha)|tarefa|imprim|caderno|li[çc][ãa]o de casa/i;
+  /atividade|exerc[ií]cio|ficha|folh(a|inha)|tarefa|imprim|caderno|li[çc][ãa]o de casa|ca[çc]a[- ]?palavras?|cruzadinha|palavras? embaralhada|complete a palavra|banco de s[ií]labas|c[óo]digo secreto|labirinto de palavras|ligue e escreva|sudoku|ca[çc]a[- ]?n[úu]meros|pir[âa]mide de n[úu]meros|passatempo/i;
 
 const PALAVRAS_DE_PEDIDO = new Set([
   "crie",
@@ -519,16 +519,26 @@ export function sugerirParaConversa(cat: Catalogo, texto: string, max = 4): Ativ
 
   const achadas: Array<{ a: Atividade; pontos: number }> = [];
   for (const a of atividadesDoCatalogo(cat)) {
-    if (ano && a.ano !== ano) continue;
+    // Os cadernos de jogos valem para qualquer ano do 1º ao 5º.
+    // Com o ano no pedido, o jogo só entra quando a professora pede o jogo (abaixo).
+    const jogoDeTodos = ano !== "Educação Infantil" && a.ano === TODOS_OS_ANOS;
+    if (ano && a.ano !== ano && !jogoDeTodos) continue;
     if (componente && a.componente !== componente) continue;
     let pontos = 0;
     pontos += 10 * a.habilidades.filter((h) => codigos.includes(h)).length;
     const tit = raizes(a.titulo);
     const tema = raizes(a.tema ?? "");
+    // "caça-palavras", "cruzadinha", "sudoku": o nome do caderno de jogos conta.
+    const cad = a.jogo ? raizes((a.caderno ?? "").replace(/^Caderno de /i, "")) : [];
+    let pediuOJogo = false;
     for (const t of termos) {
       if (temTermo(tit, t)) pontos += 5;
-      else if (temTermo(tema, t)) pontos += 3;
+      else if (temTermo(cad, t)) {
+        pontos += 4;
+        pediuOJogo = true;
+      } else if (temTermo(tema, t)) pontos += 3;
     }
+    if (ano && a.ano !== ano && !pediuOJogo) continue;
     if (pontos > 0) achadas.push({ a, pontos });
   }
   achadas.sort(
