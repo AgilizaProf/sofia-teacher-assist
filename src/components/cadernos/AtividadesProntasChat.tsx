@@ -122,7 +122,11 @@ export function AtividadesProntasChat({ pedido, onCriarDoZero, onFechar }: Props
       <div className={"apc-item" + (doTopico.length ? " on" : "")} key={a.chave}>
         <span className="apc-meta">
           {parecida && <span className="apc-selo">Parecida</span>}
-          {a.etapa === "infantil" ? (a.tema ?? "Educação Infantil") : `${a.componente} · ${a.ano}`}
+          {a.etapa === "infantil"
+            ? (a.tema ?? "Educação Infantil")
+            : a.jogo && a.caderno
+              ? `${a.caderno} · ${a.ano}`
+              : `${a.componente} · ${a.ano}`}
           {a.habilidades.length ? ` · ${a.habilidades.join(", ")}` : ""}
         </span>
         <b className="apc-tit">{a.titulo}</b>

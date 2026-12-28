@@ -10,8 +10,8 @@ import {
 const cat = catalogoJson as unknown as Catalogo;
 
 describe("catálogo dos cadernos", () => {
-  it("tem os 142 PDFs da pasta Cadernos e o texto de todas as habilidades", () => {
-    expect(cat.cadernos).toHaveLength(142);
+  it("tem os 152 PDFs da pasta Cadernos e o texto de todas as habilidades", () => {
+    expect(cat.cadernos).toHaveLength(152);
     const codigos = new Set(cat.cadernos.flatMap((c) => c.fichas.flatMap((f) => f.h)));
     for (const c of codigos) expect(cat.bncc[c], c).toBeTruthy();
   });
@@ -48,14 +48,45 @@ describe("catálogo dos cadernos", () => {
     const r = buscarNoCatalogo(cat, "matemática 4º ano");
     expect(r.entendido).toMatchObject({ ano: "4º ano", componente: "Matemática" });
     expect(r.cadernos.map((c) => c.arquivo)).toContain("MATEMATICA_4ANO_CADERNO_DE_FIXACAO.pdf");
-    expect(r.atividades.every((a) => a.ano === "4º ano" && a.componente === "Matemática")).toBe(
-      true,
-    );
+    expect(r.atividades.every((a) => a.componente === "Matemática")).toBe(true);
+    // Primeiro as fichas do 4º ano; os jogos de Matemática (1º ao 5º ano) vêm depois.
+    const i = r.atividades.findIndex((a) => a.jogo);
+    expect(i).toBeGreaterThan(0);
+    expect(r.atividades.slice(0, i).every((a) => a.ano === "4º ano")).toBe(true);
+    expect(r.atividades.slice(i).every((a) => a.jogo && a.ano === "1º ao 5º ano")).toBe(true);
   });
 
   it("busca por tema da Educação Infantil", () => {
     const r = buscarNoCatalogo(cat, "carnaval", { etapa: "infantil" });
     expect(r.cadernos.map((c) => c.arquivo)).toContain("EDUCACAO_INFANTIL_TEMA_CARNAVAL.pdf");
+  });
+
+  it("acha os cadernos de jogos novos pelo nome, pelo tema e em qualquer ano", () => {
+    const r = buscarNoCatalogo(cat, "caça-palavras frutas");
+    expect(r.atividades[0]).toMatchObject({
+      titulo: "Frutas",
+      caderno: "Caderno de Caça-palavras",
+      codigo: "022–024",
+      jogo: true,
+    });
+    expect(r.atividades[0].pdfs[0]).toMatchObject({
+      arquivo: "CADERNO_DE_CACA_PALAVRAS.pdf",
+      pagina: 16,
+      paginas: 2,
+    });
+    const lp3 = buscarNoCatalogo(cat, "", { ano: "3º ano", componente: "Língua Portuguesa" });
+    expect(lp3.cadernos.map((c) => c.arquivo)).toContain("CADERNO_DE_CRUZADINHAS.pdf");
+    const jogos = buscarNoCatalogo(cat, "", { componente: "Jogos" });
+    expect(jogos.cadernos).toHaveLength(11);
+  });
+
+  it("os cadernos de jogos não entram no planejamento", () => {
+    const l = atividadesParaPlano(cat, {
+      etapa: "fund1",
+      ano: "3º ano",
+      habilidades: ["EF03LP01"],
+    });
+    expect(l.some((a) => a.jogo)).toBe(false);
   });
 
   it("sugere no planejamento só as fichas da habilidade e do ano", () => {
@@ -126,5 +157,24 @@ describe("pedido de atividade escrito sem a palavra atividade", () => {
     expect(pedeAtividade("preciso de uma prova do 5º ano")).toBe(false);
     expect(pedeAtividade("o que cai no 4º ano?")).toBe(false);
     expect(pedeAtividade("bom dia")).toBe(false);
+  });
+});
+
+describe("cadernos de jogos na conversa com a Sofia", () => {
+  it("acha o caça-palavras pelo nome e pelo tema", () => {
+    const r = sugerirParaConversa(cat, "quero um caça-palavras de frutas para o 2º ano");
+    expect(r[0]).toMatchObject({ titulo: "Frutas", caderno: "Caderno de Caça-palavras" });
+  });
+  it("vale sem verbo de pedir e para qualquer ano", () => {
+    expect(pedeAtividade("cruzadinha de animais")).toBe(true);
+    const r = sugerirParaConversa(cat, "cruzadinha de animais 4º ano");
+    expect(r.length).toBeGreaterThan(0);
+    expect(r.every((a) => a.caderno === "Caderno de Cruzadinhas")).toBe(true);
+    const s = sugerirParaConversa(cat, "sudoku");
+    expect(s[0]?.caderno).toBe("Caderno de Jogos de Matemática");
+  });
+  it("sem nome de jogo, as fichas do ano vêm antes dos jogos", () => {
+    const r = sugerirParaConversa(cat, "atividade de frações para o 4º ano");
+    expect(r[0].jogo).toBe(false);
   });
 });
