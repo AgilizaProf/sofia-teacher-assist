@@ -4,7 +4,9 @@ import { toast } from "sonner";
 import { PainelNav, painelTokensCss, ICONS } from "@/components/painel/PainelNav";
 import { ConvitePro } from "@/components/plano/ConvitePro";
 import { useAcessoPro } from "@/lib/plano/useAcessoPro";
+import { useSearch } from "@tanstack/react-router";
 import {
+  buscarVideos,
   linkDoVideo,
   listarVideos,
   NOME_TIPO_VIDEO,
@@ -25,6 +27,7 @@ const css = `
 .vd-sub{margin:0;color:var(--pn-muted);font-size:15px;line-height:1.5;max-width:62ch;}
 .vd-filtros{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 12px;align-items:center;}
 .vd-filtros select{height:40px;border-radius:10px;border:1.5px solid var(--pn-line);background:#fff;padding:0 10px;font-family:inherit;font-size:14.5px;font-weight:600;color:var(--pn-ink);}
+.vd-busca{height:40px;min-width:220px;flex:1 1 220px;border-radius:10px;border:1.5px solid var(--pn-line);background:#fff;padding:0 12px;font-family:inherit;font-size:14.5px;}
 .vd-chip{height:36px;padding:0 12px;border-radius:100px;border:1.5px solid var(--pn-line);background:#fff;font-family:inherit;font-size:13.5px;font-weight:700;color:var(--pn-muted);cursor:pointer;}
 .vd-chip[aria-pressed=true]{background:var(--pn-ink);border-color:var(--pn-ink);color:#fff;}
 .vd-conta{font-size:13.5px;color:var(--pn-muted);margin:0 0 10px;}
@@ -71,6 +74,8 @@ const TODOS = "";
 
 export function Videos() {
   const acesso = useAcessoPro();
+  const { q } = useSearch({ from: "/videos" });
+  const [busca, setBusca] = useState(q ?? "");
   const [videos, setVideos] = useState<Video[] | null>(null);
   const [falhou, setFalhou] = useState<string | null>(null);
   const [ano, setAno] = useState(TODOS);
@@ -108,13 +113,13 @@ export function Videos() {
   const tipos = useMemo(() => [...new Set((videos ?? []).map((v) => v.tipo))], [videos]);
   const lista = useMemo(
     () =>
-      (videos ?? []).filter(
+      (busca.trim() ? buscarVideos(videos ?? [], busca, 500) : (videos ?? [])).filter(
         (v) =>
           (!ano || v.ano === ano) &&
           (!disciplina || v.disciplina === disciplina) &&
           (!tipo || v.tipo === tipo),
       ),
-    [videos, ano, disciplina, tipo],
+    [videos, ano, disciplina, tipo, busca],
   );
   const grupos = useMemo(() => {
     const m = new Map<string, Video[]>();
@@ -167,6 +172,14 @@ export function Videos() {
         ) : (
           <>
             <div className="vd-filtros" role="group" aria-label="Filtrar vídeos">
+              <input
+                type="search"
+                className="vd-busca"
+                aria-label="Buscar vídeo pelo assunto"
+                placeholder="Buscar pelo assunto"
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+              />
               <select
                 aria-label="Ano"
                 value={ano}
