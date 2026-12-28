@@ -87,3 +87,34 @@ describe("busca de vídeos no chat", () => {
     expect(buscarVideos(lista, "parecer do Heitor")).toEqual([]);
   });
 });
+
+import { videosDoConteudo } from "./catalogo";
+
+describe("vídeos do conteúdo em Atividades prontas", () => {
+  const vs = [
+    "3º ano/Matemática/Aulas no quadro/Adição com vai um.mp4",
+    "3º ano/Matemática/matematica_3ano_litros_quilos.mp4",
+    "4º ano/Matemática/Aulas no quadro/Frações – ler, escrever e comparar.mp4",
+    "3º ano/Ciências/ciencias_3ano_ovo_sapo.mp4",
+    "Apresentação/Cadernos e simulados AgilizaProf.mp4",
+  ].map((c) => lerChave(c));
+
+  it("busca pelo assunto dentro do ano e da disciplina escolhidos", () => {
+    expect(videosDoConteudo(vs, { texto: "frações" }).map((v) => v.titulo)).toEqual([
+      "Frações – ler, escrever e comparar",
+    ]);
+    expect(videosDoConteudo(vs, { texto: "frações", ano: "3º ano" })).toEqual([]);
+  });
+
+  it("sem texto, mostra os do ano e da disciplina", () => {
+    expect(videosDoConteudo(vs, { ano: "3º ano", disciplina: "Matemática" })).toHaveLength(2);
+    expect(videosDoConteudo(vs, {})).toEqual([]);
+  });
+
+  it("entende 'Matemática 3º ano' e deixa de fora a apresentação", () => {
+    const r = videosDoConteudo(vs, { texto: "Matemática 3º ano" });
+    expect(r).toHaveLength(2);
+    expect(r.every((v) => v.ano === "3º ano" && v.disciplina === "Matemática")).toBe(true);
+    expect(videosDoConteudo(vs, { texto: "Cadernos" })).toEqual([]);
+  });
+});
