@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import * as app from "../sofia-constitution";
 import * as servidor from "../../../supabase/functions/_shared/sofia-constitution";
@@ -43,5 +44,35 @@ describe("Constituição da Sofia: app e edge functions iguais (N10)", () => {
       expect(p).toContain(t);
     }
     expect(p).not.toContain("📌 SIMULADOS");
+  });
+
+  it("regras do chat medidas com a IA: atividade sem pergunta, oferta que combina, rubrica enxuta", () => {
+    const p = app.buildSofiaPrompt("teste");
+    for (const t of [
+      "Atividade com tema e ano (ou turma) informados: entregue na hora, sem perguntar",
+      "Sem próxima ação óbvia, termine sem oferta",
+      "sem alunos PCD cadastrados, só uma linha geral",
+      "cada célula com no máximo 10 palavras",
+      "Rubrica: a habilidade BNCC avaliada em uma linha (com código)",
+      "avaliação e o bloco final (📎)",
+      'no formato "| Critério | Ótimo |" com o separador "|---|---|"',
+    ]) {
+      expect(p).toContain(t);
+    }
+    // O exemplo antigo era repetido até onde não fazia sentido (rubrica "para imprimir").
+    expect(p).not.toContain("Quer que eu transforme em atividade para imprimir?");
+  });
+
+  it("mapa do app manda cadastrar aluno onde o botão existe de verdade", () => {
+    const p = app.buildSofiaPrompt("teste");
+    expect(p).toContain('O botão "Cadastrar aluno" fica aqui');
+    expect(p).toContain("os alunos são cadastrados em Pareceres ou em Inclusão, não aqui");
+    expect(p).toContain("não existe menu lateral");
+    expect(p).not.toContain("TURMAS E ALUNOS (cadastro, edição e exclusão ficam aqui)");
+    // Se a tela mudar de nome, o mapa precisa mudar junto.
+    const tela = (arquivo: string) => readFileSync(arquivo, "utf8");
+    expect(tela("src/pages/Relatorios.tsx")).toContain("<b>Cadastrar aluno</b>");
+    expect(tela("src/pages/Inclusao.tsx")).toContain("Cadastrar aluno</button>");
+    expect(tela("src/components/settings/TurmasCard.tsx")).toContain("Escolas e turmas");
   });
 });

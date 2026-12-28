@@ -8,7 +8,7 @@ import { PencilLogo } from "@/components/painel/PainelNav";
 import { createTurma, listTurmas } from "@/lib/db/turmas";
 import { refreshEiMode } from "@/lib/ei/useEiMode";
 import { guardarPedidoPendente } from "@/lib/sofia/pedidoPendente";
-import { mesEmBrasilia, sugestoesDoMes } from "@/lib/sugestoesDoMes";
+import { mesEmBrasilia, pedidoDaSugestao, sugestoesDoMes } from "@/lib/sugestoesDoMes";
 
 // Primeiro acesso: nome, WhatsApp, etapa e ano (com toques), e então a
 // pergunta "como você quer começar?": uma de três atividades prontas do mês
@@ -204,9 +204,6 @@ function PrimeiroAcessoPage() {
   if (passo === 2) {
     const mes = mesEmBrasilia();
     const sugestoes = sugestoesDoMes(mes, etapa);
-    const contexto = turmaSalva
-      ? `\n\n[Contexto: Turma: ${turmaSalva}${ano ? ` (${ano})` : ""}]`
-      : "";
     const primeiroNome = name.trim().split(" ")[0];
     return (
       <div className="pa-root">
@@ -241,8 +238,7 @@ function PrimeiroAcessoPage() {
                     etapa: etapa || null,
                     ano: ano || null,
                   });
-                  const pedido = `Atividade sobre ${sg.tema}`;
-                  guardarPedidoPendente({ texto: pedido, envio: pedido + contexto });
+                  guardarPedidoPendente(pedidoDaSugestao(sg.tema, turmaSalva, ano));
                   window.location.assign("/assistente");
                 }}
               >

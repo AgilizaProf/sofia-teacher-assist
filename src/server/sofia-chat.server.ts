@@ -449,11 +449,17 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
   return { conversationId: conversationId as string, chatMessages, model, usoId };
 }
 
+/**
+ * `comUso`: pede ao provedor os tokens gastos no fim da resposta em tempo real
+ * (`stream_options.include_usage`). Sem isso o Gemini não manda `usage` no
+ * streaming e o custo da mensagem vira estimativa pelo tamanho do texto.
+ */
 export function gatewayBody(
   model: string,
   messages: Array<{ role: string; content: GatewayContent }>,
   stream: boolean,
   direto = false,
+  comUso = false,
 ) {
   return JSON.stringify({
     model,
@@ -461,9 +467,17 @@ export function gatewayBody(
     temperature: 0.6,
     max_tokens: 16000,
     stream,
+    ...(stream && comUso ? { stream_options: { include_usage: true } } : {}),
     ...(direto ? { reasoning_effort: raciocinioMinimo(model) } : {}),
   });
 }
+
+/**
+ * Se o provedor recusar `stream_options` (erro 400), o chat repete o pedido
+ * sem ele e não pede mais enquanto este servidor estiver no ar: a conversa
+ * nunca para por causa da medição.
+ */
+export const usoNoStream = { recusado: false };
 
 /** Tempo máximo sem nenhum dado do gateway (início da resposta ou entre pedaços). */
 export const GATEWAY_IDLE_TIMEOUT_MS = 90_000;
@@ -531,7 +545,8 @@ export async function callGateway(
   }
   let res: Response;
   try {
-    const corpo = gatewayBody(alvo.model, messages, stream, alvo.direto);
+    const pedirUso = stream && alvo.direto && !usoNoStream.recusado;
+    let corpo = gatewayBody(alvo.model, messages, stream, alvo.direto, pedirUso);
     const chamar = () =>
       fetch(alvo.url, {
         method: "POST",
@@ -540,6 +555,17 @@ export async function callGateway(
         signal: ctrl.signal,
       });
     res = await chamar();
+    if (res.status === 400 && pedirUso) {
+      const detalhe = await res.text().catch(() => "");
+      corpo = gatewayBody(alvo.model, messages, stream, alvo.direto, false);
+      res = await chamar();
+      if (res.ok) {
+        usoNoStream.recusado = true;
+        console.warn(
+          `[sofia.chat] o provedor recusou stream_options; custo volta a ser estimado: ${detalhe.slice(0, 200)}`,
+        );
+      }
+    }
     // Limite do provedor (429) ou instabilidade passageira (503): espera e
     // tenta de novo, em vez de mostrar o erro para a professora. Quando o
     // provedor diz quanto esperar, usa esse tempo. Cota diária não adianta repetir.
