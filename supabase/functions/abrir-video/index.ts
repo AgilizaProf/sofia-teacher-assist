@@ -131,7 +131,12 @@ Deno.serve(async (req) => {
   }
 
   if (!r2) {
-    console.error("[abrir-video] faltam os segredos do R2");
+    // Diz só o tamanho de cada segredo (nunca o valor), para achar o que veio errado.
+    const tam = (n: string) => `${n}=${(Deno.env.get(n) ?? "").length}/${segredo(n).length}`;
+    console.error(
+      "[abrir-video] faltam os segredos do R2",
+      ["R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"].map(tam).join(" "),
+    );
     return erro(503, "Os vídeos ainda estão sendo preparados.");
   }
 

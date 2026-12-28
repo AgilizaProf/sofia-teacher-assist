@@ -1,1 +1,1 @@
-publicar-21 abrir-video: limpa espacos dos segredos do R2
+publicar-22 abrir-video: diagnostico dos segredos do R2
