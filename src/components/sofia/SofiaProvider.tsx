@@ -199,15 +199,11 @@ function useRouteContext() {
       linhas.push("Nenhum aluno PCD cadastrado.");
     }
 
-    if (nivel) {
-      linhas.push(
-        `Nível de ensino da turma: ${nivel}. Adapte TODAS as suas respostas (atividades, estratégias, linguagem, sugestões de vídeos, relatórios e planejamentos) para esse público, conforme o bloco "ADAPTAÇÃO POR NÍVEL DE ENSINO" da sua Constituição.`,
-      );
-    } else {
-      linhas.push(
-        'Nível de ensino: NÃO INFORMADO. Antes de responder qualquer pedido pedagógico, pergunte: "Para te ajudar melhor, com qual nível de ensino você está trabalhando? 🧸 Educação Infantil  📚 Ensino Fundamental  🎓 Ensino Médio". Use a resposta para adaptar toda a conversa.',
-      );
-    }
+    // O que fazer com o nível (adaptar tudo; perguntar só quando faltar) está
+    // nas regras da Sofia, bloco "NÍVEL DE ENSINO". Aqui vai só o dado: repetir
+    // a regra em toda mensagem gastava tokens e fazia a Sofia perguntar o nível
+    // mesmo quando o pedido já dizia o ano.
+    linhas.push(`Nível de ensino da turma: ${nivel || "NÃO INFORMADO"}.`);
     // ── Leitura e escrita (níveis confirmados em /alfabetizacao) ────────
     const leituraEscrita = resumoParaSofia(alfa, alunosAvaliados(alfa), 1800);
     if (leituraEscrita) {

@@ -6,7 +6,13 @@ import { buildSofiaPrompt } from "@/lib/sofia-constitution";
 import { validateSofiaOutput } from "@/lib/sofia-validator";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { CUSTOS, creditosPeloCusto } from "@/lib/creditos/policy";
-import { caracteresEnviados, custoBrl, estimarTokens, type UsoTokens } from "@/server/usoIA";
+import {
+  caracteresEnviados,
+  custoBrl,
+  estimarTokens,
+  type UsoLido,
+  type UsoTokens,
+} from "@/server/usoIA";
 import { blocoBnccDoChat } from "@/lib/sofia/bnccNoChat";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
@@ -281,16 +287,22 @@ export async function registrarTokensChat(
   model: string,
   enviado: Array<{ content: GatewayContent }>,
   resposta: string,
-  uso: { entrada: number; saida: number } | null,
+  uso: UsoLido | null,
 ): Promise<UsoTokens & { custo: number }> {
   const tokens: UsoTokens = uso
     ? { ...uso, estimado: false }
     : {
         entrada: estimarTokens(caracteresEnviados(enviado)),
         saida: estimarTokens(resposta.length),
+        emCache: 0,
         estimado: true,
       };
-  const custo = custoBrl(model, tokens.entrada, tokens.saida);
+  const custo = custoBrl(model, tokens.entrada, tokens.saida, tokens.emCache);
+  // Fica no log do servidor quanto da entrada veio do cache (não há coluna para isso).
+  if (tokens.emCache > 0)
+    console.info(
+      `[sofia.chat] uso: entrada ${tokens.entrada} (cache ${tokens.emCache}), saída ${tokens.saida}`,
+    );
   if (!usoId) return { ...tokens, custo };
   const nome = model.replace(/^google\//, "");
   try {

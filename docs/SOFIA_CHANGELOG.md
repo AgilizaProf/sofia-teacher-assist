@@ -1,5 +1,14 @@
 # Changelog da Constituição da Sofia
 
+## Chat — 2026-12-28 (Constituição continua v1.3)
+
+- Tamanho padrão dos documentos, para a resposta gastar menos sem perder o que importa: atividade com 5 questões quando o pedido não diz a quantidade (gabarito de uma linha por questão), plano de aula de uma página, no máximo 3 ideias, adaptação com a atividade pronta e até 4 ajustes de uma linha, habilidade BNCC descrita uma única vez. Quem pede outra quantidade recebe a quantidade pedida.
+- Lista da BNCC no pedido à IA (`src/lib/sofia/bnccNoChat.ts`): antes iam até 140 habilidades na ordem do arquivo, de 16 mil a 54 mil caracteres por mensagem (do 6º ao 9º ano, só Língua Portuguesa e Arte). Agora vão no máximo 40 habilidades e 9 mil caracteres: primeiro as que falam do assunto do pedido, depois um pouco de cada componente. Componente pequeno (Matemática do 4º ano, Ciências) continua indo inteiro, e pergunta sobre as habilidades de um componente continua recebendo a lista completa.
+- Parecer, bilhete, recado e relatório do aluno não recebem a lista do ano (não citam código, princípio 6). Se o pedido citar um código ou falar em BNCC, recebe.
+- Componente do pedido sem falsos positivos: "[Contexto: …]" não conta como "texto", "Consciência Negra" não conta como Ciências e "tradições" não conta como adição.
+- O app parou de repetir a regra do nível de ensino em toda mensagem (ela já está nas regras da Sofia); manda só o dado. A versão antiga mandava perguntar o nível antes de qualquer pedido, mesmo quando a mensagem dizia o ano.
+- Custo real mais fiel (`src/server/usoIA.ts`): o raciocínio do modelo, quando ligado, entra na saída (o Gemini só o informa em `total_tokens`), e a parte da entrada que o Google reaproveita de um pedido recente sai a 10% do preço quando ele informa `cached_tokens`. Preços do Flash-Lite conferidos em 28/12/2026: US$ 0,10 (entrada), US$ 0,40 (saída) e US$ 0,01 (cache) por milhão de tokens.
+
 ## Chat — 2026-12-21 (Constituição continua v1.3)
 
 - Respostas curtas: novo bloco "Respostas curtas" no prompt do chat. Conversa em 1 a 3 frases, uma pergunta por vez (com botões), sem introdução, sem listas de "outras ideias" e sem explicar a metodologia. Documento pedido vem enxuto, um por vez; versões alternativas e níveis extras só são oferecidos em uma frase.

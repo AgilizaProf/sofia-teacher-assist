@@ -12,7 +12,7 @@ import {
   registrarTokensChat,
   supabaseFromRequest,
 } from "@/server/sofia-chat.server";
-import { lerUso } from "@/server/usoIA";
+import { lerUso, type UsoLido } from "@/server/usoIA";
 
 // Chat da Sofia com resposta em tempo real (o texto aparece enquanto é escrito).
 // Resposta: uma linha JSON por evento (NDJSON):
@@ -59,7 +59,7 @@ export const Route = createFileRoute("/api/sofia/chat")({
             // Grava os tokens da mensagem e cobra os créditos do custo real.
             let cobrado = false;
             let prep: Awaited<ReturnType<typeof prepareSofiaChat>> | null = null;
-            let uso: { entrada: number; saida: number } | null = null;
+            let uso: UsoLido | null = null;
             const cobrar = async () => {
               if (cobrado || !prep || !acc.trim()) return;
               cobrado = true;
