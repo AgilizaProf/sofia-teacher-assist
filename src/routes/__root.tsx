@@ -296,8 +296,11 @@ function RootComponent() {
           );
         }
       } else if (event === "SIGNED_OUT" && prevUserId) {
+        // Guardado aqui: quando o import termina, prevUserId já virou null e a
+        // saída ficava sem dono (e a de conta interna entrava nas métricas).
+        const quemSaiu = prevUserId;
         void import("@/lib/admin/track").then(({ trackEvent }) =>
-          trackEvent("auth_logout", { user_id: prevUserId }),
+          trackEvent("auth_logout", { user_id: quemSaiu }),
         );
       }
       prevUserId = uid;

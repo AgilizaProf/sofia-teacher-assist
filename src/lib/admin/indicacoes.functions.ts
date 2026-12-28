@@ -1,10 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { envolveInterna } from "@/lib/admin/contasInternas";
 
 // Dados da aba Admin → Pessoas → Indicações. Lê com a chave de serviço
 // (as tabelas de indicação só deixam cada pessoa ver as próprias), mas só
-// responde para quem tem o papel de admin.
+// responde para quem tem o papel de admin. Indicação feita ou recebida por
+// conta interna ou de teste não entra em nenhum número.
+const QUEM = ["referrer_user_id", "referred_user_id"] as const;
 
 export type IndicacaoLinha = {
   id: string;
@@ -35,7 +38,7 @@ export const getIndicacoesAdmin = createServerFn({ method: "GET" })
       .maybeSingle();
     if (!papel) throw new Error("forbidden");
 
-    const [{ data: refs }, { data: evs }] = await Promise.all([
+    const [{ data: todasRefs }, { data: todosEvs }, { data: internas }] = await Promise.all([
       supabaseAdmin
         .from("referrals")
         .select(
@@ -45,7 +48,7 @@ export const getIndicacoesAdmin = createServerFn({ method: "GET" })
         .limit(500),
       supabaseAdmin
         .from("referral_events")
-        .select("event")
+        .select("event,referrer_user_id,referred_user_id")
         .in("event", [
           "ref_compartilhar",
           "ref_copiar_link",
@@ -53,10 +56,17 @@ export const getIndicacoesAdmin = createServerFn({ method: "GET" })
           "ref_registro_falhou",
         ])
         .limit(20000),
+      // Os códigos das contas internas e de teste (a lista fica só no banco).
+      (supabaseAdmin.rpc as unknown as (f: string) => Promise<{ data: string[] | null }>)(
+        "ids_internos",
+      ),
     ]);
+    const fora = Array.isArray(internas) ? internas : [];
+    const refs = (todasRefs ?? []).filter((r) => !envolveInterna(r, fora, QUEM));
+    const evs = (todosEvs ?? []).filter((e) => !envolveInterna(e, fora, QUEM));
 
     const ids = new Set<string>();
-    (refs ?? []).forEach((r) => {
+    refs.forEach((r) => {
       ids.add(r.referrer_user_id);
       ids.add(r.referred_user_id);
     });
@@ -70,7 +80,7 @@ export const getIndicacoesAdmin = createServerFn({ method: "GET" })
     }
     const nome = (id: string) => nomes.get(id) ?? "Conta removida";
 
-    const linhas: IndicacaoLinha[] = (refs ?? []).map((r) => ({
+    const linhas: IndicacaoLinha[] = refs.map((r) => ({
       id: r.id,
       quando: r.created_at,
       quemIndicou: nome(r.referrer_user_id),
@@ -86,7 +96,7 @@ export const getIndicacoesAdmin = createServerFn({ method: "GET" })
       string,
       { nome: string; total: number; creditadas: number; dias: number }
     >();
-    (refs ?? []).forEach((r) => {
+    refs.forEach((r) => {
       const atual = porPessoa.get(r.referrer_user_id) ?? {
         nome: nome(r.referrer_user_id),
         total: 0,
@@ -101,8 +111,7 @@ export const getIndicacoesAdmin = createServerFn({ method: "GET" })
       porPessoa.set(r.referrer_user_id, atual);
     });
 
-    const conta = (nomesEv: string[]) =>
-      (evs ?? []).filter((e) => nomesEv.includes(e.event)).length;
+    const conta = (nomesEv: string[]) => evs.filter((e) => nomesEv.includes(e.event)).length;
     return {
       linhas,
       ranking: [...porPessoa.values()].sort((a, b) => b.total - a.total).slice(0, 10),

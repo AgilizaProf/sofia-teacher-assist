@@ -2,6 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  comNota,
+  pessoasDe,
+  semInternas,
+  semInternasEventos,
+  useInternas,
+} from "@/lib/admin/contasInternas";
 import QRCode from "qrcode";
 import { Copy, Check } from "lucide-react";
 
@@ -26,8 +33,12 @@ function AdminOverview() {
   const [qrVendasUrl, setQrVendasUrl] = useState<string>("");
   const [copiedApp, setCopiedApp] = useState(false);
   const [copiedVendas, setCopiedVendas] = useState(false);
+  // As contas internas e de teste ficam fora de todos os números desta tela.
+  const internas = useInternas();
 
   useEffect(() => {
+    if (!internas) return;
+    const fora = internas.ids;
     (async () => {
       const now = new Date();
       const d7 = new Date(now.getTime() - 7*864e5).toISOString();
@@ -35,11 +46,26 @@ function AdminOverview() {
       const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
 
       const [profilesQ, subsQ, ev7, ev30, evMonth, maintQ] = await Promise.all([
-        supabase.from("profiles").select("user_id", { count: "exact", head: true }),
-        supabase.from("subscriptions").select("user_id,plano,ciclo,status"),
-        supabase.from("activity_events").select("user_id").gte("created_at", d7),
-        supabase.from("activity_events").select("user_id").gte("created_at", d30),
-        supabase.from("activity_events").select("event_type,user_id").gte("created_at", monthStart),
+        semInternas(
+          supabase.from("profiles").select("user_id", { count: "exact", head: true }),
+          fora,
+        ),
+        semInternas(supabase.from("subscriptions").select("user_id,plano,ciclo,status"), fora),
+        semInternasEventos(
+          supabase.from("activity_events").select("user_id").gte("created_at", d7),
+          fora,
+        ),
+        semInternasEventos(
+          supabase.from("activity_events").select("user_id").gte("created_at", d30),
+          fora,
+        ),
+        semInternasEventos(
+          supabase
+            .from("activity_events")
+            .select("event_type,user_id")
+            .gte("created_at", monthStart),
+          fora,
+        ),
         supabase.from("maintenance_windows").select("title,starts_at").gt("starts_at", now.toISOString()).order("starts_at").limit(1).maybeSingle(),
       ]);
 
@@ -49,11 +75,12 @@ function AdminOverview() {
       const cortesia = subs.filter(x => x.plano === "pro" && x.ciclo === "cortesia" && x.status === "active").length;
       const free = subs.filter(x => x.plano === "free").length;
 
-      const set7 = new Set((ev7.data ?? []).map(e => e.user_id));
-      const set30 = new Set((ev30.data ?? []).map(e => e.user_id));
+      // Pessoa é quem tem conta: a saída do app, gravada sem conta, não é uma pessoa a mais.
+      const set7 = pessoasDe(ev7.data ?? []);
+      const set30 = pessoasDe(ev30.data ?? []);
       const monthEvents = evMonth.data ?? [];
       const docs = monthEvents.filter(e => ["doc_generated","pei_created","parecer_gerado","atividade_gerada","trilha_gerada","relatorio_gerado","roteiro_ei_gerado"].includes(e.event_type));
-      const usersInMonth = new Set(monthEvents.map(e => e.user_id)).size || 1;
+      const usersInMonth = pessoasDe(monthEvents).size || 1;
 
       const counter: Record<string, number> = {};
       monthEvents.forEach(e => { counter[e.event_type] = (counter[e.event_type] ?? 0) + 1; });
@@ -69,7 +96,7 @@ function AdminOverview() {
         nextMaint: maintQ.data,
       });
     })();
-  }, []);
+  }, [internas]);
 
   useEffect(() => {
     QRCode.toDataURL(APP_URL, { width: 180, margin: 2 }).then(setQrAppUrl).catch(() => setQrAppUrl(""));
@@ -82,7 +109,10 @@ function AdminOverview() {
   const maxEv = Math.max(1, ...s.topEvents.map(x => x.count));
 
   return (
-    <AdminLayout title="Visão geral" subtitle="Saúde da plataforma em tempo real">
+    <AdminLayout
+      title="Visão geral"
+      subtitle={comNota("Saúde da plataforma em tempo real", internas)}
+    >
       <div className="ad-stat-grid" style={{marginBottom:18}}>
         <Stat label="Total de pessoas cadastradas" value={s.total} />
         <Stat label="Usaram nos últimos 7 dias" value={s.active7} hint={`${s.active30} usaram nos últimos 30 dias`} />

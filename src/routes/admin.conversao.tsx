@@ -2,12 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
+import { comNota, useInternas } from "@/lib/admin/contasInternas";
 
 export const Route = createFileRoute("/admin/conversao")({ component: ConvPage });
 
 // As contas são feitas no banco (função admin_conversao): por pessoa (sessão),
-// sem robôs nem testes automáticos, e sem o limite de 1.000 linhas por consulta
-// que cortava os períodos mais longos.
+// sem robôs nem testes automáticos, sem as contas internas e de teste, e sem o
+// limite de 1.000 linhas por consulta que cortava os períodos mais longos.
 type Conversao = {
   loginVisits: number;
   siteVisits: number;
@@ -33,6 +34,7 @@ function ConvPage() {
   const [data, setData] = useState<Conversao | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [periodo, setPeriodo] = useState(30);
+  const internas = useInternas();
   useEffect(() => {
     let vivo = true;
     void (async () => {
@@ -55,7 +57,7 @@ function ConvPage() {
   const conv =
     data && data.loginVisits ? ((data.signups / data.loginVisits) * 100).toFixed(1) : "0";
   return (
-    <AdminLayout title="Quem virou cliente" subtitle={periodoLabel[periodo]}>
+    <AdminLayout title="Quem virou cliente" subtitle={comNota(periodoLabel[periodo], internas)}>
       <div className="ad-card" style={{ marginBottom: 14 }}>
         <div className="ad-row">
           <div className="ad-field">
