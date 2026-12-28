@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aparelho, contaRecemCriada } from "./origemLanding";
+import { aparelho, contaRecemCriada, leituraDaSessao } from "./origemLanding";
 
 const AGORA = Date.parse("2026-12-27T15:00:00Z");
 const ha = (min: number) => new Date(AGORA - min * 60_000).toISOString();
@@ -46,6 +46,32 @@ describe("conta recém-criada (primeiro login)", () => {
     expect(contaRecemCriada(null, AGORA)).toBe(false);
     expect(contaRecemCriada({}, AGORA)).toBe(false);
     expect(contaRecemCriada({ created_at: "data ruim" }, AGORA)).toBe(false);
+  });
+});
+
+describe("o que o aviso de sessão do Supabase significa para a medição", () => {
+  it("login feito agora: SIGNED_IN de quem não era o usuário desta aba", () => {
+    expect(leituraDaSessao("SIGNED_IN", "ana", null)).toBe("entrou");
+    expect(leituraDaSessao("SIGNED_IN", "ana", "bia")).toBe("entrou");
+  });
+  it("SIGNED_IN repetido do mesmo usuário (a aba voltou ao foco) não conta de novo", () => {
+    expect(leituraDaSessao("SIGNED_IN", "ana", "ana")).toBeNull();
+  });
+  it("sessão que ficou pronta antes de o app começar a ouvir (volta do Google, link de confirmação)", () => {
+    expect(leituraDaSessao("INITIAL_SESSION", "ana", null)).toBe("ja-estava");
+  });
+  it("vale mesmo quando o app já sabia quem era o usuário ao receber o aviso", () => {
+    expect(leituraDaSessao("INITIAL_SESSION", "ana", "ana")).toBe("ja-estava");
+  });
+  it("sem usuário não há o que contar", () => {
+    expect(leituraDaSessao("INITIAL_SESSION", null, null)).toBeNull();
+    expect(leituraDaSessao("SIGNED_IN", null, "ana")).toBeNull();
+  });
+  it("renovação de token, troca de dados, nova senha e saída não contam", () => {
+    for (const aviso of ["TOKEN_REFRESHED", "USER_UPDATED", "PASSWORD_RECOVERY", "SIGNED_OUT"]) {
+      expect(leituraDaSessao(aviso, "ana", null)).toBeNull();
+      expect(leituraDaSessao(aviso, "ana", "ana")).toBeNull();
+    }
   });
 });
 

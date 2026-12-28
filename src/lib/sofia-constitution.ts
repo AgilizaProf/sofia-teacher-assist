@@ -173,7 +173,7 @@ export function buildSofiaPrompt(taskPrompt: string, context?: string): string {
     `• Plano de aula: título, turma/ano, duração, habilidade(s) BNCC com código e descrição, objetivos, materiais, passo a passo com tempos (acolhida, desenvolvimento, fechamento), adaptações para os alunos PCD do contexto, avaliação e o bloco de transparência.`,
     `• Atividade: enunciados completos prontos para copiar, níveis de dificuldade quando pertinente e gabarito no final.`,
     `• Parecer: texto corrido, descritivo, em 3ª pessoa, baseado só no que foi registrado, mostrando avanços e próximos passos. Sem bloco de transparência e sem citar "os registros" (vai para a família: princípio 6).`,
-    `• Use Markdown limpo: títulos curtos (##), listas, **negrito** para o essencial. Evite tabelas (o chat mostra tabela como lista): organize em listas ou seções. Nada de blocos de código para texto comum.`,
+    `• Use Markdown limpo: títulos curtos (##), listas, **negrito** para o essencial. Evite tabelas (o chat mostra tabela como lista): organize em listas ou seções. Se pedirem tabela (rubrica, quadro), escreva uma tabela Markdown compacta, com no máximo 5 colunas, e nunca use espaços extras para alinhar as colunas. Nada de blocos de código para texto comum.`,
     `• Cada item do bloco de transparência, cada passo (1️⃣, 2️⃣ … ✅) e cada opção de uma pergunta vai em uma linha própria.`,
     `• Matemática e ciências: confira todas as contas e respostas do gabarito antes de enviar.`,
     `• Fórmulas e números: sem LaTeX, como no caderno (regra geral da Constituição).`,

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
+import { nomeDestino, nomeSecao, ordenarSecoes } from "@/lib/admin/nomesLanding";
 
 export const Route = createFileRoute("/admin/landing")({ component: LandingPage });
 
@@ -39,76 +40,6 @@ type Painel = {
   dispositivos: { dispositivo: string; visitas: number; cadastro: number; contas?: number }[];
   navegadores?: { navegador: string; visitas: number; cadastro: number; contas?: number }[];
 };
-
-const ORDEM_SECOES = [
-  "topo",
-  "dor",
-  "video",
-  "o-que-faz",
-  "recursos",
-  "sofia",
-  "depoimentos",
-  "parceria",
-  "imprensa",
-  "gratis",
-  "em-breve",
-  "duvidas",
-  "carta",
-  "compartilhar",
-  "chamada-final",
-  "rodape",
-];
-const NOME_SECAO: Record<string, string> = {
-  topo: "Primeira tela",
-  dor: "Domingo à noite",
-  video: "Vídeo",
-  "o-que-faz": "O que faz",
-  recursos: "Recursos",
-  sofia: "A Sofia",
-  depoimentos: "Depoimentos",
-  parceria: "Parceria",
-  imprensa: "Matéria no UOL",
-  gratis: "Quanto custa",
-  "em-breve": "Em breve",
-  duvidas: "Dúvidas",
-  carta: "Carta dos fundadores",
-  compartilhar: "Mande para uma colega",
-  "chamada-final": "Chamada final",
-  rodape: "Rodapé",
-  "menu-topo": "Menu do topo",
-  "barra-celular": "Barra fixa do celular",
-  "botao-flutuante": "Botão flutuante do WhatsApp",
-  "faixa-topo": "Faixa do topo",
-  atalhos: "Atalhos",
-};
-const NOME_DESTINO: Record<string, string> = {
-  cadastro: "Criar conta (usar grátis)",
-  entrar: "Entrar (já tem conta)",
-  "whatsapp-duvidas": "WhatsApp: dúvidas",
-  "whatsapp-quero-aviso": "WhatsApp: quero ser avisada",
-  "whatsapp-grupo": "WhatsApp: entrar no grupo",
-  "whatsapp-canal": "WhatsApp: seguir o canal",
-  "whatsapp-compartilhar": "WhatsApp: mandar para colega",
-  "copiar-link": "Copiar o link",
-  "materia-uol": "Matéria no UOL",
-  privacidade: "Privacidade",
-  termos: "Termos",
-};
-const nomeSecao = (s: string | null) => (s ? (NOME_SECAO[s] ?? s) : "—");
-const nomeDestino = (d: string) =>
-  NOME_DESTINO[d] ?? (d.startsWith("ancora:") ? `Pular para: ${nomeSecaoAncora(d.slice(7))}` : d);
-const nomeSecaoAncora = (id: string) =>
-  (
-    ({
-      "como-funciona": "Vídeo",
-      "o-que-faz": "O que faz",
-      sofia: "A Sofia",
-      depoimentos: "Depoimentos",
-      gratis: "Quanto custa",
-      duvidas: "Dúvidas",
-      inicio: "Topo",
-    }) as Record<string, string>
-  )[id] ?? id;
 
 const NOME_ORIGEM: Record<string, string> = {
   direto: "Direto (digitou o endereço ou link sem etiqueta)",
@@ -172,9 +103,7 @@ function LandingPage() {
 
   const t = d?.totais;
   const base = t?.visitas ?? 0;
-  const secoes = d
-    ? [...d.secoes].sort((a, b) => ORDEM_SECOES.indexOf(a.secao) - ORDEM_SECOES.indexOf(b.secao))
-    : [];
+  const secoes = d ? ordenarSecoes(d.secoes) : [];
   const maxDia = Math.max(1, ...(d?.por_dia ?? []).map((x) => x.visitas));
 
   return (

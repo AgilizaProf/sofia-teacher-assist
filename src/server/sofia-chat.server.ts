@@ -6,6 +6,7 @@ import { buildSofiaPrompt } from "@/lib/sofia-constitution";
 import { validateSofiaOutput } from "@/lib/sofia-validator";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { CUSTOS } from "@/lib/creditos/policy";
+import { blocoBnccDoChat } from "@/lib/sofia/bnccNoChat";
 
 export type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 export type SofiaIssues = Array<{ term: string; suggestion: string; principle: string }> | null;
@@ -364,8 +365,17 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
   const history = trimHistory(data.messages);
   const lastUser = history[history.length - 1]?.content ?? "";
   const model = pickModel(lastUser);
+  // Habilidades oficiais da BNCC para o pedido (texto literal), para a Sofia
+  // não descrever código de cabeça.
+  const bncc = blocoBnccDoChat({
+    ultimaMensagem: lastUser,
+    pedidoDeDocumento: looksLikeDocumentRequest(lastUser),
+    contexto: data.userContext,
+  });
+  const systemPrompt =
+    buildSystemPrompt(data.routeContext, data.userContext) + (bncc ? `\n\n${bncc}` : "");
   const chatMessages: Array<{ role: "system" | "user" | "assistant"; content: GatewayContent }> = [
-    { role: "system" as const, content: buildSystemPrompt(data.routeContext, data.userContext) },
+    { role: "system" as const, content: systemPrompt },
     ...history.map((m) => ({
       role: m.role as "user" | "assistant",
       content: m.content as GatewayContent,
@@ -528,6 +538,14 @@ export async function callGateway(
 export function isTruncatedFinish(finish: string | null): boolean {
   if (!finish) return false;
   return /^(length|max_tokens|content_filter|safety|recitation)$/i.test(finish);
+}
+
+/**
+ * O texto acabou em uma sequência enorme de espaços? (Gemini alinhando
+ * colunas de tabela sem parar.) Nenhum texto útil tem 300 brancos seguidos.
+ */
+export function espacoEmBrancoDesgovernado(acumulado: string): boolean {
+  return /\s{300,}$/.test(acumulado.slice(-600));
 }
 
 /** Valida a resposta final, grava no banco e devolve o que o app mostra. */
