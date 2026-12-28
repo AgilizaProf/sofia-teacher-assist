@@ -7852,5 +7852,59 @@ window.__aprofTentarJogos&&window.__aprofTentarJogos();
  function av(){var on=!!(document.querySelector('.dm-jogando'));if(on!==ult){ult=on;try{window.parent.postMessage({aprofFerramenta:"imersivo",on:on},location.origin);}catch(e){}}}
  setInterval(av,400);av();})();
 </script>
-</body>
+<style id="realce-realista">/* ===== Realista+: texturas de material ===== */
+:root{
+--rz-papelao:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .2 0 0 0 0 .07 0 0 0 .7 -.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+--rz-grao:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .3 0 0 0 0 .2 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+--rz-feltro:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='4' seed='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+--rz-madeira:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='120'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .35' numOctaves='4' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .1 0 0 0 0 .03 0 0 0 .9 -.25'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+}
+/* caixas de papelão (jogos de classificar) */
+html body .jp-cestos-real:not(.jp-cestos-lixeira) .jp-cesto{border-radius:4px;background:
+ linear-gradient(180deg,rgba(60,35,10,.0) 0 21px,rgba(60,35,10,.35) 21px 22px,rgba(255,240,210,.35) 22px 23px,transparent 23px),
+ linear-gradient(90deg,transparent calc(50% - 17px),rgba(236,218,178,.55) calc(50% - 17px),rgba(255,248,228,.75) calc(50% - 6px),rgba(226,204,160,.6) calc(50% + 17px),transparent calc(50% + 17px)) 0 0/100% 46px no-repeat,
+ radial-gradient(120% 90% at 50% 40%,transparent 55%,rgba(70,40,10,.28)),
+ repeating-linear-gradient(180deg,rgba(255,235,200,.045) 0 2px,rgba(90,55,15,.04) 2px 5px),
+ var(--rz-papelao) 0 0/220px 220px,
+ linear-gradient(180deg,#D6AB72,#C2925A 60%,#B3814B);
+ box-shadow:inset 0 0 0 1.5px rgba(120,80,35,.8),inset 0 1px 0 2px rgba(255,236,200,.25),inset 0 -16px 20px -12px rgba(70,40,10,.45),0 4px 0 #94693A,0 5px 0 #7A5329,0 14px 16px -8px rgba(30,15,0,.45);}
+html body .jp-cestos-real:not(.jp-cestos-lixeira) .jp-cesto b{background:#FFFDF6 var(--rz-grao) 0 0/160px;box-shadow:inset 0 0 0 2.5px var(--cor),0 1px 1px rgba(0,0,0,.25),0 4px 6px -2px rgba(40,20,0,.35);}
+html body .jp-cestos-real:not(.jp-cestos-lixeira) .jp-cesto b::before,html body .jp-cestos-real:not(.jp-cestos-lixeira) .jp-cesto b::after{content:"";position:absolute;top:-7px;width:26px;height:13px;background:rgba(250,244,220,.72);box-shadow:0 1px 1px rgba(0,0,0,.12);}
+html body .jp-cestos-real:not(.jp-cestos-lixeira) .jp-cesto b::before{left:-6px;transform:rotate(-38deg);}
+html body .jp-cestos-real:not(.jp-cestos-lixeira) .jp-cesto b::after{right:-6px;transform:rotate(38deg);}
+html body .jp-cestos-real:not(.jp-cestos-lixeira) .jp-cesto-itens i{background:#FFFEF8 var(--rz-grao) 0 0/160px;box-shadow:0 1px 1px rgba(0,0,0,.25),0 3px 5px -2px rgba(40,20,0,.35);}
+/* memória: feltro de verdade, borda de madeira e cartas com relevo */
+html body .jp-mem.jp-mem-real{background:radial-gradient(120% 90% at 50% 45%,transparent 50%,rgba(0,20,10,.35)),var(--rz-feltro) 0 0/200px,#21704A;
+ box-shadow:inset 0 0 0 7px #6A4220,inset 0 0 0 7px transparent,inset 0 12px 22px -6px rgba(0,0,0,.5),0 0 0 1px #4A2C12;position:relative;}
+html body .jp-mem.jp-mem-real::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:7px;background:var(--rz-madeira) 0 0/400px 120px,linear-gradient(180deg,#8A5A2E,#5E3A1A);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);box-shadow:inset 0 1px 0 rgba(255,220,170,.35);}
+html body .jp-root .jp-mem-real .jp-face.jp-verso{background:
+ radial-gradient(130% 100% at 30% 15%,rgba(255,255,255,.22),transparent 45%),
+ repeating-linear-gradient(45deg,rgba(255,255,255,.16) 0 1.5px,transparent 1.5px 6px),repeating-linear-gradient(-45deg,rgba(255,255,255,.16) 0 1.5px,transparent 1.5px 6px),
+ var(--rz-grao) 0 0/160px,linear-gradient(180deg,#C43A2C,#8E2418);
+ box-shadow:inset 0 0 0 5px #FBFAF6,inset 0 0 0 6px #CFC8BC,inset 0 0 0 8px rgba(0,0,0,.12),0 1px 0 #E6E0D5,0 2px 0 #CFC8BC,0 3px 0 #BDB5A8,0 8px 10px -4px rgba(0,0,0,.55);}
+html body .jp-mem-real .jp-face.jp-frente{background:radial-gradient(130% 100% at 30% 10%,#FFFFFF,transparent 60%),var(--rz-grao) 0 0/160px,linear-gradient(180deg,#FFFFFF,#F2EEE6);
+ box-shadow:inset 0 0 0 1px #D3CCC0,0 1px 0 #E6E0D5,0 2px 0 #CFC8BC,0 3px 0 #BDB5A8,0 8px 10px -4px rgba(0,0,0,.55);}
+/* quadro de cortiça (jogos de ligar pares) */
+:root{--rz-cortica:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' seed='13'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='0 0 .25 .55 .8 1'/%3E%3C/feComponentTransfer%3E%3CfeColorMatrix values='0 0 0 0 .38 0 0 0 0 .21 0 0 0 0 .07 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");}
+html body .jp-assoc.jp-assoc-real{position:relative;background:radial-gradient(120% 90% at 50% 40%,transparent 55%,rgba(60,30,5,.3)),var(--rz-cortica) 0 0/240px,radial-gradient(rgba(255,240,210,.3) .8px,transparent 1.3px) 3px 3px/7px 7px,linear-gradient(160deg,#D6A770,#BD8A55);
+ box-shadow:inset 0 0 0 7px transparent,inset 0 10px 16px -6px rgba(0,0,0,.45),0 0 0 1px #4A2C12,0 12px 20px -10px rgba(0,0,0,.55);}
+html body .jp-assoc.jp-assoc-real::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:7px;background:var(--rz-madeira) 0 0/400px 120px,linear-gradient(180deg,#8E5C2E,#62401E);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);}
+html body .jp-assoc-real .jp-par{background:linear-gradient(170deg,rgba(255,255,255,.6),transparent 40%,rgba(120,90,40,.06)),var(--rz-grao) 0 0/160px,#FFFEF8;box-shadow:0 1px 1px rgba(0,0,0,.18),2px 7px 9px -4px rgba(40,20,0,.45);}
+html body .jp-assoc-real .jp-par.jp-par-d{background:linear-gradient(170deg,rgba(255,255,255,.6),transparent 40%),var(--rz-grao) 0 0/160px,#FFFDF2 repeating-linear-gradient(180deg,transparent 0 17px,rgba(59,130,246,.18) 17px 18px);}
+html body .jp-assoc-real .jp-par::before{background:radial-gradient(circle at 32% 30%,#fff 0 9%,#FF9A9A 14%,#D62828 52%,#7E1010);box-shadow:2px 3px 2px -1px rgba(0,0,0,.45),4px 6px 4px -2px rgba(0,0,0,.2);}
+html body .jp-assoc-real .jp-par-d::before{background:radial-gradient(circle at 32% 30%,#fff 0 9%,#9AC2FF 14%,#1C64D6 52%,#0C347A);}
+
+/* madeira com veio (mesa do valor posicional, letras e bordas) */
+:root{--rz-marmore:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='turbulence' baseFrequency='.008 .02' numOctaves='5' seed='21'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .41 0 0 0 0 .46 1 0 0 0 0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='0 0 0 .05 .45 .05 0 0 0 0 0 0'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+--rz-quadro:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='160'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .03' numOctaves='3' seed='5'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .6 0 0 0 0 .68 0 0 0 .5 -.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");}
+html body .jp-ficha.jp-vp-real{background:radial-gradient(130% 100% at 30% 0%,rgba(255,240,215,.25),transparent 60%),var(--rz-madeira) 0 0/600px 180px,linear-gradient(165deg,var(--mesa-1) 0%,var(--mesa-2) 55%,var(--mesa-3) 100%);}
+html body .jp-vp-real .jp-vp-col{background:radial-gradient(120% 80% at 50% 0%,rgba(255,255,255,.5),transparent 70%),var(--rz-feltro) 0 0/200px,var(--feltro);}
+html body .jp-ficha.jp-sl-real{background:radial-gradient(120% 90% at 50% 45%,transparent 50%,rgba(0,20,10,.35)),var(--rz-feltro) 0 0/200px,#2F6B4F;}
+html body .jp-sl-real .jp-sl-letra,html body .jp-sl-real .jp-sl-silaba{background-image:linear-gradient(180deg,rgba(255,255,255,.35),transparent 45%),var(--rz-madeira),linear-gradient(180deg,#F8E6C4 0%,#E8C48C 100%);background-size:auto,300px 90px,auto;}
+html body .jp-ficha.jp-ro-real{background:var(--rz-grao) 0 0/160px,linear-gradient(180deg,#EDE6D8,#D8CDB8);}
+html body .jp-ro-real .jp-ro-placa{background:radial-gradient(130% 100% at 28% 18%,rgba(255,255,255,.7) 0%,transparent 60%),var(--rz-marmore) 0 0/300px 200px,radial-gradient(130% 100% at 28% 18%,#FFFFFF 0%,#F0EEEA 50%,#DCD8D0 100%);}
+html body .jp-ficha.jp-lc-real.jp-lc-frase{background:linear-gradient(90deg,transparent 30px,rgba(225,29,72,.5) 30px 32px,transparent 32px),repeating-linear-gradient(180deg,transparent 0 31px,rgba(59,130,246,.28) 31px 32px),var(--rz-grao) 0 0/160px,#FFFEF7;background-position:0 0,0 14px,0 0,0 0;}
+html body .jp-ficha.jp-lc-real.jp-lc-palavra{background:linear-gradient(160deg,rgba(255,255,255,.9) 0 20%,transparent 21% 60%,rgba(255,255,255,.5) 61% 64%,transparent 65%),var(--rz-quadro) 0 0/300px 160px,#F7F9FB;}
+html body .jp-lc-ima{text-shadow:0 1px 0 rgba(255,255,255,.55),0 -1px 0 rgba(0,0,0,.3),1px 2px 1px rgba(0,0,0,.25),2px 5px 5px rgba(0,0,0,.25);}
+</style></body>
 </html>
