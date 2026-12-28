@@ -3,18 +3,17 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { PainelNav, painelTokensCss, ICONS } from "@/components/painel/PainelNav";
 
-// Cadernos prontos. Até 13/03/2027 a professora vê só a prévia desfocada
-// (3 miniaturas reais das fichas, em public/cadernos/previa-N.jpg) e a data de
-// liberação. A partir dessa data, e antes disso para o admin, a página vira a
-// busca real: disciplina, código da BNCC ou assunto, com cada atividade e
-// todos os PDFs onde ela aparece (ver CadernosBusca e lib/cadernos/catalogo).
+// Cadernos prontos: conteúdo do plano PRO. Quem não tem o PRO pago (inclusive
+// quem está no período grátis) vê a prévia desfocada (3 miniaturas reais das
+// fichas, em public/cadernos/previa-N.jpg) e os botões para assinar. Com o PRO,
+// e sempre para o admin, a página vira a busca real: disciplina, código da
+// BNCC ou assunto, com cada atividade e todos os PDFs onde ela aparece (ver
+// CadernosBusca e lib/cadernos/catalogo).
 
-import { CADERNOS_LIBERA_EM, CADERNOS_LIBERA_CURTO, TIPOS_FOLHA } from "@/lib/cadernos/folhas";
-import { cadernosLiberados } from "@/lib/cadernos/catalogo";
+import { TIPOS_FOLHA } from "@/lib/cadernos/folhas";
 import { CadernosBusca } from "@/components/cadernos/CadernosBusca";
-import { useIsAdmin } from "@/lib/admin/useIsAdmin";
-
-export { CADERNOS_LIBERA_EM };
+import { useAcessoPro } from "@/lib/plano/useAcessoPro";
+import { ConvitePro } from "@/components/plano/ConvitePro";
 
 const PREVIAS = ["/cadernos/previa-1.jpg", "/cadernos/previa-2.jpg", "/cadernos/previa-3.jpg"];
 
@@ -77,10 +76,23 @@ function Svg({ children }: { children: ReactNode }) {
 }
 
 export function Cadernos() {
-  const { ready, isAdmin } = useIsAdmin();
-  const liberado = cadernosLiberados();
-  if (liberado || (ready && isAdmin)) return <CadernosAbertos admin={!liberado} />;
+  const acesso = useAcessoPro();
+  if (!acesso.ready) return <CadernosCarregando />;
+  if (acesso.aberto) return <CadernosAbertos admin={acesso.isAdmin && !acesso.pro} />;
   return <CadernosTrancados />;
+}
+
+function CadernosCarregando() {
+  return (
+    <div className="pn cd">
+      <style dangerouslySetInnerHTML={{ __html: painelTokensCss + css }} />
+      <PainelNav />
+      <main className="cd-wrap">
+        <span className="cd-eyebrow">Cadernos prontos</span>
+        <p className="cd-sub">Carregando…</p>
+      </main>
+    </div>
+  );
 }
 
 function CadernosAbertos({ admin }: { admin: boolean }) {
@@ -99,9 +111,8 @@ function CadernosAbertos({ admin }: { admin: boolean }) {
           <div className="cd-lock" role="note">
             <Svg>{ICONS.lock}</Svg>
             <span>
-              <b>Prévia de administrador.</b> As professoras continuam vendo o cadeado até{" "}
-              {CADERNOS_LIBERA_EM}. Os PDFs são enviados em{" "}
-              <Link to="/admin/cadernos">Admin › Cadernos</Link>.
+              <b>Acesso de administrador.</b> Quem não tem o plano PRO vê o cadeado. Os PDFs são
+              enviados em <Link to="/admin/cadernos">Admin › Cadernos</Link>.
             </span>
           </div>
         )}
@@ -139,13 +150,7 @@ function CadernosTrancados() {
           Fichas organizadas por ano e disciplina, prontas para imprimir, com versão PCD.
         </p>
 
-        <div className="cd-lock" role="note">
-          <Svg>{ICONS.lock}</Svg>
-          <span>
-            <b>Cadernos prontos: acesso a partir de {CADERNOS_LIBERA_EM}.</b> Até lá, as fichas
-            aparecem desfocadas, só para mostrar onde vão ficar.
-          </span>
-        </div>
+        <ConvitePro oQue="Os cadernos prontos" local="cadernos" />
 
         <div className="cd-grid">
           {PREVIAS.map((src, i) => (
@@ -153,12 +158,12 @@ function CadernosTrancados() {
               <button
                 type="button"
                 className="cd-th"
-                aria-label={`Prévia ${i + 1}: acesso a partir de ${CADERNOS_LIBERA_EM}`}
+                aria-label={`Prévia ${i + 1}: só no plano PRO`}
                 onClick={() => setAviso(src)}
               >
                 <img src={src} alt="" loading="lazy" width={513} height={725} />
                 <span className="cd-selo">
-                  <Svg>{ICONS.lock}</Svg>a partir de {CADERNOS_LIBERA_CURTO}
+                  <Svg>{ICONS.lock}</Svg>Plano PRO
                 </span>
               </button>
               <div className="cd-acts">
@@ -177,7 +182,7 @@ function CadernosTrancados() {
         </div>
 
         <section className="cd-what" aria-labelledby="cd-what-h">
-          <h2 id="cd-what-h">O que vai ter aqui</h2>
+          <h2 id="cd-what-h">O que vem no PRO</h2>
           <ul>
             <li>Fichas separadas por ano de escolaridade e disciplina.</li>
             <li>Prontas para imprimir, em PDF.</li>
@@ -211,18 +216,14 @@ function CadernosTrancados() {
             <div className="cd-prev">
               <img src={aviso} alt="" />
               <div className="cd-tag">
-                <b>Acesso a partir de {CADERNOS_LIBERA_EM}</b>
-                <span>A visualização, o PDF e a versão adaptada ficam disponíveis nessa data.</span>
+                <b>Só no plano PRO</b>
+                <span>A visualização, o PDF e a versão adaptada abrem com o plano PRO.</span>
               </div>
             </div>
-            <div style={{ marginTop: 14 }}>
-              <button
-                type="button"
-                className="pn-btn primary"
-                autoFocus
-                onClick={() => setAviso(null)}
-              >
-                Entendi
+            <ConvitePro oQue="Os cadernos prontos" local="cadernos_previa" />
+            <div>
+              <button type="button" className="pn-btn" autoFocus onClick={() => setAviso(null)}>
+                Fechar
               </button>
             </div>
           </div>

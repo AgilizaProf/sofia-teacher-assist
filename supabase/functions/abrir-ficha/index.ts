@@ -6,17 +6,13 @@
 //
 // Pedido: POST { arquivo, pagina } com o login da professora.
 // Resposta: um PDF só com as páginas daquela ficha.
-// Quem pode: a mesma regra do bucket (admin sempre; professora com Pro ativo
-// a partir da data de liberação).
+// Quem pode: a mesma regra do bucket (admin sempre; professora com o plano
+// PRO pago; o período grátis, inclusive o PRO concedido, não abre).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument } from "https://esm.sh/pdf-lib@1.17.1";
 import { userIdFromAuthHeader } from "../_shared/ai-budget.ts";
 import { corsHeaders } from "../_shared/sofia-router.ts";
 import { INDICE } from "./_gerado/indice.ts";
-
-// A mesma data de CADERNOS_LIBERA_ISO (src/lib/cadernos/catalogo.ts) e da
-// regra do bucket (migração 20261123235000_cadernos_storage.sql).
-const LIBERA_EM = new Date("2027-03-13T00:00:00-03:00").getTime();
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -29,19 +25,22 @@ function erro(status: number, mensagem: string): Response {
   });
 }
 
+// A mesma regra de src/lib/plano/acessoPro.ts (temProPago) e da função SQL
+// public.tem_pro_pago (migração 20261227170000_pro_pago_cadernos_videos.sql).
 async function podeAbrir(userId: string): Promise<boolean> {
   const { data: ehAdmin } = await admin.rpc("has_role", { _user_id: userId, _role: "admin" });
   if (ehAdmin === true) return true;
-  if (Date.now() < LIBERA_EM) return false;
   const { data } = await admin
     .from("subscriptions")
-    .select("current_period_end")
+    .select("plano, source, status, current_period_end")
     .eq("user_id", userId)
-    .eq("plano", "pro")
-    .eq("status", "active");
-  return (data ?? []).some(
-    (s) => !s.current_period_end || new Date(s.current_period_end).getTime() > Date.now(),
-  );
+    .eq("plano", "pro");
+  const agora = Date.now();
+  return (data ?? []).some((s) => {
+    if (s.current_period_end && new Date(s.current_period_end).getTime() <= agora) return false;
+    if (s.source === "mercadopago") return s.status === "active" || s.status === "canceled";
+    return false;
+  });
 }
 
 Deno.serve(async (req) => {
@@ -64,7 +63,7 @@ Deno.serve(async (req) => {
   const quantas = fichas && Number.isInteger(pagina) ? fichas[String(pagina)] : undefined;
   if (!quantas) return erro(404, "Não achei essa ficha.");
 
-  if (!(await podeAbrir(userId))) return erro(403, "Os cadernos ainda não estão liberados para a sua conta.");
+  if (!(await podeAbrir(userId))) return erro(403, "Os cadernos prontos fazem parte do plano PRO.");
 
   const { data: blob, error } = await admin.storage.from("cadernos").download(arquivo);
   if (error || !blob) {

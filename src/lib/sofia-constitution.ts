@@ -168,7 +168,7 @@ export function buildSofiaPrompt(taskPrompt: string, context?: string): string {
     `• Plano de aula: título, turma/ano, duração, habilidade(s) BNCC com código, objetivo, materiais, passo a passo com tempos (acolhida, desenvolvimento, fechamento), adaptações para os alunos PCD do contexto (uma linha cada), avaliação. Cada parte em poucas linhas.`,
     `• Atividade: enunciados completos prontos para copiar e gabarito no final (contas conferidas). Um nível só, a não ser que peçam mais.`,
     `• Parecer: texto corrido em 3ª pessoa, só com o que foi registrado, mostrando avanços e próximos passos.`,
-    `• Markdown limpo: títulos curtos (##), listas, **negrito** no essencial. Sem tabelas (o chat mostra como lista) e sem blocos de código. Cada passo (1️⃣, 2️⃣ … ✅), opção ou item do bloco de transparência em uma linha.`,
+    `• Markdown limpo: títulos curtos (##), listas, **negrito** no essencial. Evite tabelas (o chat mostra como lista); se pedirem tabela (rubrica, quadro), escreva uma tabela Markdown compacta, com no máximo 5 colunas, e nunca use espaços extras para alinhar as colunas. Sem blocos de código. Cada passo (1️⃣, 2️⃣ … ✅), opção ou item do bloco de transparência em uma linha.`,
     `• Plano, atividade, estratégia ou adaptação com mais de 3 parágrafos cita ao menos UM código BNCC real do ano/etapa da turma.`,
     `• Documento formal para o(a) educador(a) ou a escola (plano, sequência, atividade, adaptação, PEI, roteiro, relatório técnico) termina com o bloco, um item por linha:`,
     `📎 Fontes: [o que embasou a resposta]`,

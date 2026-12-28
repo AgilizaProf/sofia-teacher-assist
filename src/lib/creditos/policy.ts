@@ -274,6 +274,6 @@ export const TESTE_GRATIS_DIAS = 14;
  */
 export function textoGratis(now: Date = new Date()): string {
   return now.getTime() <= new Date(PROMO_ATE_ISO).getTime()
-    ? `Grátis até ${PROMO_ATE_EXTENSO}, com tudo liberado.`
-    : `${TESTE_GRATIS_DIAS} dias grátis com tudo liberado.`;
+    ? `Grátis até ${PROMO_ATE_EXTENSO}.`
+    : `${TESTE_GRATIS_DIAS} dias grátis.`;
 }

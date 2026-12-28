@@ -220,7 +220,7 @@ export const Route = createFileRoute("/api/public/webhooks/mercadopago")({
 
         const status = sub.status?.toLowerCase();
 
-        // Don't overwrite admin grants or other paid sources
+        // Não mexe numa cortesia (admin_grant) que ainda vale, exceto quando o pagamento é autorizado
         const { data: current, error: curErr } = await supabaseAdmin
           .from("subscriptions")
           .select("source, plano, ciclo, current_period_end, metadata")
@@ -231,7 +231,11 @@ export const Route = createFileRoute("/api/public/webhooks/mercadopago")({
           return new Response("DB error", { status: 500 });
         }
 
+        // Pagamento autorizado sempre vira PRO pago, mesmo no período grátis:
+        // o PRO pode ser comprado a qualquer momento (cadernos e vídeos só
+        // abrem com ele). Mesma regra de decidePlannedAction.
         const blocking =
+          status !== "authorized" &&
           current &&
           current.source === "admin_grant" &&
           current.plano === "pro" &&

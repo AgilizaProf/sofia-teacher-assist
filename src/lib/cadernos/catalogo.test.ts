@@ -4,7 +4,6 @@ import {
   atividadesDoCatalogo,
   atividadesParaPlano,
   buscarNoCatalogo,
-  cadernosLiberados,
   type Catalogo,
 } from "./catalogo";
 
@@ -67,11 +66,6 @@ describe("catálogo dos cadernos", () => {
     });
     expect(l.length).toBeGreaterThan(0);
     expect(l.every((a) => a.ano === "2º ano" && a.habilidades.includes("EF02MA01"))).toBe(true);
-  });
-
-  it("libera para as professoras só em 13/03/2027", () => {
-    expect(cadernosLiberados(new Date("2027-03-12T23:59:00-03:00"))).toBe(false);
-    expect(cadernosLiberados(new Date("2027-03-13T00:00:00-03:00"))).toBe(true);
   });
 });
 
