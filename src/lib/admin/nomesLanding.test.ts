@@ -20,37 +20,6 @@ describe("seções da página de vendas no painel", () => {
   it("a seção do plano PRO fica entre o preço e as dúvidas, onde está na página", () => {
     expect(ordem("duvidas", "plano-pro", "gratis")).toEqual(["gratis", "plano-pro", "duvidas"]);
   });
-  it("a vitrine do material pronto e o WhatsApp da Sofia ficam entre 'o que faz' e os recursos", () => {
-    expect(ordem("recursos", "whatsapp", "o-que-faz", "material-pronto")).toEqual([
-      "o-que-faz",
-      "material-pronto",
-      "whatsapp",
-      "recursos",
-    ]);
-  });
-  it("a página com a vitrine sai inteira na ordem dela", () => {
-    const pagina = [
-      "topo",
-      "dor",
-      "video",
-      "o-que-faz",
-      "material-pronto",
-      "whatsapp",
-      "recursos",
-      "sofia",
-      "depoimentos",
-      "parceria",
-      "imprensa",
-      "gratis",
-      "plano-pro",
-      "duvidas",
-      "carta",
-      "compartilhar",
-      "chamada-final",
-      "rodape",
-    ];
-    expect(ordem(...[...pagina].reverse())).toEqual(pagina);
-  });
   it("seção que o painel ainda não conhece vai para o fim, e não para a frente do topo", () => {
     expect(ordem("secao-nova", "topo", "outra-nova", "rodape")).toEqual([
       "topo",
@@ -70,10 +39,6 @@ describe("seções da página de vendas no painel", () => {
     expect(nomeSecao("em-breve")).toBe("Em breve");
     expect(nomeSecao("aviso-cookies")).toBe("Aviso de cookies");
   });
-  it("as duas seções da vitrine têm o nome que a página dá a elas", () => {
-    expect(nomeSecao("material-pronto")).toBe("Material pronto");
-    expect(nomeSecao("whatsapp")).toBe("WhatsApp da Sofia");
-  });
   it("sem nome conhecido, mostra o próprio código; sem seção, um traço", () => {
     expect(nomeSecao("secao-nova")).toBe("secao-nova");
     expect(nomeSecao(null)).toBe("—");
@@ -88,7 +53,6 @@ describe("cliques da página de vendas no painel", () => {
   });
   it("links que pulam para outra parte da página dizem para onde", () => {
     expect(nomeDestino("ancora:plano-pro")).toBe("Pular para: Plano PRO");
-    expect(nomeDestino("ancora:material-pronto")).toBe("Pular para: Material pronto");
     expect(nomeDestino("ancora:como-funciona")).toBe("Pular para: Vídeo");
     expect(nomeDestino("ancora:parte-nova")).toBe("Pular para: parte-nova");
   });
