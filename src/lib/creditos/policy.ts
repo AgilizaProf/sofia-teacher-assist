@@ -3,6 +3,18 @@
 
 export type PlanoAtual = "anual" | "mensal" | "free";
 
+/** Quanto de IA (em reais) cada crédito cobre no máximo (tabela de dez/2026). */
+export const BRL_POR_CREDITO = 0.00277;
+
+/**
+ * Créditos de uma mensagem do chat pelo custo real da IA (tokens × preço do
+ * modelo): arredonda para cima, no mínimo 1.
+ */
+export function creditosPeloCusto(custoBrl: number): number {
+  if (!Number.isFinite(custoBrl) || custoBrl <= 0) return 1;
+  return Math.max(1, Math.ceil(custoBrl / BRL_POR_CREDITO - 1e-9));
+}
+
 export const CUSTOS = {
   // Tabela de dez/2026: cada crédito cobre no máximo R$ 0,00277 de IA, para que
   // gastar todos os créditos do plano pago fique em até R$ 4,50 por mês
@@ -18,8 +30,8 @@ export const CUSTOS = {
   atividade_pcd: 16, // sem cobrança ativa no app (fora da tabela)
   planejamento_semanal: 21,
   trilha_semestral: 36, // + créditos de cada semana detalhada depois
-  chat_sofia_mensagem: 3, // cada mensagem curta no chat (~R$ 0,006 no Flash-Lite)
-  chat_sofia_longa: 6, // geração longa no chat (resposta com 1500+ caracteres)
+  // Chat: cobrado pelo custo real de cada mensagem (creditosPeloCusto), no mínimo 1.
+  chat_sofia_mensagem: 1, // mínimo por mensagem (e saldo mínimo para conversar)
   anexar_rede: 225, // anexar arquivo de Rede (currículo municipal)
   anexar_agenda: 10, // anexar arquivo de Agenda (calendário escolar)
   leitura_avaliada: 7, // a Sofia ouve a leitura de um aluno (cobrado na função)
@@ -178,8 +190,11 @@ export function horasAteRenovacaoSemanal(now: Date = new Date()): number {
 export type LinhaCusto = { nome: string; custo: number; obs?: string };
 
 export const TABELA_CUSTOS: LinhaCusto[] = [
-  { nome: "Chat com a Sofia", custo: CUSTOS.chat_sofia_mensagem, obs: "por mensagem" },
-  { nome: "Geração longa no chat", custo: CUSTOS.chat_sofia_longa },
+  {
+    nome: "Chat com a Sofia",
+    custo: CUSTOS.chat_sofia_mensagem,
+    obs: "a partir de 1 por mensagem, conforme o tamanho da conversa e da resposta",
+  },
   { nome: "Parecer descritivo", custo: CUSTOS.parecer_descritivo },
   { nome: "Relatório de inclusão", custo: CUSTOS.relatorio_inclusao },
   { nome: "PEI completo", custo: CUSTOS.pei_completo },
