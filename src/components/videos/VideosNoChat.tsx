@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ConvitePro } from "@/components/plano/ConvitePro";
 import { useAcessoPro } from "@/lib/plano/useAcessoPro";
-import { buscarVideos, linkDoVideo, NOME_TIPO_VIDEO, type Video } from "@/lib/videos/catalogo";
+import { linkDoVideo, NOME_TIPO_VIDEO, videosDoConteudo, type Video } from "@/lib/videos/catalogo";
 
 // Vídeos dentro da conversa com a Sofia: os documentários e aulas no quadro
 // que combinam com o pedido da professora. Quem tem o PRO assiste ali mesmo;
@@ -27,6 +27,7 @@ const css = `
 .vnc-modal h2{margin:0;font-family:'Sora',serif;font-size:20px;}
 .vnc-modal video{width:100%;max-height:62vh;border-radius:12px;background:#000;}
 .vnc-fechar{justify-self:start;height:40px;padding:0 16px;border-radius:11px;border:2px solid #14161F;background:#fff;font:inherit;font-weight:700;cursor:pointer;}
+.vnc.pagina{margin:0 0 18px;background:var(--pn-surface,#fff);border:1.5px solid #D6DBE5;border-radius:16px;padding:14px 16px;}
 @media (max-width:860px){.vnc{margin-left:0;}}
 `;
 
@@ -34,13 +35,21 @@ export function VideosNoChat({
   pedido,
   videos,
   onFechar,
+  ano,
+  disciplina,
+  naPagina = false,
 }: {
   pedido: string;
   videos: Video[];
-  onFechar: () => void;
+  onFechar?: () => void;
+  /** Só vídeos deste ano / desta disciplina (Atividades prontas). */
+  ano?: string;
+  disciplina?: string;
+  /** Em Atividades prontas: caixa própria, sem o recuo da conversa. */
+  naPagina?: boolean;
 }) {
   const acesso = useAcessoPro();
-  const achados = buscarVideos(videos, pedido, 6);
+  const achados = videosDoConteudo(videos, { texto: pedido, ano, disciplina }, 6);
   const [aberto, setAberto] = useState<{ video: Video; url: string | null } | null>(null);
   const trancado = acesso.ready && !acesso.aberto;
 
@@ -66,7 +75,7 @@ export function VideosNoChat({
   if (!achados.length) return null;
 
   return (
-    <section className="vnc" aria-label="Vídeos sobre o assunto">
+    <section className={"vnc" + (naPagina ? " pagina" : "")} aria-label="Vídeos sobre o assunto">
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <p className="vnc-p">
         {achados.length === 1 ? "1 vídeo sobre isso" : `${achados.length} vídeos sobre isso`}
@@ -94,12 +103,21 @@ export function VideosNoChat({
         ))}
       </div>
       <div className="vnc-barra">
-        <Link to="/videos" search={{ q: pedido.slice(0, 80) }}>
+        <Link
+          to="/videos"
+          search={
+            pedido.trim()
+              ? { q: pedido.slice(0, 80) }
+              : { ano: ano || undefined, disciplina: disciplina || undefined }
+          }
+        >
           Ver todos os vídeos
         </Link>
-        <button type="button" onClick={onFechar}>
-          Fechar
-        </button>
+        {onFechar && (
+          <button type="button" onClick={onFechar}>
+            Fechar
+          </button>
+        )}
       </div>
 
       {aberto && (

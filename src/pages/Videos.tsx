@@ -40,6 +40,15 @@ const css = `
 .vd-tag.lock{color:var(--pn-muted);}
 .vd-card b{font-size:15px;line-height:1.35;}
 .vd-card span.d{font-size:13px;color:var(--pn-muted);}
+.vd-passo{margin:18px 0 10px;font-family:var(--pn-display);font-size:19px;letter-spacing:-.02em;}
+.vd-opcoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;}
+.vd-opcao{display:grid;gap:4px;text-align:left;background:var(--pn-surface);border:1.5px solid var(--pn-line);border-radius:14px;padding:14px;cursor:pointer;font-family:inherit;color:var(--pn-ink);}
+.vd-opcao:hover{border-color:var(--pn-ink);box-shadow:3px 3px 0 var(--pn-ink);}
+.vd-opcao b{font-family:var(--pn-display);font-size:18px;letter-spacing:-.02em;}
+.vd-opcao span{font-size:13px;color:var(--pn-muted);}
+.vd-trilha{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:16px 0 4px;font-size:14px;}
+.vd-trilha button{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--pn-green);cursor:pointer;text-decoration:underline;}
+.vd-trilha b{font-weight:700;}
 .vd-vazio{margin-top:18px;background:var(--pn-surface);border:1.5px solid var(--pn-line);border-radius:18px;padding:18px;font-size:15px;line-height:1.5;}
 .vd-bg{position:fixed;inset:0;z-index:80;background:rgba(20,22,31,.6);display:flex;align-items:center;justify-content:center;padding:16px;}
 .vd-modal{width:100%;max-width:860px;max-height:92vh;overflow:auto;background:var(--pn-surface);border:2px solid var(--pn-ink);border-radius:20px;box-shadow:6px 6px 0 var(--pn-ink);padding:18px;display:grid;gap:12px;}
@@ -72,15 +81,27 @@ function Svg({ children }: { children: ReactNode }) {
 const PLAY = <polygon points="7 4 20 12 7 20 7 4" />;
 const TODOS = "";
 
+// A ordem das seções dentro de uma disciplina: aulas no quadro primeiro.
+const ORDEM_TIPOS: TipoVideo[] = ["aula", "documentario", "video"];
+const NOME_SECAO: Record<TipoVideo, string> = {
+  aula: "Aulas no quadro",
+  documentario: "Documentários",
+  video: "Vídeos",
+};
+
+function contar(n: number): string {
+  return `${n} ${n === 1 ? "vídeo" : "vídeos"}`;
+}
+
 export function Videos() {
   const acesso = useAcessoPro();
-  const { q } = useSearch({ from: "/videos" });
-  const [busca, setBusca] = useState(q ?? "");
+  const busca0 = useSearch({ from: "/videos" });
+  const [busca, setBusca] = useState(busca0.q ?? "");
   const [videos, setVideos] = useState<Video[] | null>(null);
   const [falhou, setFalhou] = useState<string | null>(null);
-  const [ano, setAno] = useState(TODOS);
-  const [disciplina, setDisciplina] = useState(TODOS);
-  const [tipo, setTipo] = useState<TipoVideo | typeof TODOS>(TODOS);
+  // Passo a passo: primeiro o ano, depois a disciplina, depois os vídeos.
+  const [ano, setAno] = useState(busca0.ano ?? TODOS);
+  const [disciplina, setDisciplina] = useState(busca0.disciplina ?? TODOS);
   const [aberto, setAberto] = useState<{ video: Video; url: string | null } | null>(null);
 
   useEffect(() => {
@@ -102,33 +123,41 @@ export function Videos() {
     return () => window.removeEventListener("keydown", onKey);
   }, [aberto]);
 
-  const anos = useMemo(() => [...new Set((videos ?? []).map((v) => v.ano))], [videos]);
-  const disciplinas = useMemo(
-    () =>
-      [
-        ...new Set((videos ?? []).filter((v) => !ano || v.ano === ano).map((v) => v.disciplina)),
-      ].sort((a, b) => a.localeCompare(b, "pt-BR")),
-    [videos, ano],
-  );
-  const tipos = useMemo(() => [...new Set((videos ?? []).map((v) => v.tipo))], [videos]);
-  const lista = useMemo(
-    () =>
-      (busca.trim() ? buscarVideos(videos ?? [], busca, 500) : (videos ?? [])).filter(
-        (v) =>
-          (!ano || v.ano === ano) &&
-          (!disciplina || v.disciplina === disciplina) &&
-          (!tipo || v.tipo === tipo),
-      ),
-    [videos, ano, disciplina, tipo, busca],
-  );
+  // O vídeo de apresentação do app não é de um ano: fica fora do passo a passo
+  // (a busca ainda acha).
+  const deAula = useMemo(() => (videos ?? []).filter((v) => v.tipo !== "video"), [videos]);
+  const anos = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const v of deAula) m.set(v.ano, (m.get(v.ano) ?? 0) + 1);
+    return [...m.entries()];
+  }, [deAula]);
+  const disciplinas = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const v of deAula) if (v.ano === ano) m.set(v.disciplina, (m.get(v.disciplina) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
+  }, [deAula, ano]);
+
+  const buscando = busca.trim().length > 0;
+  const lista = useMemo(() => {
+    if (buscando) return buscarVideos(videos ?? [], busca, 500);
+    if (!ano || !disciplina) return [];
+    return deAula.filter((v) => v.ano === ano && v.disciplina === disciplina);
+  }, [videos, deAula, busca, buscando, ano, disciplina]);
+
+  // Na disciplina escolhida: uma seção por tipo. Na busca: por ano e disciplina.
   const grupos = useMemo(() => {
+    if (!buscando) {
+      return ORDEM_TIPOS.map(
+        (t) => [NOME_SECAO[t], lista.filter((v) => v.tipo === t)] as const,
+      ).filter(([, vs]) => vs.length > 0);
+    }
     const m = new Map<string, Video[]>();
     for (const v of lista) {
-      const k = `${v.ano} · ${v.disciplina}`;
+      const k = v.tipo === "video" ? "Apresentação" : `${v.ano} · ${v.disciplina}`;
       m.set(k, [...(m.get(k) ?? []), v]);
     }
     return [...m.entries()];
-  }, [lista]);
+  }, [lista, buscando]);
 
   const assistir = async (video: Video) => {
     if (!acesso.aberto) {
@@ -147,6 +176,23 @@ export function Videos() {
 
   const trancado = acesso.ready && !acesso.aberto;
 
+  const cards = (vs: readonly Video[]) => (
+    <div className="vd-grid">
+      {vs.map((v) => (
+        <button key={v.chave} type="button" className="vd-card" onClick={() => assistir(v)}>
+          <span className={"vd-tag" + (trancado ? " lock" : "")}>
+            <Svg>{trancado ? ICONS.lock : PLAY}</Svg>
+            {trancado ? "Plano PRO" : NOME_TIPO_VIDEO[v.tipo]}
+          </span>
+          <b>{v.titulo}</b>
+          <span className="d">
+            {buscando ? `${v.ano} · ${v.disciplina}` : NOME_TIPO_VIDEO[v.tipo]}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="pn vd">
       <style dangerouslySetInnerHTML={{ __html: painelTokensCss + css }} />
@@ -155,8 +201,8 @@ export function Videos() {
         <span className="vd-eyebrow">Vídeos</span>
         <h1 className="vd-title">Documentários e aulas no quadro</h1>
         <p className="vd-sub">
-          Vídeos curtos por ano e disciplina, para passar na sala ou indicar para a turma rever em
-          casa.
+          Escolha o ano e a disciplina. Os vídeos são curtos, para passar na sala ou indicar para a
+          turma rever em casa.
         </p>
 
         {trancado && <ConvitePro oQue="Os vídeos" local="videos" />}
@@ -171,93 +217,110 @@ export function Videos() {
           <div className="vd-vazio">Os vídeos estão sendo enviados. Volte em breve.</div>
         ) : (
           <>
-            <div className="vd-filtros" role="group" aria-label="Filtrar vídeos">
+            <div className="vd-filtros">
               <input
                 type="search"
                 className="vd-busca"
                 aria-label="Buscar vídeo pelo assunto"
-                placeholder="Buscar pelo assunto"
+                placeholder="Ou busque pelo assunto (ex.: frações)"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
               />
-              <select
-                aria-label="Ano"
-                value={ano}
-                onChange={(e) => {
-                  setAno(e.target.value);
-                  setDisciplina(TODOS);
-                }}
-              >
-                <option value={TODOS}>Todos os anos</option>
-                {anos.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Disciplina"
-                value={disciplina}
-                onChange={(e) => setDisciplina(e.target.value)}
-              >
-                <option value={TODOS}>Todas as disciplinas</option>
-                {disciplinas.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-              {tipos.length > 1 && (
-                <>
+            </div>
+
+            {buscando ? (
+              <p className="vd-conta">
+                {contar(lista.length)} para “{busca.trim()}”.{" "}
+                <button type="button" className="vd-chip" onClick={() => setBusca("")}>
+                  Limpar busca
+                </button>
+              </p>
+            ) : (
+              <nav className="vd-trilha" aria-label="Onde você está">
+                {ano ? (
                   <button
                     type="button"
-                    className="vd-chip"
-                    aria-pressed={tipo === TODOS}
-                    onClick={() => setTipo(TODOS)}
+                    onClick={() => {
+                      setAno(TODOS);
+                      setDisciplina(TODOS);
+                    }}
                   >
-                    Todos
+                    Anos
                   </button>
-                  {tipos.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      className="vd-chip"
-                      aria-pressed={tipo === t}
-                      onClick={() => setTipo(t)}
-                    >
-                      {NOME_TIPO_VIDEO[t]}
-                    </button>
-                  ))}
-                </>
-              )}
-            </div>
-            <p className="vd-conta">
-              {lista.length} {lista.length === 1 ? "vídeo" : "vídeos"}
-            </p>
-            {grupos.map(([grupo, vs]) => (
-              <section key={grupo}>
-                <h2 className="vd-grupo">{grupo}</h2>
-                <div className="vd-grid">
-                  {vs.map((v) => (
-                    <button
-                      key={v.chave}
-                      type="button"
-                      className="vd-card"
-                      onClick={() => assistir(v)}
-                    >
-                      <span className={"vd-tag" + (trancado ? " lock" : "")}>
-                        <Svg>{trancado ? ICONS.lock : PLAY}</Svg>
-                        {trancado ? "Plano PRO" : NOME_TIPO_VIDEO[v.tipo]}
-                      </span>
-                      <b>{v.titulo}</b>
-                      <span className="d">
-                        {trancado ? NOME_TIPO_VIDEO[v.tipo] : `${v.ano} · ${v.disciplina}`}
-                      </span>
+                ) : (
+                  <b>Escolha o ano</b>
+                )}
+                {ano && (
+                  <>
+                    <span aria-hidden>›</span>
+                    {disciplina ? (
+                      <button type="button" onClick={() => setDisciplina(TODOS)}>
+                        {ano}
+                      </button>
+                    ) : (
+                      <b>{ano}</b>
+                    )}
+                  </>
+                )}
+                {disciplina && (
+                  <>
+                    <span aria-hidden>›</span>
+                    <b>{disciplina}</b>
+                  </>
+                )}
+              </nav>
+            )}
+
+            {!buscando && !ano && (
+              <>
+                <h2 className="vd-passo">1. Qual ano?</h2>
+                <div className="vd-opcoes">
+                  {anos.map(([a, n]) => (
+                    <button key={a} type="button" className="vd-opcao" onClick={() => setAno(a)}>
+                      <b>{a}</b>
+                      <span>{contar(n)}</span>
                     </button>
                   ))}
                 </div>
-              </section>
-            ))}
+              </>
+            )}
+
+            {!buscando && ano && !disciplina && (
+              <>
+                <h2 className="vd-passo">2. Qual disciplina?</h2>
+                <div className="vd-opcoes">
+                  {disciplinas.map(([d, n]) => (
+                    <button
+                      key={d}
+                      type="button"
+                      className="vd-opcao"
+                      onClick={() => setDisciplina(d)}
+                    >
+                      <b>{d}</b>
+                      <span>{contar(n)}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {(buscando || (ano && disciplina)) &&
+              (lista.length === 0 ? (
+                <div className="vd-vazio">
+                  {buscando
+                    ? "Nenhum vídeo com esse assunto. Tente outra palavra."
+                    : "Ainda não há vídeos para essa disciplina neste ano."}
+                </div>
+              ) : (
+                grupos.map(([grupo, vs]) => (
+                  <section key={grupo}>
+                    <h2 className="vd-grupo">
+                      {grupo} <span className="vd-conta">({contar(vs.length)})</span>
+                    </h2>
+                    {cards(vs)}
+                  </section>
+                ))
+              ))}
           </>
         )}
       </main>

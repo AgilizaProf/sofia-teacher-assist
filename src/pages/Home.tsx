@@ -50,6 +50,14 @@ const CARDS: Card[] = [
     ),
   },
   {
+    to: "/videos",
+    title: "Vídeos",
+    desc: "Documentários e aulas no quadro, por ano e disciplina",
+    bg: "var(--pn-pink)",
+    tag: "Novo",
+    icon: ICONS.play,
+  },
+  {
     to: "/relatorios",
     title: "Pareceres",
     desc: "Pareceres descritivos de cada aluno",

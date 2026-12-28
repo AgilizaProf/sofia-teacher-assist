@@ -106,9 +106,56 @@ async function chamar(body: Record<string, unknown>): Promise<Resposta> {
   return (data ?? {}) as Resposta;
 }
 
-export async function listarVideos(): Promise<Video[]> {
-  const r = await chamar({ acao: "listar" });
-  return ordenarVideos((r.videos ?? []).map((v) => lerChave(v.chave, v.tamanho)));
+// A lista é a mesma para todas as telas: busca uma vez por visita.
+let listaPedida: Promise<Video[]> | null = null;
+
+export function listarVideos(): Promise<Video[]> {
+  if (!listaPedida) {
+    listaPedida = chamar({ acao: "listar" }).then((r) =>
+      ordenarVideos((r.videos ?? []).map((v) => lerChave(v.chave, v.tamanho))),
+    );
+    // Se falhar, tenta de novo na próxima tela.
+    listaPedida.catch(() => {
+      listaPedida = null;
+    });
+  }
+  return listaPedida;
+}
+
+/**
+ * Vídeos de um conteúdo: os que combinam com o texto, só do ano e da
+ * disciplina pedidos (quando vierem). Sem texto, todos do ano/disciplina.
+ */
+export function videosDoConteudo(
+  videos: Video[],
+  filtro: { texto?: string; ano?: string; disciplina?: string },
+  max = 6,
+): Video[] {
+  const base = videos.filter(
+    (v) =>
+      v.tipo !== "video" &&
+      (!filtro.ano || v.ano === filtro.ano) &&
+      (!filtro.disciplina || v.disciplina === filtro.disciplina),
+  );
+  const texto = (filtro.texto ?? "").trim();
+  if (texto) {
+    const achados = buscarVideos(base, texto, max);
+    if (achados.length) return achados;
+    // "Matemática 3º ano": nenhum título, mas o texto diz o ano e a disciplina.
+    const ano = anoDoTexto(texto);
+    const palavras = palavrasDaBusca(texto);
+    const daDisciplina = (v: Video) =>
+      palavrasDaBusca(v.disciplina).some((d) => palavras.some((p) => d === p || d.startsWith(p)));
+    const temDisciplina = base.some(daDisciplina);
+    if (ano === null && !temDisciplina) return [];
+    return base
+      .filter(
+        (v) => (ano === null || numeroDoAno(v.ano) === ano) && (!temDisciplina || daDisciplina(v)),
+      )
+      .slice(0, max);
+  }
+  if (!filtro.ano && !filtro.disciplina) return [];
+  return base.slice(0, max);
 }
 
 /** Link de 1 hora para assistir (só PRO). */
