@@ -20,6 +20,7 @@ import {
   Square,
   Paperclip,
   Printer,
+  PlayCircle,
   FileText,
   BookmarkPlus,
   CalendarPlus,
@@ -47,11 +48,9 @@ import { guardarNaBiblioteca } from "@/lib/biblioteca";
 import { SofiaMarkdown } from "@/components/sofia/SofiaMarkdown";
 import { limparPedidoPendente, verPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { AtividadesProntasChat } from "@/components/cadernos/AtividadesProntasChat";
-import {
-  carregarCatalogo,
-  sugerirParaConversa,
-  type Catalogo,
-} from "@/lib/cadernos/catalogo";
+import { VideosNoChat } from "@/components/videos/VideosNoChat";
+import { buscarVideos, listarVideos, type Video } from "@/lib/videos/catalogo";
+import { carregarCatalogo, sugerirParaConversa, type Catalogo } from "@/lib/cadernos/catalogo";
 import { useAcessoPro } from "@/lib/plano/useAcessoPro";
 import { useDashClasses, useDashStudents, type LegacyDashStudent } from "@/hooks/useDashLegacyData";
 
@@ -278,6 +277,33 @@ export function Assistente() {
       vivo = false;
     };
   }, [cadernosAbertos]);
+  // Vídeos (documentários e aulas no quadro) que combinam com o pedido.
+  // Aparecem para todas: quem não tem o PRO vê os títulos com cadeado.
+  const [videosChat, setVideosChat] = useState<Video[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    listarVideos()
+      .then((v) => {
+        if (vivo) setVideosChat(v);
+      })
+      .catch(() => {
+        /* sem vídeos (ainda não enviados ou sem rede): o botão não aparece */
+      });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  const cacheVideos = useRef(new Map<string, boolean>());
+  const temVideos = (texto: string): boolean => {
+    if (!videosChat.length || !texto) return false;
+    let r = cacheVideos.current.get(texto);
+    if (r === undefined) {
+      r = buscarVideos(videosChat, texto, 1).length > 0;
+      cacheVideos.current.set(texto, r);
+    }
+    return r;
+  };
+  const [videosAbertos, setVideosAbertos] = useState<number[]>([]);
   const cacheProntas = useRef(new Map<string, boolean>());
   const temProntas = (texto: string): boolean => {
     if (!catCadernos || !texto) return false;
@@ -1031,6 +1057,25 @@ export function Assistente() {
                                           <Printer size={14} /> Atividade pronta
                                         </button>
                                       )}
+                                    {messages[i - 1]?.role === "user" &&
+                                      temVideos(semBlocoContexto(messages[i - 1].content)) && (
+                                        <button
+                                          type="button"
+                                          className={
+                                            "as-tool" + (videosAbertos.includes(i) ? " ok" : "")
+                                          }
+                                          onClick={() =>
+                                            setVideosAbertos((xs) =>
+                                              xs.includes(i)
+                                                ? xs.filter((x) => x !== i)
+                                                : [...xs, i],
+                                            )
+                                          }
+                                          title="Documentários e aulas no quadro sobre este assunto"
+                                        >
+                                          <PlayCircle size={14} /> Vídeos
+                                        </button>
+                                      )}
                                   </div>
                                 )}
                               </>
@@ -1041,6 +1086,13 @@ export function Assistente() {
                           <AtividadesProntasChat
                             pedido={semBlocoContexto(messages[i - 1].content)}
                             onFechar={() => setProntasAbertas((xs) => xs.filter((x) => x !== i))}
+                          />
+                        )}
+                        {videosAbertos.includes(i) && messages[i - 1]?.role === "user" && (
+                          <VideosNoChat
+                            pedido={semBlocoContexto(messages[i - 1].content)}
+                            videos={videosChat}
+                            onFechar={() => setVideosAbertos((xs) => xs.filter((x) => x !== i))}
                           />
                         )}
                         {isLast && !sofia.busy && !m.error && parsed.options.length > 0 && (
