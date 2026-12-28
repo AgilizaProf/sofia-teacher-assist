@@ -715,7 +715,12 @@ export async function urlDeVariasFichas(
   return url;
 }
 
-/** Abre as fichas juntas numa aba nova, já chamando a impressão quando o navegador deixa. */
+/**
+ * Abre as fichas juntas num PDF só, numa aba nova. A professora imprime pelo
+ * botão de imprimir do próprio PDF. Não chamamos a impressão sozinhos: o
+ * navegador ainda estava carregando o PDF e imprimia só parte das folhas
+ * (a de conceito, por exemplo, ficava de fora).
+ */
 export async function imprimirVariasFichas(
   fichas: FichaParaJuntar[],
   aoAvancar?: (prontas: number, total: number) => void,
@@ -728,16 +733,8 @@ export async function imprimirVariasFichas(
         '<p style="font-family:sans-serif;font-size:18px;padding:32px">Preparando as fichas para imprimir. Aguarde um instante…</p>';
     }
     const url = await urlDeVariasFichas(fichas, aoAvancar);
-    if (aba) {
-      aba.location.href = url;
-      setTimeout(() => {
-        try {
-          aba.print();
-        } catch {
-          // Alguns navegadores não deixam: a professora usa o botão de imprimir do PDF.
-        }
-      }, 1800);
-    } else window.location.href = url;
+    if (aba) aba.location.href = url;
+    else window.location.href = url;
   } catch (e) {
     aba?.close();
     throw e;

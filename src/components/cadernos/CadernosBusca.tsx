@@ -261,6 +261,7 @@ function CartaoAtividade(props: {
       await imprimirVariasFichas(juntaveis, (n, total) =>
         setProgresso(`Preparando ${n} de ${total}…`),
       );
+      toast.success("As fichas abriram juntas numa aba nova. Use o botão de imprimir do PDF.");
     } catch {
       toast.error("Não consegui juntar as fichas agora. Tente de novo em instantes.");
     } finally {
