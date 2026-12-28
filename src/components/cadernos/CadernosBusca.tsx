@@ -217,11 +217,13 @@ function CartaoAtividade(props: {
 }) {
   const { a, cat, abrindo, onAbrir } = props;
   const local =
-    a.componente === "Jogos"
-      ? `Caderno de Jogos · Jogo ${String(a.n).padStart(2, "0")}`
-      : a.etapa === "infantil"
-        ? `Educação Infantil${a.tema ? ` · ${a.tema}` : ""}`
-        : `${a.componente} · ${a.ano} · Ficha ${String(a.n).padStart(2, "0")}${a.tema ? ` · ${a.tema}` : ""}`;
+    a.jogo && a.codigo
+      ? `${a.caderno} · Atividades ${a.codigo}${a.tema ? ` · ${a.tema}` : ""}`
+      : a.jogo
+        ? `${a.caderno ?? "Caderno de Jogos"} · Jogo ${String(a.n).padStart(2, "0")}`
+        : a.etapa === "infantil"
+          ? `Educação Infantil${a.tema ? ` · ${a.tema}` : ""}`
+          : `${a.componente} · ${a.ano} · Ficha ${String(a.n).padStart(2, "0")}${a.tema ? ` · ${a.tema}` : ""}`;
   const desc = a.habilidades[0] ? cat.bncc[a.habilidades[0]] : "";
   const juntaveis = fichasDasAtividades([a]);
   const [juntando, setJuntando] = useState(false);
