@@ -488,6 +488,11 @@ test.describe("Aviso de cookies — mudar de ideia", () => {
     await expect(page.locator("#cookies")).toBeInViewport();
     await expect(page.locator("#cookies")).toContainText("Cookies");
     await expect(page.getByRole("button", { name: "Preferências de cookies" })).toBeVisible();
+    // A lista do que é avisado ao Meta acompanha o que a página de vendas manda:
+    // metade de um vídeo (o de apresentação ou o da amostra) e a amostra baixada.
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "Cookies de anúncio (Pixel do Meta)" }),
+    ).toContainText("assistiu a um vídeo, baixou a amostra grátis, clicou para criar conta");
   });
 
   test("na própria política, Saiba mais leva ao item dos cookies sem abrir outra aba", async ({

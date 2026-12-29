@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Sobe, tudo local, o que os testes das contas internas e de teste precisam:
-#   1. um banco só para teste-do-banco.sql, que roda aqui mesmo e tem de
-#      terminar com TUDO CERTO;
+# Sobe, tudo local, o que os testes do painel precisam (contas internas e de
+# teste fora das métricas, e a amostra grátis da página de vendas):
+#   1. um banco para teste-do-banco.sql e outro para teste-da-amostra.sql, que
+#      rodam aqui mesmo e têm de terminar com TUDO CERTO;
 #   2. um banco com dados.sql, servido pelo PostgREST (a mesma API do Supabase),
 #      para o teste das telas do painel.
 #
@@ -22,6 +23,7 @@ migracoes=(
   supabase/migrations/20261227150000_landing_contas_criadas.sql
   supabase/migrations/20261227160000_landing_funil_ate_a_conta.sql
   supabase/migrations/20261228220000_contas_internas_fora_das_metricas.sql
+  supabase/migrations/20261229023000_landing_amostra_gratis.sql
 )
 export PGOPTIONS="-c client_min_messages=warning"
 
@@ -35,6 +37,9 @@ monta() {
 
 monta agp_teste_banco
 psql -q -v ON_ERROR_STOP=1 -d agp_teste_banco -f "$aqui/teste-do-banco.sql"
+
+monta agp_teste_amostra
+psql -q -v ON_ERROR_STOP=1 -d agp_teste_amostra -f "$aqui/teste-da-amostra.sql"
 
 monta agp_teste_telas
 psql -q -v ON_ERROR_STOP=1 -d agp_teste_telas -f "$aqui/dados.sql"

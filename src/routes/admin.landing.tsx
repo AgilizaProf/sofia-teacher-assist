@@ -2,7 +2,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
-import { nomeDestino, nomeSecao, ordenarSecoes } from "@/lib/admin/nomesLanding";
+import {
+  type AmostraDoPainel,
+  linhasDaAmostra,
+  nomeDestino,
+  nomeOrigem,
+  nomeSecao,
+  notaDaAmostra,
+  ordenarSecoes,
+} from "@/lib/admin/nomesLanding";
 
 export const Route = createFileRoute("/admin/landing")({ component: LandingPage });
 
@@ -31,7 +39,10 @@ type Painel = {
   secoes: { secao: string; sessoes: number }[];
   rolagem: { ate: number; sessoes: number }[];
   cliques: { destino: string; local: string | null; cliques: number; pessoas: number }[];
+  // "deram_play" e "video" são só do vídeo de apresentação. A amostra grátis (o
+  // PDF e o documentário) vem à parte, em "amostra".
   video: { etapa: string; sessoes: number }[];
+  amostra?: AmostraDoPainel;
   faq: { pergunta: string; aberturas: number }[];
   // "contas": contas criadas no app por quem veio daquela origem (evento "conta",
   // gravado pelo app com o código do visitante que a página manda no link).
@@ -41,13 +52,6 @@ type Painel = {
   navegadores?: { navegador: string; visitas: number; cadastro: number; contas?: number }[];
 };
 
-const NOME_ORIGEM: Record<string, string> = {
-  direto: "Direto (digitou o endereço ou link sem etiqueta)",
-  "direto no app": "Direto no app (não passou pela página)",
-  colega: "Indicação de colega (botões de compartilhar)",
-  "facebook ou instagram": "Anúncio do Meta (Facebook ou Instagram)",
-};
-const nomeOrigem = (o: string) => NOME_ORIGEM[o] ?? o;
 const NOME_NAVEGADOR: Record<string, string> = {
   Instagram: "Dentro do app do Instagram",
   Facebook: "Dentro do app do Facebook",
@@ -161,7 +165,7 @@ function LandingPage() {
               sub={`${pct(t.clicaram_entrar, base)} das visitas`}
             />
             <Stat
-              label="Deram play no vídeo"
+              label="Deram play no vídeo de apresentação"
               val={t.deram_play}
               sub={`${pct(t.deram_play, base)} das visitas`}
             />
@@ -248,12 +252,18 @@ function LandingPage() {
                 itens={d.rolagem.map((r) => ({ k: `Pelo menos ${r.ate}%`, v: r.sessoes }))}
               />
               <Barras
-                titulo="Vídeo: quanto assistiram"
+                titulo="Vídeo de apresentação: quanto assistiram"
                 total={base}
                 itens={d.video.map((v) => ({
                   k: v.etapa === "play" ? "Deram play" : `Assistiram ${v.etapa}`,
                   v: v.sessoes,
                 }))}
+              />
+              <Barras
+                titulo="Amostra grátis: o PDF e o documentário"
+                total={base}
+                itens={linhasDaAmostra(d.amostra)}
+                nota={notaDaAmostra(d.amostra)}
               />
             </div>
           </div>
@@ -361,10 +371,12 @@ function Barras({
   titulo,
   itens,
   total,
+  nota,
 }: {
   titulo: string;
   itens: { k: string; v: number }[];
   total: number;
+  nota?: string | null;
 }) {
   return (
     <div className="ad-card">
@@ -393,6 +405,7 @@ function Barras({
           </div>
         ))
       )}
+      {nota && <p style={{ fontSize: 11, color: "#6B7280", marginTop: 6 }}>{nota}</p>}
     </div>
   );
 }

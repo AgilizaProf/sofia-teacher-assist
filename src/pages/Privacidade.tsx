@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ShieldCheck } from "lucide-react";
 import { pedirPreferencias } from "@/lib/cookies";
 
-const VIGENCIA = "27 de dezembro de 2026";
+const VIGENCIA = "28 de dezembro de 2026";
 
 export function Privacidade() {
   return (
@@ -131,7 +131,7 @@ export function Privacidade() {
               <ul>
                 <li><strong>Essenciais:</strong> cookies e armazenamento do navegador usados para login, segurança e para lembrar suas preferências. Sem eles o aplicativo não funciona.</li>
                 <li><strong>Medição própria:</strong> registramos o uso do aplicativo e do site agilizaprof.com.br para entender o que funciona e melhorar a experiência. No site, um código aleatório guardado no seu navegador registra as visitas e os cliques, sem nome nem e-mail, e acompanha o link de cadastro para sabermos por qual divulgação cada pessoa chegou. Para não ser contado(a) no site, abra www.agilizaprof.com.br/?nao_contar=1 no seu navegador.</li>
-                <li><strong>Cookies de anúncio (Pixel do Meta):</strong> só são usados com o seu consentimento, dado no aviso de cookies do site ou do aplicativo. Com o seu aceite, avisamos ao Meta o que este navegador fez no site e em algumas telas do aplicativo (entrada, cadastro, primeiro acesso, tela inicial, configurações e planos, indicações e confirmação de pagamento): abriu a tela, assistiu ao vídeo, clicou para criar conta, falar no WhatsApp ou compartilhar, chegou por um link de indicação, criou conta, entrou, viu os planos, começou ou concluiu uma assinatura (com o plano e o valor). Usamos isso para medir o resultado dos nossos anúncios e para mostrar anúncios do AgilizaProf no Facebook e no Instagram. Não enviamos seu nome, seu e-mail nem qualquer dado de aluno. O Meta recebe também dados técnicos, como o endereço IP, o endereço da página e os cookies do próprio Pixel, e os trata conforme a política de dados dele.</li>
+                <li><strong>Cookies de anúncio (Pixel do Meta):</strong> só são usados com o seu consentimento, dado no aviso de cookies do site ou do aplicativo. Com o seu aceite, avisamos ao Meta o que este navegador fez no site e em algumas telas do aplicativo (entrada, cadastro, primeiro acesso, tela inicial, configurações e planos, indicações e confirmação de pagamento): abriu a tela, assistiu a um vídeo, baixou a amostra grátis, clicou para criar conta, falar no WhatsApp ou compartilhar, chegou por um link de indicação, criou conta, entrou, viu os planos, começou ou concluiu uma assinatura (com o plano e o valor). Usamos isso para medir o resultado dos nossos anúncios e para mostrar anúncios do AgilizaProf no Facebook e no Instagram. Não enviamos seu nome, seu e-mail nem qualquer dado de aluno. O Meta recebe também dados técnicos, como o endereço IP, o endereço da página e os cookies do próprio Pixel, e os trata conforme a política de dados dele.</li>
               </ul>
               <p>
                 Sua escolha sobre os cookies de anúncio vale por <strong>6 meses</strong>; depois perguntamos de novo. Ela é guardada separadamente no site e no aplicativo: aqui, mude no botão abaixo; no site, em “Preferências de cookies”, no rodapé. A escolha feita no site acompanha o link de cadastro, para o aplicativo não perguntar de novo. Se recusar, tudo funciona do mesmo jeito e os cookies que o Pixel gravou são apagados deste navegador. Você também pode bloquear ou apagar cookies nas configurações do seu navegador.
