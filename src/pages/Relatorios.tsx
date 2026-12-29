@@ -1,15 +1,13 @@
 import { BotaoDitado, juntarDitado } from "@/components/shared/BotaoDitado";
 import { nomeProprio } from "@/lib/alunos/colarLista";
 import { ColarAlunos } from "@/components/shared/ColarAlunos";
-import { peiPdiPorAluno, resumoPeiPdi, type LinhaPeiPdi } from "@/lib/pei/resumoPeiPdi";
+import { peiPdiPorAluno, type LinhaPeiPdi } from "@/lib/pei/resumoPeiPdi";
 import {
   areaDaRubrica,
   lerResultados,
   provasDoAluno,
   somarProvas,
   statusPelaProva,
-  textoDiario,
-  textoProvas,
   type EntradaDiario,
   type ResultadoProva,
 } from "@/lib/pareceres/evidencias";
@@ -22,17 +20,15 @@ import { useUser } from "@/lib/mockData";
 import { useSofiaContext } from "@/lib/sofia/sofiaContext";
 import { useSofia } from "@/components/sofia/SofiaProvider";
 import { usePersistentState } from "@/lib/persist/usePersistentState";
-import { resumoDoAluno, useAlfaDados } from "@/lib/alfabetizacao/store";
+import { useAlfaDados } from "@/lib/alfabetizacao/store";
 import { useEiMode } from "@/lib/ei/useEiMode";
 import { useInclusaoStudents } from "@/hooks/useInclusaoStudents";
 import { useDashClasses } from "@/hooks/useDashLegacyData";
 import { Skeleton } from "@/components/ui/skeleton";
-import { descricaoDoc } from "@/lib/creditos/consume";
 import { acumularTempo } from "@/lib/tempo/acumular";
 import { useTempoEconomizado } from "@/lib/tempo/useTempoEconomizado";
 import { useCreditosGate } from "@/lib/creditos/CreditosGate";
 import { CUSTOS } from "@/lib/creditos/policy";
-import { isEducacaoInfantilGrade, EI_GRADE_LABELS, formatTurmaGrade } from "@/lib/turmaGrade";
 import { inferirNivelEnsino } from "@/lib/sofia/nivelEnsino";
 import {
   Search, Star, Sparkles, ArrowRight, PlayCircle, Clock, Edit3,
@@ -46,7 +42,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { invocarIA, mensagemAmigavel, temTexto, ErroIA } from "@/lib/sofia/invocarIA";
 import { useCurriculoMunicipal } from "@/hooks/useCurriculoMunicipal";
 import { useTurmas } from "@/hooks/useTurmas";
-import { matchAnoCurriculo } from "@/lib/curriculo/matchAno";
 import { wrapParecerPrintHtml as wrapStandardPrintHtml } from "@/lib/print/parecerPrintPlanejamento";
 import { RelatorioDialog } from "@/components/documentos/RelatorioDialog";
 import { TempoChip, tempoChipCss } from "@/components/painel/TempoChip";
@@ -54,7 +49,6 @@ import { nomeExibicao } from "@/lib/nomeExibicao";
 import {
   comoDiario,
   juntarDiario,
-  registrosComCelular,
   useAnotacoesCelular,
   useAnotacoesDaTurma,
 } from "@/lib/whatsapp/anotacoes";
@@ -400,166 +394,31 @@ function useAnimatedNumber(target: number, duration = 800) {
   return value;
 }
 
-// Status BNCC clicáveis
-type BnccStatus = "no" | "na" | "ed" | "co"; // não observada / não alcançada / em desenvolvimento / consolidada
-const BNCC_STATUS: Array<{ k: BnccStatus; label: string; short: string; color: string; bg: string }> = [
-  { k: "no", label: "Não observada", short: "NO", color: "#6B7280", bg: "#F3F4F6" },
-  { k: "na", label: "Não alcançada", short: "NA", color: "#DC2626", bg: "#FDECEC" },
-  { k: "ed", label: "Em desenvolvimento", short: "ED", color: "#E9A23B", bg: "#FCF1DC" },
-  { k: "co", label: "Consolidada", short: "CO", color: "#16A36B", bg: "#E7F6EE" },
-];
-// Mesma chave, rótulos adequados à Educação Infantil (sem linguagem comparativa/capacitista).
-const BNCC_STATUS_EI: Array<{ k: BnccStatus; label: string; short: string; color: string; bg: string }> = [
-  { k: "no", label: "Não observada", short: "NO", color: "#6B7280", bg: "#F3F4F6" },
-  { k: "na", label: "Em construção", short: "EC", color: "#6E5BE6", bg: "#EDEAFE" },
-  { k: "ed", label: "Desenvolvendo", short: "DE", color: "#E9A23B", bg: "#FCF1DC" },
-  { k: "co", label: "Consolidado", short: "CO", color: "#16A36B", bg: "#E7F6EE" },
-];
-
-// ===== Educação Infantil — Campos de Experiência + Direitos de Aprendizagem (BNCC) =====
-const EI_CAMPOS_EXPERIENCIA: BnccArea[] = [
-  { area: "O eu, o outro e o nós", comps: [
-    "Conviver com colegas e adultos respeitando diferenças",
-    "Brincar em grupo e participar de combinados coletivos",
-    "Expressar sentimentos, necessidades e opiniões",
-    "Demonstrar autonomia nas rotinas do dia a dia",
-  ]},
-  { area: "Corpo, gestos e movimentos", comps: [
-    "Explorar movimentos corporais em brincadeiras e jogos",
-    "Desenvolver coordenação motora ampla e fina",
-    "Cuidar do próprio corpo e da higiene com apoio",
-    "Vivenciar diferentes ritmos, sons e expressões corporais",
-  ]},
-  { area: "Traços, sons, cores e formas", comps: [
-    "Explorar materiais artísticos e produções gráficas",
-    "Apreciar e produzir música, dança e teatro",
-    "Manifestar curiosidade por cores, formas e texturas",
-  ]},
-  { area: "Escuta, fala, pensamento e imaginação", comps: [
-    "Participar de rodas de conversa e narrativas",
-    "Demonstrar interesse por livros, histórias e leitura compartilhada",
-    "Expressar ideias por meio da oralidade e do faz de conta",
-    "Reconhecer letras do próprio nome e da turma",
-  ]},
-  { area: "Espaços, tempos, quantidades, relações e transformações", comps: [
-    "Explorar elementos da natureza e fenômenos do cotidiano",
-    "Estabelecer relações de quantidade, ordem e medida",
-    "Reconhecer rotinas, sequências e marcações de tempo",
-    "Investigar causas e transformações com curiosidade",
-  ]},
-];
-
-const EI_DIREITOS_APRENDIZAGEM = "Conviver · Brincar · Participar · Explorar · Expressar · Conhecer-se";
-
-type BnccArea = { area: string; comps: string[] };
-// Comportamento e socialização — avaliado para todos os alunos, mesmo padrão das demais áreas
-const BNCC_SOCIO: string[] = [
-  "Autonomia e responsabilidade nas tarefas",
-  "Cooperação e respeito nas relações",
-  "Autorregulação e persistência diante de desafios",
-  "Cumprimento de combinados e regras de convivência",
-  "Participação em atividades coletivas e trabalhos em grupo",
-  "Resolução de conflitos pelo diálogo",
-];
-// Inclusão (PEI) — adicionado apenas para alunos PCD, mesmo padrão das demais áreas
-const BNCC_INCLUSAO: string[] = [
-  "Resposta às adaptações curriculares e recursos de acessibilidade",
-  "Comunicação e expressão de necessidades",
-  "Autonomia nas atividades da rotina escolar",
-  "Interação social e vínculo com colegas",
-  "Regulação emocional e tolerância à frustração",
-  "Progresso em relação às metas do PEI",
-];
-
-// Habilidades BNCC por ano de escolaridade (Ensino Fundamental).
-// Resumos didáticos por ano — mantidos curtos pra interface.
-const BNCC_BY_YEAR: Record<string, BnccArea[]> = {
-  "1": [
-    { area: "Língua Portuguesa", comps: ["Reconhecer letras, sílabas e sons", "Ler palavras e frases curtas", "Escrever o próprio nome e palavras simples", "Participar de rodas de conversa"] },
-    { area: "Matemática", comps: ["Contar, ler e escrever números até 100", "Adição e subtração com material concreto", "Identificar formas geométricas básicas", "Comparar grandezas (maior/menor)"] },
-    { area: "Ciências", comps: ["Observar plantas, animais e fenômenos do dia a dia", "Reconhecer partes do corpo e cuidados de higiene"] },
-    { area: "Humanas (História/Geografia)", comps: ["Reconhecer-se na família e na escola", "Identificar lugares de vivência"] },
-    { area: "Comportamento e socialização", comps: BNCC_SOCIO },
-  ],
-  "2": [
-    { area: "Língua Portuguesa", comps: ["Ler frases e pequenos textos com fluência inicial", "Escrever frases com coerência ortográfica básica", "Compreender textos lidos pela professora", "Relatar experiências oralmente"] },
-    { area: "Matemática", comps: ["Números até 1000 e valor posicional", "Adição e subtração com reagrupamento", "Medidas de tempo, comprimento e massa", "Sólidos e figuras planas"] },
-    { area: "Ciências", comps: ["Ciclo de vida de plantas e animais", "Materiais e suas propriedades"] },
-    { area: "Humanas (História/Geografia)", comps: ["Comunidade, bairro e regras de convivência", "Linha do tempo pessoal e familiar"] },
-    { area: "Comportamento e socialização", comps: BNCC_SOCIO },
-  ],
-  "3": [
-    { area: "Língua Portuguesa", comps: ["Leitura fluente de textos curtos", "Produção de textos narrativos simples", "Ortografia regular e pontuação básica", "Oralidade em apresentações curtas"] },
-    { area: "Matemática", comps: ["Multiplicação e divisão (ideias iniciais)", "Resolução de problemas em uma operação", "Frações como parte do todo (intuição)", "Leitura de tabelas e gráficos simples"] },
-    { area: "Ciências", comps: ["Sistema solar e ambiente terrestre", "Saúde, alimentação e higiene"] },
-    { area: "Humanas (História/Geografia)", comps: ["Município, paisagem e mobilidade", "Marcadores de tempo (calendário, gerações)"] },
-    { area: "Comportamento e socialização", comps: BNCC_SOCIO },
-  ],
-  "4": [
-    { area: "Língua Portuguesa", comps: ["Compreensão de textos informativos", "Produção de relatos e cartas", "Ortografia: regras contextuais", "Argumentação oral em debates"] },
-    { area: "Matemática", comps: ["Operações com números naturais (até milhar)", "Frações e decimais (introdução)", "Perímetro, área e medidas", "Probabilidade e leitura de gráficos"] },
-    { area: "Ciências", comps: ["Cadeia alimentar e ecossistemas", "Ciclo da água e estados físicos"] },
-    { area: "Humanas (História/Geografia)", comps: ["Estado, regiões do Brasil e diversidade", "Patrimônio cultural"] },
-    { area: "Comportamento e socialização", comps: BNCC_SOCIO },
-  ],
-  "5": [
-    { area: "Língua Portuguesa", comps: ["Leitura crítica e inferência", "Produção de textos com coesão e revisão", "Análise linguística (classes de palavras)", "Oralidade argumentativa"] },
-    { area: "Matemática", comps: ["Operações com naturais e decimais", "Frações: equivalência e operações", "Geometria: ângulos e simetria", "Estatística: média, tabelas e gráficos"] },
-    { area: "Ciências", comps: ["Corpo humano e saúde", "Materiais, energia e sustentabilidade"] },
-    { area: "Humanas (História/Geografia)", comps: ["Brasil: povos originários e colonização", "Cartografia e representação do espaço"] },
-    { area: "Comportamento e socialização", comps: BNCC_SOCIO },
-  ],
-  "6": [
-    { area: "Língua Portuguesa", comps: ["Gêneros textuais variados (notícia, artigo)", "Produção de textos com revisão autoral", "Análise linguística: morfologia básica", "Práticas de oralidade formal"] },
-    { area: "Matemática", comps: ["Números racionais e operações", "Razão, proporção e porcentagem (intro)", "Geometria: figuras e construções", "Estatística e probabilidade"] },
-    { area: "Ciências", comps: ["Célula, vida e organização dos seres vivos", "Terra, universo e fenômenos naturais"] },
-    { area: "Humanas (História/Geografia)", comps: ["Civilizações antigas e formação cultural", "Espaço geográfico e paisagens"] },
-    { area: "Comportamento e socialização", comps: BNCC_SOCIO },
-  ],
-  "7": [
-    { area: "Língua Portuguesa", comps: ["Argumentação em textos opinativos", "Análise crítica de mídias", "Sintaxe: períodos simples", "Oralidade em debates regrados"] },
-    { area: "Matemática", comps: ["Inteiros e racionais: operações", "Equações de 1º grau", "Geometria: ângulos, polígonos e simetrias", "Estatística: amostra e gráficos"] },
-    { area: "Ciências", comps: ["Ecossistemas e impactos ambientais", "Máquinas simples, energia e movimento"] },
-    { area: "Humanas (História/Geografia)", comps: ["Idade Média e Moderna; Brasil colonial", "Regionalização e dinâmicas populacionais"] },
-    { area: "Comportamento e socialização", comps: BNCC_SOCIO },
-  ],
-  "8": [
-    { area: "Língua Portuguesa", comps: ["Textos argumentativos e dissertativos", "Análise de discursos e ideologia", "Sintaxe: período composto (intro)", "Oralidade: apresentações estruturadas"] },
-    { area: "Matemática", comps: ["Potências, raízes e notação científica", "Equações e sistemas de 1º grau", "Geometria: triângulos e quadriláteros", "Probabilidade e estatística aplicadas"] },
-    { area: "Ciências", comps: ["Corpo humano: sistemas integrados", "Eletricidade, magnetismo e ondas (intro)"] },
-    { area: "Humanas (História/Geografia)", comps: ["Revoluções modernas e Brasil Império", "Globalização e geopolítica"] },
-    { area: "Comportamento e socialização", comps: BNCC_SOCIO },
-  ],
-  "9": [
-    { area: "Língua Portuguesa", comps: ["Produção de artigos de opinião e ensaios", "Leitura crítica de literatura e mídia", "Análise sintática e semântica", "Oralidade em situações públicas"] },
-    { area: "Matemática", comps: ["Funções (intro) e equações de 2º grau", "Teorema de Pitágoras e semelhança", "Trigonometria no triângulo retângulo", "Estatística: medidas e inferências"] },
-    { area: "Ciências", comps: ["Genética, hereditariedade e evolução", "Química: substâncias, reações e ambiente"] },
-    { area: "Humanas (História/Geografia)", comps: ["Século XX: guerras, ditaduras, redemocratização", "Brasil contemporâneo e territórios"] },
-    { area: "Comportamento e socialização", comps: BNCC_SOCIO },
-  ],
-};
-const YEAR_OPTIONS = ["1","2","3","4","5","6","7","8","9"];
-function bnccAreasFor(year: string): BnccArea[] {
-  return BNCC_BY_YEAR[year] || [];
-}
-
-function isEiTurma(grade?: string | null): boolean {
-  const g = (grade || "").trim();
-  if (!g) return false;
-  if (isEducacaoInfantilGrade(g)) return true;
-  // Aceita também texto livre como "Pré II", "Maternal", "Berçário I",
-  // "Educação Infantil", "Creche" — qualquer coisa que infere EI.
-  return inferirNivelEnsino(g) === "Educação Infantil";
-}
-
-function normalizeTurmaName(value?: string | null): string {
-  return (value || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
-}
+import {
+  areasDoAluno,
+  contextoPedagogico,
+  curriculoDaTurma,
+  anoDoAluno,
+  ehEiAluno,
+  historicoComParecer,
+  parecerTemConteudo,
+  montarPedidoDoParecer,
+  parecerParaGuardar,
+  periodoDoAluno,
+  statusDoNivel,
+  turmaPorNome,
+  type DadosDoParecer,
+  type ParecerNarrativo,
+  type PeriodoAlunoOverride,
+  type TipoPeriodo,
+} from "@/lib/pareceres/pedidoDoParecer";
+import {
+  EI_DIREITOS_APRENDIZAGEM,
+  YEAR_OPTIONS,
+  isEiTurma,
+  type BnccArea,
+  type BnccStatus,
+} from "@/lib/pareceres/bnccRubrica";
 
 export function Relatorios() {
   const user = useUser();
@@ -792,11 +651,6 @@ const [anamByStudent] = usePersistentState<Record<string, Record<string, unknown
 const [peiByStudent] = usePersistentState<Record<string, Record<string, unknown>>>("inc_pei", {});
 const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; cat: string; body: string }>>>("inc_reg", {});
   const anotacoesCelular = useAnotacoesCelular();
-  // Inclusão guarda anamnese, PEI e registros pelo id do aluno no banco; aqui a
-  // lista usa "db:<id>". Antes a busca era feita com "db:<id>" e nunca achava
-  // nada, então o parecer saía sem PEI, anamnese e registros.
-  const doInc = <T,>(mapa: Record<string, T>, id: string): T | undefined =>
-    mapa[id.startsWith("db:") ? id.slice(3) : id] ?? mapa[id];
   // PEI feito na tela PEI/PDI (tabela pei_pdi): entra quando a ficha não tem PEI.
   const [acharPeiPdi, setAcharPeiPdi] = useState<ReturnType<typeof peiPdiPorAluno>>(() => () => undefined);
   useEffect(() => {
@@ -896,20 +750,6 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
   const [editorOpen, setEditorOpen] = useState(false);
 
   // ===== Parecer descritivo (mesmo modelo da aba Relatórios da Inclusão) =====
-  type ParecerNarrativo = {
-   titulo?: string; resumo?: string; evolucao?: string;
-    campos?: { campo: string; texto: string }[];
-    versao_familia?: { texto: string; destaques?: string[]; geradoEm?: string };
-    pedagogico?: string; comportamental?: string; sensorial?: string; familia?: string;
-    avancos?: string[]; desafios?: string[]; encaminhamentos?: string[];
-    comunicacao_familias?: string;
-    texto?: string;
-    periodoLabel?: string;
-    formato?: "topicos" | "texto";
-    geradoEm?: string;
-    tipo_relatorio?: "parecer_descritivo" | "relatorio_fundamental" | "relatorio_medio";
-    nivel_ensino?: string;
-  };
   const [parecerByAluno, setParecerByAluno] = usePersistentState<Record<string, ParecerNarrativo>>("rel_parecer", {});
   // Histórico de pareceres por aluno × período. Base do parecer longitudinal
   // (comparar com o período anterior) e do lote. Aditivo: o rel_parecer acima
@@ -937,7 +777,6 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
     });
   const creditosGate = useCreditosGate();
   const [formatoParecer, setFormatoParecer] = useState<"" | "topicos" | "texto">("");
-  type TipoPeriodo = "Bimestral" | "Trimestral" | "Semestral" | "Anual";
   const [tipoPeriodo, setTipoPeriodo] = usePersistentState<TipoPeriodo>("rel_tipo_periodo", "Bimestral");
   // Configuração por turma — sobrescreve o padrão global quando definida.
   const [tipoPeriodoByTurma, setTipoPeriodoByTurma] = usePersistentState<Record<string, TipoPeriodo>>("rel_tipo_periodo_por_turma", {});
@@ -948,32 +787,60 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
   };
   // Override de período por aluno — dá autonomia para antecipar/voltar
   // (avaliar o 1º bim do próximo aluno, refazer o 3º trimestre, etc.).
-  type PeriodoAlunoOverride = { tipo: TipoPeriodo; num: number; ano: number };
   const [periodoByAluno, setPeriodoByAluno] = usePersistentState<Record<string, PeriodoAlunoOverride>>("rel_periodo_por_aluno", {});
   const qtdPeriodos = (t: TipoPeriodo) => t === "Bimestral" ? 4 : t === "Trimestral" ? 3 : t === "Semestral" ? 2 : 1;
-  const nomePeriodo = (t: TipoPeriodo) => t === "Bimestral" ? "bimestre" : t === "Trimestral" ? "trimestre" : t === "Semestral" ? "semestre" : "ano letivo";
   function resolvePeriodoAluno(alunoId: string, turma?: string | null) {
-    const ov = periodoByAluno[alunoId];
-    const tipo: TipoPeriodo = ov?.tipo ?? getTipoPeriodoFor(turma);
-    const qtd = qtdPeriodos(tipo);
-    const numAuto = (() => { const m = new Date().getMonth() + 1; return Math.min(qtd, Math.ceil((m * qtd) / 12)); })();
-    const num = Math.min(qtd, Math.max(1, ov?.num ?? numAuto));
-    const ano = ov?.ano ?? new Date().getFullYear();
-    const nome = nomePeriodo(tipo);
-    const tituloLower = tipo === "Anual" ? "ano letivo" : `${num}º ${nome}`;
-    const label = `${tituloLower} · ${ano}`;
-    return { tipo, qtd, num, ano, nome, tituloLower, label };
+    return periodoDoAluno({ periodoByAluno, tipoPeriodo, tipoPeriodoByTurma }, alunoId, turma);
   }
+  // Tudo o que a montagem do parecer usa (o mesmo módulo do pedido pelo WhatsApp).
+  const dadosParecer = useMemo<DadosDoParecer>(
+    () => ({
+      isEi,
+      alunos: combinedStudents,
+      turmas: turmasDb,
+      curriculosAtivos,
+      yearOverride,
+      bnccByAluno,
+      bnccObsByAluno,
+      anamByStudent,
+      peiByStudent,
+      regByStudent,
+      acharPeiPdi,
+      anotacoesCelular,
+      diarioEntradas,
+      alfaDados,
+      provas,
+      parecerHist,
+      tipoPeriodo,
+      tipoPeriodoByTurma,
+      periodoByAluno,
+    }),
+    [
+      isEi,
+      combinedStudents,
+      turmasDb,
+      curriculosAtivos,
+      yearOverride,
+      bnccByAluno,
+      bnccObsByAluno,
+      anamByStudent,
+      peiByStudent,
+      regByStudent,
+      acharPeiPdi,
+      anotacoesCelular,
+      diarioEntradas,
+      alfaDados,
+      provas,
+      parecerHist,
+      tipoPeriodo,
+      tipoPeriodoByTurma,
+      periodoByAluno,
+    ],
+  );
+
   const [editandoParecer, setEditandoParecer] = useState(false);
   const [parecerDraft, setParecerDraft] = useState<ParecerNarrativo | null>(null);
 
-  // Parecer só conta como gerado se tiver texto de verdade (N1).
-  const parecerTemConteudo = (p?: ParecerNarrativo | null): boolean =>
-    !!p &&
-    (temTexto(p.texto) ||
-      temTexto(p.resumo) ||
-      temTexto(p.pedagogico) ||
-      (Array.isArray(p.campos) && p.campos.some((c) => temTexto(c?.texto))));
 
   const handleGerarParecerSofia = async (
     a: { id: string; nome: string; turma: string; pcd: string },
@@ -988,162 +855,22 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
     if (!okGate) return false;
     setGerandoParecerId(a.id);
     try {
-      const areas = areasFor(a.id, a.turma, a.pcd);
-      const rub = getAlunoRubric(a.id);
-      const ei = isEiAluno(a.turma, a.id);
-      const linhas = areas.map((area, ai) => {
-        const itens = area.comps.map((c, ci) => {
-            const lbl = statusLabel(a.turma, rub[`${ai}.${ci}`], a.id);
-          return `  - ${c}: ${lbl}`;
-        }).join("\n");
-        return `${area.area}\n${itens}`;
-      }).join("\n\n");
-      const leituraEscrita = resumoDoAluno(alfaDados, a.id, a.nome);
-      const contextoPedagogico = pedagogicalContextForAluno(a.id, a.turma);
-      const { aluno, cls, nivelTexto, anoEscolar, anoReferenciaPedagogico } = contextoPedagogico;
-      // Período resolvido por aluno (override individual > padrão da turma > padrão global).
-      const periodoResolvido = resolvePeriodoAluno(a.id, a.turma);
-      const tipoPeriodoAluno = periodoResolvido.tipo;
-      const periodoLabel = periodoResolvido.label;
-      const gradeRaw = (nivelTexto || cls?.grade || "").trim();
-      const isMedio = /medio|médio|EM\b/i.test(`${gradeRaw} ${anoEscolar} ${a.turma}`);
-      // Converte slugs do formulário ("pre-2", "bercario-1", "2") em rótulos
-      // legíveis ("Pré II (EI)", "Berçário I (EI)", "2º ano EF") antes de
-      // enviar à Sofia. Sem isso, o modelo recebe o slug cru e não entende
-      // que se trata de Educação Infantil.
-      const prettyGrade = (raw?: string | null) => {
-        const t = (raw || "").trim();
-        if (!t) return "";
-        const fmt = formatTurmaGrade(t);
-        return fmt || t;
-      };
-      const anoEscolarLabel = prettyGrade(anoEscolar);
-      const anoReferenciaPedagogicoLabel = prettyGrade(anoReferenciaPedagogico) || anoEscolarLabel;
-      const nivelTextoLabel = prettyGrade(nivelTexto) || nivelTexto;
-      const nivelEnsino = ei ? "Educação Infantil"
-        : isMedio ? "Ensino Médio" : "Ensino Fundamental";
-      const tipoRelatorio: ParecerNarrativo["tipo_relatorio"] = ei
-        ? "parecer_descritivo"
-        : isMedio ? "relatorio_medio" : "relatorio_fundamental";
-      const instrucoesEI = ei
-        ? `\n\nINSTRUÇÕES OBRIGATÓRIAS (Educação Infantil):\nGere um PARECER DESCRITIVO para criança da Educação Infantil. Use linguagem afetiva, humanizada e acessível à família. Cite os Campos de Experiência da BNCC Infantil trabalhados (${EI_CAMPOS_EXPERIENCIA.map(c => c.area).join("; ")}). Use os Direitos de Aprendizagem como base da avaliação (${EI_DIREITOS_APRENDIZAGEM}). NUNCA use linguagem comparativa entre crianças ou capacitista. Descreva o desenvolvimento de forma narrativa e individualizada. NUNCA mencione ou cite que a informação veio de "observações", "registros", "anotações" ou notas do(a) educador(a) — escreva sempre como conhecimento direto sobre a criança. Prefira expressões como "está desenvolvendo", "demonstra interesse em", "avança em", "em construção" — nunca "não sabe", "não consegue", "fraco" ou similares.`
-        : `\n\nINSTRUÇÕES OBRIGATÓRIAS (regra de redação inviolável):\nNUNCA mencione, cite ou faça referência a que a informação veio de "observações", "registros", "anotações", "diário", "anamnese", "PEI", "rubrica BNCC" ou "notas do(a) professor(a)". Escreva sempre como conhecimento direto e consolidado sobre o(a) aluno(a). Evite expressões como "segundo as observações", "de acordo com os registros", "conforme observado", "com base na anamnese" ou "as anotações indicam" — descreva os fatos diretamente, sem citar a origem.`;
-      const peiResumo = [
-        a.pcd ? `Condição/PCD: ${a.pcd}` : "",
-        (anoReferenciaPedagogicoLabel || anoEscolarLabel || nivelTextoLabel)
-          ? `Ano/Etapa: ${anoReferenciaPedagogicoLabel || anoEscolarLabel || nivelTextoLabel}`
-          : "",
-        `Nível de ensino: ${nivelEnsino}`,
-        aluno?.notes ? `Observações: ${aluno.notes}` : "",
-        instrucoesEI,
-      ].filter(Boolean).join("\n");
-      // Inclusão (anamnese/PEI) só entra para alunos PCD. Para não-PCD,
-      // ignoramos esses dados na geração — sem apagá-los (Opção B).
-      const ehPcd = !!(a.pcd && a.pcd.trim());
-      // Busca dados reais do aluno cadastrados em /inclusao (apenas se PCD)
-      const anamData = ehPcd ? doInc(anamByStudent, a.id) : undefined;
-      const anamResumoTexto = anamData
-        ? Object.entries(anamData)
-            .filter(([, v]) => v && typeof v === "object")
-            .map(([k, v]) => `${k}: ${JSON.stringify(v).slice(0, 200)}`)
-            .join("\n")
-        : "";
-      const peiDoAluno = ehPcd ? doInc(peiByStudent, a.id) : undefined;
-      const peiPdi = ehPcd ? acharPeiPdi(a.id.startsWith("db:") ? a.id.slice(3) : a.id, a.nome) : undefined;
-      const peiResumoCompleto = peiDoAluno
-        ? [
-            peiDoAluno.objetivos ? `Objetivos: ${peiDoAluno.objetivos}` : "",
-            peiDoAluno.estrategias ? `Estratégias: ${peiDoAluno.estrategias}` : "",
-            peiDoAluno.adaptacoes ? `Adaptações: ${peiDoAluno.adaptacoes}` : "",
-            peiPdi ? resumoPeiPdi(peiPdi) : "",
-            peiResumo,
-          ].filter(Boolean).join("\n")
-        : peiPdi
-          ? [resumoPeiPdi(peiPdi), peiResumo].filter(Boolean).join("\n")
-          : peiResumo;
-      // Registros do diário de inclusão (inc_reg) também só entram para PCD.
-      // As anotações que a professora mandou pelo WhatsApp entram para todo aluno.
-      const registrosDoAluno = registrosComCelular(
-        ehPcd ? doInc(regByStudent, a.id) : [],
-        anotacoesCelular,
-        a.id,
-        a.nome,
-      )
-        .slice(0, 50)
-        .map((r) => ({ when: r.when, cat: r.cat, body: r.body }));
-
-      // Parecer do período anterior (do histórico) p/ a IA descrever a evolução (longitudinal).
-      const anteriores = (parecerHist[a.id] || []).filter((p) => p.periodoLabel && p.periodoLabel !== periodoLabel);
-      const parecerAnterior = anteriores.length ? anteriores[anteriores.length - 1] : null;
-      const parecerAnteriorTexto = parecerAnterior
-        ? (parecerAnterior.formato === "texto" && parecerAnterior.texto
-            ? parecerAnterior.texto
-            : [
-                parecerAnterior.resumo, parecerAnterior.pedagogico, parecerAnterior.comportamental,
-                parecerAnterior.sensorial, parecerAnterior.familia,
-                parecerAnterior.avancos?.length ? `Avanços: ${parecerAnterior.avancos.join("; ")}` : "",
-                parecerAnterior.desafios?.length ? `Desafios: ${parecerAnterior.desafios.join("; ")}` : "",
-                parecerAnterior.comunicacao_familias,
-              ].filter(Boolean).join("\n"))
-        : "";
-
+      // Montagem do pedido: o mesmo código do parecer pedido pelo WhatsApp.
+      const pedido = montarPedidoDoParecer(dadosParecer, a, formatoEfetivo);
+      const { ei, registrosDoAluno, anamResumoTexto } = pedido;
       // invocarIA só devolve com parecer de verdade (N1/N8): sem conteúdo,
       // nada é gravado, o parecer anterior do período fica e não há cobrança.
       const data = await invocarIA<{ parecer?: ParecerNarrativo }>("gerar-parecer-inclusao", {
         validar: (d) => parecerTemConteudo(d?.parecer),
-        body: {
-          descricaoCobranca: descricaoDoc("Parecer descritivo", a.nome),
-          aluno: a.nome,
-          diagnostico: a.pcd || "",
-          periodo: tipoPeriodoAluno,
-          intervalo: periodoLabel,
-          formato: formatoEfetivo || "topicos",
-          anamneseResumo: anamResumoTexto,
-          peiResumo: peiResumoCompleto,
-          observacoesProfessor: bnccObsByAluno[a.id]?.trim() || "",
-          avaliacaoBncc: [
-            linhas,
-            leituraEscrita ? `Leitura e escrita (níveis confirmados pela professora)\n  - ${leituraEscrita}` : "",
-            textoProvas(provasDoAluno(provas, a.nome, a.turma)),
-            textoDiario(diarioEntradas, a.turma, a.nome, [a.id, a.id.replace(/^db:/, "")]),
-          ]
-            .filter(Boolean)
-            .join("\n\n"),
-          temPeiReal: Boolean(peiDoAluno || peiPdi),
-          parecerAnteriorTexto,
-          parecerAnteriorIntervalo: parecerAnterior?.periodoLabel || "",
-          registros: registrosDoAluno,
-          nivel_ensino: nivelEnsino,
-          tipo_relatorio: tipoRelatorio,
-          anoEscolar: anoEscolarLabel || "",
-          anoReferenciaPedagogico: anoReferenciaPedagogicoLabel || "",
-          anoReferenciaInstrucao: ei
-            ? `Trata-se de Educação Infantil${anoReferenciaPedagogicoLabel ? ` (${anoReferenciaPedagogicoLabel})` : ""}. NÃO converter para ano do Ensino Fundamental. Estruture o parecer exclusivamente pelos Campos de Experiência e pelos Direitos de Aprendizagem da BNCC, com linguagem afetiva e narrativa adequada à faixa etária.`
-            : "",
-          // Regra: relatórios e pareceres SEMPRE seguem a BNCC, independente
-          // do currículo municipal anexado/vinculado à turma. Os currículos
-          // anexados são usados apenas no Planejamento e no chat da Sofia.
-          curriculo_municipal: null,
-        },
+        body: pedido.body,
       });
-      const parecer: ParecerNarrativo = {
-        ...(data.parecer as ParecerNarrativo),
-        periodoLabel,
-        formato: (formatoEfetivo || "topicos") as "topicos" | "texto",
-        geradoEm: new Date().toLocaleString("pt-BR"),
-        tipo_relatorio: tipoRelatorio,
-        nivel_ensino: nivelEnsino,
-      };
+      const parecer = parecerParaGuardar(data.parecer as ParecerNarrativo, pedido, formatoEfetivo);
       setParecerByAluno((all) => ({ ...all, [a.id]: parecer }));
-      // Histórico: 1 parecer por período — substitui o mesmo período, preserva os anteriores.
-      setParecerHist((h) => ({
-        ...h,
-        [a.id]: [...(h[a.id] || []).filter((p) => p.periodoLabel !== parecer.periodoLabel), parecer],
-      }));
+      setParecerHist((h) => historicoComParecer(h, a.id, parecer));
       const fontesUsadas: string[] = [];
       if (registrosDoAluno.length > 0) fontesUsadas.push(`${registrosDoAluno.length} registros`);
       if (anamResumoTexto) fontesUsadas.push("anamnese");
-      if (peiDoAluno) fontesUsadas.push("PEI");
+      if (pedido.temPei) fontesUsadas.push("PEI");
      if (!opts?.silent) toast.success(
         ei ? "Parecer descritivo gerado pela Sofia." : "Parecer gerado pela Sofia.",
         {
@@ -1236,63 +963,28 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
     }
   };
 
+  // Mesmas regras da montagem do parecer (src/lib/pareceres/pedidoDoParecer.ts).
   const turmaByName = useCallback(
     (turma?: string | null) => {
-      const nome = normalizeTurmaName(turma);
-      if (!nome) return null;
-      return turmasDb.find((t) => normalizeTurmaName(t.name) === nome) ?? null;
+      const achada = turmaPorNome(dadosParecer, turma);
+      return achada ? (turmasDb.find((t) => t.name === achada.name) ?? null) : null;
     },
-    [turmasDb],
+    [dadosParecer, turmasDb],
   );
   const pedagogicalContextForAluno = useCallback(
     (id: string, turma?: string | null) => {
-      const aluno = getStudentById(id);
-      const cls = turmaByName(turma);
-      const candidatos = [
-        yearOverride[id],
-        aluno?.anoReferenciaPedagogico,
-        aluno?.anoEscolar,
-        cls?.grade,
-        turma,
-      ]
-        .map((v) => (v || "").trim())
-        .filter(Boolean);
-      const ehEi =
-        isEi
-        || isEiTurma(aluno?.anoReferenciaPedagogico)
-        || isEiTurma(aluno?.anoEscolar)
-        || isEiTurma(cls?.grade)
-        || inferirNivelEnsino(turma || "") === "Educação Infantil";
-      const nivelTexto =
-        candidatos.find((v) => ehEi ? isEiTurma(v) : (inferirNivelEnsino(v) !== null || /^\d{1,2}$/.test(v)))
-        ?? candidatos[0]
-        ?? "";
-      const anoEscolar = (aluno?.anoEscolar || cls?.grade || aluno?.anoReferenciaPedagogico || "").trim();
-      const anoReferenciaPedagogico = (
-        yearOverride[id]
-        || aluno?.anoReferenciaPedagogico
-        || (ehEi ? aluno?.anoEscolar : "")
-        || cls?.grade
-        || aluno?.anoEscolar
-        || ""
-      ).trim();
-      return { aluno, cls, ehEi, nivelTexto, anoEscolar, anoReferenciaPedagogico };
+      const c = contextoPedagogico(dadosParecer, id, turma);
+      return { ...c, aluno: getStudentById(id), cls: turmaByName(turma) };
     },
-    [getStudentById, isEi, turmaByName, yearOverride],
+    [dadosParecer, getStudentById, turmaByName],
   );
-  const yearForAluno = (id: string, turma: string): string => {
-    const { ehEi, anoReferenciaPedagogico, anoEscolar, nivelTexto } = pedagogicalContextForAluno(id, turma);
-    if (ehEi) return ""; // Educação Infantil não usa ano do Fundamental
-    const g = (anoReferenciaPedagogico || anoEscolar || nivelTexto).replace(/\D/g, "");
-    return g && YEAR_OPTIONS.includes(g) ? g : ""; // sem chute para o 2º ano
-  };
+  const yearForAluno = (id: string, turma: string): string => anoDoAluno(dadosParecer, id, turma);
   const curriculoParaTurma = useCallback(
     (turma?: string | null) => {
-      const turmaAtual = turmaByName(turma);
-      if (!turmaAtual?.curriculo_id) return null;
-      return curriculosAtivos.find((c) => c.id === turmaAtual.curriculo_id) ?? null;
+      const achado = curriculoDaTurma(dadosParecer, turma);
+      return achado ? (curriculosAtivos.find((c) => c.id === achado.id) ?? null) : null;
     },
-    [curriculosAtivos, turmaByName],
+    [curriculosAtivos, dadosParecer],
   );
   const labelAvaliacaoParaTurma = useCallback(
     (turma?: string | null, alunoId?: string) => {
@@ -1314,51 +1006,12 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
     [curriculoParaTurma, turmaByName, pedagogicalContextForAluno, isEi],
   );
   // EI por aluno: usa o grade da turma (ex.: "pre-2", "maternal-1").
-  const isEiAluno = (turma: string, alunoId?: string): boolean => {
-    if (isEi) return true; // perfil docente em EI: trata tudo como EI
-    if (alunoId) return pedagogicalContextForAluno(alunoId, turma).ehEi;
-    const cls = turmaByName(turma);
-    return isEiTurma(cls?.grade) || inferirNivelEnsino(turma) === "Educação Infantil";
-  };
+  const isEiAluno = (turma: string, alunoId?: string): boolean => ehEiAluno(dadosParecer, turma, alunoId);
   // Status (rubrica) adaptado por nível.
-  const statusListFor = (turma: string, alunoId?: string) =>
-    isEiAluno(turma, alunoId) ? BNCC_STATUS_EI : BNCC_STATUS;
-  const statusLabel = (turma: string, k?: BnccStatus, alunoId?: string) =>
-    (statusListFor(turma, alunoId).find((x) => x.k === k)?.label) || "Não observada";
+  const statusListFor = (turma: string, alunoId?: string) => statusDoNivel(dadosParecer, turma, alunoId);
 
-  const areasFor = (id: string, turma: string, pcd?: string): BnccArea[] => {
-    // Educação Infantil tem prioridade absoluta: sempre usar os Campos de
-    // Experiência da BNCC Infantil, mesmo quando há currículo municipal
-    // configurado (currículos costumam ser do Ensino Fundamental).
-    if (isEiAluno(turma, id)) {
-      const base = EI_CAMPOS_EXPERIENCIA;
-      if (pcd) return [...base, { area: "Inclusão (PEI)", comps: BNCC_INCLUSAO }];
-      return base;
-    }
-    const curriculoDaTurma = curriculoParaTurma(turma);
-    // Quando há currículo municipal ativo, agrupa as habilidades por disciplina
-    // e usa como competências no modal — substituindo a lista BNCC hardcoded.
-    if (curriculoDaTurma && Array.isArray(curriculoDaTurma.habilidades) && curriculoDaTurma.habilidades.length > 0) {
-      const turmaAtual = turmaByName(turma);
-      const alvoAno = yearOverride[id] || formatTurmaGrade(turmaAtual?.grade) || turmaAtual?.grade || turma;
-      const habFiltradas = curriculoDaTurma.habilidades.filter((h) => matchAnoCurriculo(alvoAno, h.ano));
-      const habs = habFiltradas.length > 0 ? habFiltradas : curriculoDaTurma.habilidades;
-      const porDisc: Record<string, string[]> = {};
-      habs.forEach((h) => {
-        const disc = h.disciplina || "Geral";
-        if (!porDisc[disc]) porDisc[disc] = [];
-        const label = h.codigo ? `[${h.codigo}] ${h.descricao}` : h.descricao;
-        if (porDisc[disc].length < 12) porDisc[disc].push(label);
-      });
-      const base: BnccArea[] = Object.entries(porDisc).map(([area, comps]) => ({ area, comps }));
-      if (pcd) return [...base, { area: "Inclusão (PEI)", comps: BNCC_INCLUSAO }];
-      return base;
-    }
-    // Fallback: BNCC hardcoded por ano do Ensino Fundamental.
-    const base = bnccAreasFor(yearForAluno(id, turma));
-    if (pcd) return [...base, { area: "Inclusão (PEI)", comps: BNCC_INCLUSAO }];
-    return base;
-  };
+  const areasFor = (id: string, turma: string, pcd?: string): BnccArea[] =>
+    areasDoAluno(dadosParecer, id, turma, pcd);
   const competKeysFor = (id: string, turma: string, pcd?: string) => {
     const out: string[] = [];
     areasFor(id, turma, pcd).forEach((a, i) => a.comps.forEach((_c, j) => out.push(`${i}.${j}`)));

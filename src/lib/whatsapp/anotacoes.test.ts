@@ -69,6 +69,8 @@ describe("anotações do celular na ficha do aluno", () => {
   });
   it("pedido de atividade não é anotação", () => {
     expect(ehPedido({ pedido: "atividade" })).toBe(true);
+    expect(ehPedido({ pedido: "video" })).toBe(true);
+    expect(ehPedido({ pedido: "parecer" })).toBe(true);
     expect(ehPedido({ origem: "whatsapp" })).toBe(false);
     expect(ehPedido(null)).toBe(false);
   });

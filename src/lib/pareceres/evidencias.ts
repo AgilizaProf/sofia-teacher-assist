@@ -54,25 +54,39 @@ export function lerResultados(dados: unknown): ResultadoProva[] {
       acertos: Number(r.acertos) || 0,
       total: Number(r.total) || 0,
       data: typeof r.data === "string" ? r.data : undefined,
-      hab: r.hab && typeof r.hab === "object" ? (r.hab as Record<string, [number, number]>) : undefined,
+      hab:
+        r.hab && typeof r.hab === "object"
+          ? (r.hab as Record<string, [number, number]>)
+          : undefined,
     }))
     .filter((r) => r.aluno && r.total > 0 && !/^sem nome/i.test(r.aluno));
 }
 
 /** Provas deste aluno: mesmo nome e, quando as duas têm turma, a mesma turma. */
-export function provasDoAluno(todas: ResultadoProva[], nome: string, turma?: string): ResultadoProva[] {
+export function provasDoAluno(
+  todas: ResultadoProva[],
+  nome: string,
+  turma?: string,
+): ResultadoProva[] {
   const n = chave(nome);
   const t = chaveTurma(turma);
   return todas.filter((r) => chave(r.aluno) === n && (!t || !r.turma || chaveTurma(r.turma) === t));
 }
 
 const AREA_DO_CODIGO: Record<string, AreaProva> = {
-  LP: "lp", MA: "ma", CI: "ci", HI: "hu", GE: "hu", AR: "ar", EF: "ef", LI: "li",
+  LP: "lp",
+  MA: "ma",
+  CI: "ci",
+  HI: "hu",
+  GE: "hu",
+  AR: "ar",
+  EF: "ef",
+  LI: "li",
 };
 
 export function areaDoCodigo(codigo: string): AreaProva | null {
   const m = /^EF\d{2}([A-Z]{2})\d{2}$/.exec(codigo);
-  return m ? AREA_DO_CODIGO[m[1]] ?? null : null;
+  return m ? (AREA_DO_CODIGO[m[1]] ?? null) : null;
 }
 
 /** A área da rubrica (pelo nome) corresponde a qual matéria das provas. */
@@ -110,7 +124,9 @@ export function somarProvas(provas: ResultadoProva[]) {
 }
 
 /** Sugestão para a rubrica a partir do acerto (só com pelo menos 3 questões). */
-export function statusPelaProva(o: { a: number; n: number } | undefined): "co" | "ed" | "na" | null {
+export function statusPelaProva(
+  o: { a: number; n: number } | undefined,
+): "co" | "ed" | "na" | null {
   if (!o || o.n < 3) return null;
   const p = o.a / o.n;
   return p >= 0.7 ? "co" : p >= 0.4 ? "ed" : "na";
@@ -121,7 +137,10 @@ export function textoProvas(provas: ResultadoProva[]): string {
   const { porHab } = somarProvas(provas);
   const linhas = provas
     .slice(0, 6)
-    .map((p) => `  - ${p.titulo || "Prova"}${p.data ? ` (${p.data.split(/[ ,]/)[0]})` : ""}: ${p.acertos} de ${p.total} acertos`);
+    .map(
+      (p) =>
+        `  - ${p.titulo || "Prova"}${p.data ? ` (${p.data.split(/[ ,]/)[0]})` : ""}: ${p.acertos} de ${p.total} acertos`,
+    );
   const habs = Object.entries(porHab)
     .filter(([, o]) => o.n >= 2)
     .sort((x, y) => x[1].a / x[1].n - y[1].a / y[1].n)
@@ -130,20 +149,28 @@ export function textoProvas(provas: ResultadoProva[]): string {
   return [
     "Provas corrigidas (Questões)",
     ...linhas,
-    habs.length ? `  Acertos por habilidade (das mais difíceis para as mais fáceis): ${habs.join("; ")}` : "",
+    habs.length
+      ? `  Acertos por habilidade (das mais difíceis para as mais fáceis): ${habs.join("; ")}`
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
 }
 
 /** Últimos registros do diário de bordo da turma (ou que citam o aluno). */
-export function textoDiario(entradas: EntradaDiario[], turma: string, nome: string, ids: string[] = []): string {
+export function textoDiario(
+  entradas: EntradaDiario[],
+  turma: string,
+  nome: string,
+  ids: string[] = [],
+): string {
   if (!Array.isArray(entradas) || !entradas.length) return "";
   const t = chaveTurma(turma);
   const primeiro = chave(nome).split(" ")[0];
   const doAluno = (e: EntradaDiario) =>
     (e.alunoIds ?? []).some((id) => ids.includes(id)) ||
-    (primeiro.length > 2 && new RegExp(`\\b${primeiro}\\b`).test(chave(`${e.title ?? ""} ${e.text ?? ""}`)));
+    (primeiro.length > 2 &&
+      new RegExp(`\\b${primeiro}\\b`).test(chave(`${e.title ?? ""} ${e.text ?? ""}`)));
   const escolhidas = entradas
     .filter((e) => doAluno(e) || (t && e.turma && chaveTurma(e.turma) === t))
     .filter((e) => (e.text ?? e.title ?? "").trim())
@@ -153,7 +180,12 @@ export function textoDiario(entradas: EntradaDiario[], turma: string, nome: stri
     "Diário de bordo da turma (aulas recentes)",
     ...escolhidas.map(
       (e) =>
-        `  - ${[e.date, e.title, (e.text ?? "").slice(0, 240), e.tags?.length ? `(${e.tags.join(", ")})` : ""]
+        `  - ${[
+          e.date,
+          e.title,
+          (e.text ?? "").slice(0, 240),
+          e.tags?.length ? `(${e.tags.join(", ")})` : "",
+        ]
           .filter(Boolean)
           .join(" · ")}${doAluno(e) ? " [cita o aluno]" : ""}`,
     ),

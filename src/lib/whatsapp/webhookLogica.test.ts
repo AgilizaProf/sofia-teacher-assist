@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { quebrarLinhas, textoParaPdf } from "../../../supabase/functions/_shared/texto-pdf";
 import {
+  pedeParecer,
+  respostaParecerPoucosRegistros,
+  legendaDoParecer,
+  MINIMO_DE_REGISTROS,
   alunoCitado,
   assinaturaConfere,
   chaveTelefone,
@@ -642,5 +647,39 @@ describe("WhatsApp: vídeos com link que expira", () => {
     expect(t).toContain("https://x/y");
     expect(t).toContain("24 horas");
     expect(respostaVideoSemPro("Ana")).toContain("plano PRO");
+  });
+});
+
+describe("parecer pelo WhatsApp", () => {
+  it("reconhece o pedido de parecer ou relatório", () => {
+    expect(pedeParecer("Sofia, manda o parecer do João")).toBe(true);
+    expect(pedeParecer("pode gerar o relatório da Maria?")).toBe(true);
+    expect(pedeParecer("quero o parecer da Ana em PDF")).toBe(true);
+    // Anotação que só cita a palavra não é pedido.
+    expect(pedeParecer("Hoje a Ana leu o relatório da feira com a turma")).toBe(false);
+    expect(pedeParecer("O João fez a atividade de frações")).toBe(false);
+  });
+
+  it("a legenda do PDF diz que o parecer ficou em Pareceres", () => {
+    expect(legendaDoParecer("João Silva", 6, 16)).toContain("ficou guardado em Pareceres");
+    expect(legendaDoParecer("João Silva", 6, 16, false)).not.toContain("Pareceres");
+    expect(legendaDoParecer("João Silva", 6, 16)).toContain("Usou 16 créditos");
+  });
+
+  it("com poucos registros, pede mais informações e não promete o parecer", () => {
+    const t = respostaParecerPoucosRegistros("João Silva", 3, "Ana Paula", 0);
+    expect(t).toContain(`pelo menos ${MINIMO_DE_REGISTROS} informações`);
+    expect(t).toContain("tenho só 3 informações registradas sobre João");
+    expect(t).toContain("mais 2 anotações");
+    expect(respostaParecerPoucosRegistros("Bia", 0)).toContain(
+      "nenhuma informação registrada sobre Bia",
+    );
+    expect(respostaParecerPoucosRegistros("Bia", 4)).toContain("mais 1 anotação ");
+  });
+
+  it("deixa o texto pronto para a fonte do PDF e quebra as linhas", () => {
+    expect(textoParaPdf("“Ótimo” — avanço… 💛")).toBe('"Ótimo" - avanço...');
+    const linhas = quebrarLinhas("um dois três quatro cinco", (l) => l.length <= 9);
+    expect(linhas).toEqual(["um dois", "três", "quatro", "cinco"]);
   });
 });

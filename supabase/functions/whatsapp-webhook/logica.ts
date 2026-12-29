@@ -1082,3 +1082,75 @@ export function respostaVideoSemPro(nome?: string | null, vez = 0): string {
 export function respostaVideoNaoAchei(nome?: string | null, vez = 0): string {
   return `${saudacao(nome, vez)}Não achei um vídeo sobre esse assunto. Me diga o tema com outras palavras (por exemplo: "vídeo de frações" ou "vídeo do ciclo da água") ou veja todos no app, em Vídeos, por ano e disciplina.`;
 }
+
+// ── Parecer pelo WhatsApp ──────────────────────────────────────────────────
+// "Sofia, manda o parecer do João": o app faz o parecer (a mesma montagem da
+// tela de Pareceres, com os mesmos dados, a mesma função e a mesma cobrança),
+// guarda em Pareceres e o WhatsApp entrega o PDF no modelo do app. Com menos
+// de MINIMO_DE_REGISTROS informações escritas sobre o aluno, não gera: pede
+// mais informações (para a Sofia não inventar).
+
+export const MINIMO_DE_REGISTROS = 5;
+
+/** A mensagem pede um parecer ou relatório de aluno? */
+export function pedeParecer(texto: string): boolean {
+  const t = semAcento(texto);
+  if (!/\b(parecer|pareceres|relatorio|relatorios)\b/.test(t)) return false;
+  return /\b(mand[ae]r?|me (envia|envie|manda)|envi[ae]r?|ger[ae]r?|faz|faca|fazer|quero|queria|preciso|pode|poderia|prepar[ae]r?|pdf)\b/.test(
+    t,
+  );
+}
+
+const doAluno = (nome: string) => primeiroNome(nome) || nome;
+
+/** Pediu parecer sem dizer de qual aluno (ou com um nome que não está na lista). */
+export function respostaParecerSemAluno(nome?: string | null, vez = 0): string {
+  return `${saudacao(nome, vez)}De qual aluno é o parecer? Me mande o nome como está no app, por exemplo: "parecer do João Silva".`;
+}
+
+/** Dois alunos com o mesmo primeiro nome. */
+export function respostaParecerQualAluno(alunoNome: string, nome?: string | null, vez = 0): string {
+  return `${saudacao(nome, vez)}Tenho mais de um aluno com o nome ${doAluno(alunoNome)}. Me mande o nome e o sobrenome, por exemplo: "parecer do ${doAluno(alunoNome)} Silva".`;
+}
+
+/** Menos registros que o mínimo: não gera, pede mais informações. */
+export function respostaParecerPoucosRegistros(
+  alunoNome: string,
+  quantos: number,
+  nome?: string | null,
+  vez = 0,
+): string {
+  const tem =
+    quantos === 0
+      ? `ainda não tenho nenhuma informação registrada sobre ${doAluno(alunoNome)}`
+      : `tenho só ${quantos} ${quantos === 1 ? "informação registrada" : "informações registradas"} sobre ${doAluno(alunoNome)}`;
+  const faltam = MINIMO_DE_REGISTROS - quantos;
+  return `${saudacao(nome, vez)}Para fazer o parecer, preciso de pelo menos ${MINIMO_DE_REGISTROS} informações sobre o aluno, e ${tem}. Me mande mais ${faltam} ${faltam === 1 ? "anotação" : "anotações"} sobre ${doAluno(alunoNome)} (como participa, o que já consegue, como se relaciona, a família) e depois me peça o parecer de novo. Assim eu não invento nada.`;
+}
+
+/** Aviso enquanto o parecer é escrito (leva alguns segundos). */
+export function respostaParecerPreparando(
+  alunoNome: string,
+  nome?: string | null,
+  vez = 0,
+): string {
+  return `${saudacao(nome, vez)}Estou escrevendo o parecer de ${doAluno(alunoNome)} com o que você registrou. Em instantes o PDF chega aqui.`;
+}
+
+/** Legenda do PDF. */
+export function legendaDoParecer(
+  alunoNome: string,
+  quantos: number,
+  custo: number,
+  guardado = true,
+): string {
+  return `Parecer de ${alunoNome}, feito com ${quantos} ${quantos === 1 ? "informação registrada" : "informações registradas"}. Usou ${custo} créditos, como no app. ${guardado ? "Ele também ficou guardado em Pareceres, no app, para você revisar e editar antes de entregar à família." : "Revise antes de entregar à família."}`;
+}
+
+export function respostaParecerSemCredito(nome?: string | null, vez = 0): string {
+  return `${saudacao(nome, vez)}Seus créditos não são suficientes para um parecer agora. Veja o seu saldo no app e depois me peça de novo.`;
+}
+
+export function respostaParecerFalhou(alunoNome: string, nome?: string | null, vez = 0): string {
+  return `${saudacao(nome, vez)}Não consegui fazer o parecer de ${doAluno(alunoNome)} agora e nenhum crédito foi usado. Tente de novo em alguns minutos ou faça pelo app, em Pareceres.`;
+}

@@ -1,9 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { areaDaRubrica, lerResultados, provasDoAluno, somarProvas, statusPelaProva, textoDiario, textoProvas } from "./evidencias";
+import {
+  areaDaRubrica,
+  lerResultados,
+  provasDoAluno,
+  somarProvas,
+  statusPelaProva,
+  textoDiario,
+  textoProvas,
+} from "./evidencias";
 
 const dados = {
   resultados: [
-    { aluno: "Ana Souza", turma: "5º ano A", titulo: "Simulado 1", acertos: 7, total: 10, hab: { EF05MA01: [3, 4], EF05LP02: [1, 3] } },
+    {
+      aluno: "Ana Souza",
+      turma: "5º ano A",
+      titulo: "Simulado 1",
+      acertos: 7,
+      total: 10,
+      hab: { EF05MA01: [3, 4], EF05LP02: [1, 3] },
+    },
     { aluno: "Ana Souza", turma: "4º ano B", titulo: "Outra turma", acertos: 1, total: 10 },
     { aluno: "Sem nome 1", acertos: 2, total: 10 },
   ],
@@ -26,7 +41,10 @@ describe("evidências do parecer", () => {
   it("monta os textos de provas e diário", () => {
     expect(textoProvas(lerResultados(dados).slice(0, 1))).toContain("Simulado 1: 7 de 10 acertos");
     const d = textoDiario(
-      [{ date: "18/11", text: "Ana ajudou os colegas na roda.", turma: "3º ano" }, { text: "Turma agitada.", turma: "5º ano A" }],
+      [
+        { date: "18/11", text: "Ana ajudou os colegas na roda.", turma: "3º ano" },
+        { text: "Turma agitada.", turma: "5º ano A" },
+      ],
       "5º ano A",
       "Ana Souza",
     );

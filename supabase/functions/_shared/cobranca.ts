@@ -48,7 +48,11 @@ export function respostaSemLogin(cors: Record<string, string> = corsHeaders): Re
 export function descricaoCobranca(body: unknown, padrao: string): string {
   const d = (body as { descricaoCobranca?: unknown } | null)?.descricaoCobranca;
   if (typeof d !== "string") return padrao;
-  const limpa = d.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+  const limpa = d
+    .replace(/[\u0000-\u001f\u007f<>]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 140);
   return limpa || padrao;
 }
 
@@ -56,7 +60,11 @@ export function descricaoCobranca(body: unknown, padrao: string): string {
  * Desconta os créditos depois de uma geração bem-sucedida. Nunca lança: uma
  * falha aqui fica no log e não apaga o documento que a professora já recebeu.
  */
-export async function cobrarCreditos(userId: string, custo: number, descricao: string): Promise<void> {
+export async function cobrarCreditos(
+  userId: string,
+  custo: number,
+  descricao: string,
+): Promise<void> {
   if (!userId || !(custo > 0)) return;
   try {
     const { error } = await admin.rpc("consumir_creditos", {
@@ -64,8 +72,23 @@ export async function cobrarCreditos(userId: string, custo: number, descricao: s
       _quantidade: custo,
       _descricao: descricao,
     });
-    if (error) console.error("[cobranca] consumir_creditos falhou", { userId, custo, erro: error.message });
+    if (error)
+      console.error("[cobranca] consumir_creditos falhou", { userId, custo, erro: error.message });
   } catch (e) {
     console.error("[cobranca] consumir_creditos falhou", { userId, custo, erro: String(e) });
   }
+}
+
+/**
+ * Chamada feita por outra função do servidor (ex.: o WhatsApp da Sofia) em nome
+ * da professora: vem com a chave de serviço no Authorization e o id dela em
+ * x-sofia-usuario. Só quem tem a chave de serviço (as próprias funções) passa.
+ * A cobrança de créditos é a mesma de quando ela gera pelo app.
+ */
+export function usuarioDaChamadaInterna(req: Request): string | null {
+  const chave = SERVICE_KEY ?? "";
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const id = req.headers.get("x-sofia-usuario") ?? "";
+  if (!chave || token !== chave) return null;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : null;
 }
