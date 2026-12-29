@@ -636,8 +636,9 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       return;
     }
     await responder(m.numeroId, m.de, respostaParecerPreparando(aluno.nome, nome, vez));
-    // Formato padrão do app (estruturado em tópicos).
-    const formato = "topicos";
+    // Texto corrido (opção "texto corrido" da tela de Pareceres): parágrafos
+    // contínuos, com as informações dentro do texto, sem tópicos.
+    const formato = "texto";
     const pedido = montarPedidoDoParecer(dados, aluno, formato);
     const feito = await gerarParecer(userId, pedido.body);
     if (!feito.ok) {

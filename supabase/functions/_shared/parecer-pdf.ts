@@ -29,6 +29,7 @@ export type ParecerEstruturado = {
   desafios?: string[];
   encaminhamentos?: string[];
   comunicacao_familias?: string;
+  formato?: "topicos" | "texto";
 };
 
 export type IdentificacaoDoParecer = {
@@ -212,7 +213,8 @@ export async function pdfDoParecer(
   }
 
   secao("Parecer descritivo");
-  if (p.texto && !p.pedagogico && !p.resumo) {
+  // Texto corrido: só os parágrafos, justificados (como o app imprime).
+  if ((p.formato === "texto" && p.texto) || (p.texto && !p.pedagogico && !p.resumo)) {
     for (const par of p.texto
       .split(/\n+/)
       .map((x) => x.trim())
