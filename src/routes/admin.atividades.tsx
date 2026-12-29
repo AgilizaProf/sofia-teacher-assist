@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
+import { comNota, semInternasEventos, useInternas } from "@/lib/admin/contasInternas";
 
 export const Route = createFileRoute("/admin/atividades")({ component: ActPage });
 
@@ -81,16 +82,24 @@ function labelForEvent(ev: string): string {
 
 function ActPage() {
   const [events, setEvents] = useState<Ev[]>([]);
+  // O que as contas internas e de teste fazem não entra nesta tela.
+  const internas = useInternas();
 
   useEffect(() => {
+    if (!internas) return;
     const load = async () => {
-      const { data } = await supabase.from("activity_events").select("id,user_id,event_type,route,created_at").order("created_at",{ascending:false}).limit(150);
+      const { data } = await semInternasEventos(
+        supabase.from("activity_events").select("id,user_id,event_type,route,created_at"),
+        internas.ids,
+      )
+        .order("created_at", { ascending: false })
+        .limit(150);
       setEvents((data ?? []) as Ev[]);
     };
     load();
     const ch = supabase.channel("act-watch").on("postgres_changes",{event:"INSERT",schema:"public",table:"activity_events"}, load).subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, []);
+  }, [internas]);
 
   const counts: Record<string, number> = {};
   events.forEach(e => { counts[e.event_type] = (counts[e.event_type] ?? 0) + 1; });
@@ -98,7 +107,13 @@ function ActPage() {
   const max = Math.max(1, ...top.map(([,v]) => v));
 
   return (
-    <AdminLayout title="O que está acontecendo agora" subtitle="Lista em tempo real das ações que as pessoas estão fazendo no app">
+    <AdminLayout
+      title="O que está acontecendo agora"
+      subtitle={comNota(
+        "Lista em tempo real das ações que as pessoas estão fazendo no app",
+        internas,
+      )}
+    >
       <div className="ad-card">
         <h3>Funções mais usadas pelos usuários</h3>
         {top.length === 0 ? (

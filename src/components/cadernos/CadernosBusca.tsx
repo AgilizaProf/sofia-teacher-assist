@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { VideosNoChat } from "@/components/videos/VideosNoChat";
+import { listarVideos, type Video } from "@/lib/videos/catalogo";
 import { toast } from "sonner";
 import {
   abrirPdf,
@@ -88,6 +90,19 @@ export function CadernosBusca() {
   const [comp, setComp] = useState("");
   const [limite, setLimite] = useState(PASSO);
   const [abrindo, setAbrindo] = useState<string | null>(null);
+  // Vídeos do mesmo conteúdo, mostrados acima das fichas.
+  const [videos, setVideos] = useState<Video[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    listarVideos()
+      .then((v) => vivo && setVideos(v))
+      .catch(() => {
+        /* sem vídeos: a caixa não aparece */
+      });
+    return () => {
+      vivo = false;
+    };
+  }, []);
 
   useEffect(() => {
     let vivo = true;
@@ -163,6 +178,17 @@ export function CadernosBusca() {
       )}
       {!cat && !erro && (q || ano || comp) && <p className="cb-res">Carregando os cadernos…</p>}
 
+      {(q.trim() || ano || comp) && videos.length > 0 && (
+        <VideosNoChat
+          key={`${q}|${ano}|${comp}`}
+          pedido={q}
+          videos={videos}
+          ano={ano || undefined}
+          disciplina={comp || undefined}
+          naPagina
+        />
+      )}
+
       {res && res.atividades.length === 0 && (
         <div className="cb-vazio">
           Nada encontrado para <b>{q || [ano, comp].filter(Boolean).join(" · ")}</b>. Tente outra
@@ -217,11 +243,13 @@ function CartaoAtividade(props: {
 }) {
   const { a, cat, abrindo, onAbrir } = props;
   const local =
-    a.componente === "Jogos"
-      ? `Caderno de Jogos · Jogo ${String(a.n).padStart(2, "0")}`
-      : a.etapa === "infantil"
-        ? `Educação Infantil${a.tema ? ` · ${a.tema}` : ""}`
-        : `${a.componente} · ${a.ano} · Ficha ${String(a.n).padStart(2, "0")}${a.tema ? ` · ${a.tema}` : ""}`;
+    a.jogo && a.codigo
+      ? `${a.caderno} · Atividades ${a.codigo}${a.tema ? ` · ${a.tema}` : ""}`
+      : a.jogo
+        ? `${a.caderno ?? "Caderno de Jogos"} · Jogo ${String(a.n).padStart(2, "0")}`
+        : a.etapa === "infantil"
+          ? `Educação Infantil${a.tema ? ` · ${a.tema}` : ""}`
+          : `${a.componente} · ${a.ano} · Ficha ${String(a.n).padStart(2, "0")}${a.tema ? ` · ${a.tema}` : ""}`;
   const desc = a.habilidades[0] ? cat.bncc[a.habilidades[0]] : "";
   const juntaveis = fichasDasAtividades([a]);
   const [juntando, setJuntando] = useState(false);
@@ -233,6 +261,7 @@ function CartaoAtividade(props: {
       await imprimirVariasFichas(juntaveis, (n, total) =>
         setProgresso(`Preparando ${n} de ${total}…`),
       );
+      toast.success("As fichas abriram juntas numa aba nova. Use o botão de imprimir do PDF.");
     } catch {
       toast.error("Não consegui juntar as fichas agora. Tente de novo em instantes.");
     } finally {

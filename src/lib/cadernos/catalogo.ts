@@ -49,8 +49,10 @@ export type FichaCatalogo = {
   p: number | null;
   /** Quantas páginas a ficha ocupa, quando é mais de uma. */
   np?: number;
-  /** Tema (Temas do ano, Educação Infantil). */
+  /** Tema (Temas do ano, Educação Infantil) ou seção do caderno de jogos. */
   tema?: string;
+  /** Números das atividades no caderno de jogos ("001–003", "C01–C03"). */
+  c?: string;
 };
 
 export type CadernoCatalogo = {
@@ -60,6 +62,8 @@ export type CadernoCatalogo = {
   ano: string;
   tipo: TipoCaderno;
   tema?: string;
+  /** Nome do caderno de jogos ("Caderno de Caça-palavras"). */
+  titulo?: string;
   paginas: number | null;
   tamanho: number;
   fichas: FichaCatalogo[];
@@ -85,7 +89,7 @@ export function carregarCatalogo(): Promise<Catalogo> {
 
 /** Nome do caderno para mostrar: "Matemática · 3º ano · Fixação". */
 export function nomeCaderno(c: CadernoCatalogo): string {
-  if (c.tipo === "jogos") return "Caderno de Jogos";
+  if (c.tipo === "jogos") return c.titulo ?? "Caderno de Jogos";
   if (c.etapa === "infantil")
     return c.tema ? `Educação Infantil · ${c.tema}` : "Educação Infantil · Atividades";
   return `${c.componente} · ${c.ano} · ${NOME_TIPO[c.tipo]}`;
@@ -116,7 +120,16 @@ export type Atividade = {
   tema?: string;
   habilidades: string[];
   pdfs: PdfDaFicha[];
+  /** Vem de um caderno de jogos (vale para o 1º ao 5º ano). */
+  jogo: boolean;
+  /** Nome do caderno de jogos, para mostrar e para a busca. */
+  caderno?: string;
+  /** Números das atividades no caderno de jogos ("001–003"). */
+  codigo?: string;
 };
+
+/** Cadernos de jogos e passatempos servem a todos os anos do 1º ao 5º. */
+export const TODOS_OS_ANOS = "1º ao 5º ano";
 
 function chaveGrupo(c: CadernoCatalogo): string {
   if (c.etapa === "infantil" || c.tipo === "jogos") return c.arquivo;
@@ -143,6 +156,9 @@ export function atividadesDoCatalogo(cat: Catalogo): Atividade[] {
           tema: f.tema ?? c.tema,
           habilidades: [],
           pdfs: [],
+          jogo: c.tipo === "jogos",
+          caderno: c.tipo === "jogos" ? nomeCaderno(c) : undefined,
+          codigo: f.c,
         };
         mapa.set(chave, a);
       }
@@ -305,10 +321,10 @@ export function buscarNoCatalogo(
   }
   const palavras = resto.split(/[^a-z0-9]+/).filter((p) => p.length > 1 && !PALAVRAS_VAZIAS.has(p));
 
-  const passaFiltro = (etapa: EtapaFolha, a: string, comp: string) => {
+  const passaFiltro = (etapa: EtapaFolha, a: string, comp: string, jogo: boolean) => {
     if (filtros.etapa && etapa !== filtros.etapa) return false;
-    if (ano && a !== ano && !(ano !== "Educação Infantil" && comp === "Jogos")) return false;
-    if (componente && comp !== componente) return false;
+    if (ano && a !== ano && !(ano !== "Educação Infantil" && a === TODOS_OS_ANOS)) return false;
+    if (componente && comp !== componente && !(componente === "Jogos" && jogo)) return false;
     return true;
   };
 
@@ -316,7 +332,7 @@ export function buscarNoCatalogo(
 
   const atividades: Array<{ a: Atividade; pontos: number }> = [];
   for (const a of atividadesDoCatalogo(cat)) {
-    if (!passaFiltro(a.etapa, a.ano, a.componente)) continue;
+    if (!passaFiltro(a.etapa, a.ano, a.componente, a.jogo)) continue;
     let pontos = 0;
     if (codigos.length) {
       const bate = a.habilidades.filter((h) => codigos.includes(h)).length;
@@ -327,10 +343,12 @@ export function buscarNoCatalogo(
       const tit = raizes(a.titulo);
       const tema = raizes(a.tema ?? "");
       const desc = raizes(a.habilidades.map((h) => cat.bncc[h] ?? "").join(" "));
+      const cad = raizes(a.caderno ?? "");
       let todas = true;
       for (const t of termos) {
         if (temTermo(tit, t)) pontos += 5;
         else if (temTermo(tema, t)) pontos += 3;
+        else if (temTermo(cad, t)) pontos += 2;
         else if (temTermo(desc, t)) pontos += 1;
         else {
           todas = false;
@@ -345,9 +363,10 @@ export function buscarNoCatalogo(
   atividades.sort(
     (x, y) =>
       y.pontos - x.pontos ||
-      Number(x.a.componente === "Jogos") - Number(y.a.componente === "Jogos") ||
+      Number(x.a.jogo) - Number(y.a.jogo) ||
       x.a.ano.localeCompare(y.a.ano) ||
       x.a.componente.localeCompare(y.a.componente) ||
+      (x.a.caderno ?? "").localeCompare(y.a.caderno ?? "") ||
       x.a.n - y.a.n,
   );
 
@@ -355,10 +374,12 @@ export function buscarNoCatalogo(
   // algum caderno tem fichas encontradas.
   const comFicha = new Set(atividades.flatMap((x) => x.a.pdfs.map((p) => p.arquivo)));
   const cadernos = cat.cadernos.filter((c) => {
-    if (!passaFiltro(c.etapa, c.ano, c.componente)) return false;
+    if (!passaFiltro(c.etapa, c.ano, c.componente, c.tipo === "jogos")) return false;
     if (comFicha.has(c.arquivo)) return true;
     if (!codigos.length && !termos.length) return !!(ano || componente);
     if (c.tema && termos.length && termos.every((t) => temTermo(raizes(c.tema ?? ""), t)))
+      return true;
+    if (c.titulo && termos.length && termos.every((t) => temTermo(raizes(c.titulo ?? ""), t)))
       return true;
     return false;
   });
@@ -376,7 +397,7 @@ export function buscarNoCatalogo(
 // prontas que combinam. Não usa IA.
 
 const PEDE_ATIVIDADE =
-  /atividade|exerc[ií]cio|ficha|folh(a|inha)|tarefa|imprim|caderno|li[çc][ãa]o de casa/i;
+  /atividade|exerc[ií]cio|ficha|folh(a|inha)|tarefa|imprim|caderno|li[çc][ãa]o de casa|ca[çc]a[- ]?palavras?|cruzadinha|palavras? embaralhada|complete a palavra|banco de s[ií]labas|c[óo]digo secreto|labirinto de palavras|ligue e escreva|sudoku|ca[çc]a[- ]?n[úu]meros|pir[âa]mide de n[úu]meros|passatempo/i;
 
 const PALAVRAS_DE_PEDIDO = new Set([
   "crie",
@@ -498,22 +519,32 @@ export function sugerirParaConversa(cat: Catalogo, texto: string, max = 4): Ativ
 
   const achadas: Array<{ a: Atividade; pontos: number }> = [];
   for (const a of atividadesDoCatalogo(cat)) {
-    if (ano && a.ano !== ano) continue;
+    // Os cadernos de jogos valem para qualquer ano do 1º ao 5º.
+    // Com o ano no pedido, o jogo só entra quando a professora pede o jogo (abaixo).
+    const jogoDeTodos = ano !== "Educação Infantil" && a.ano === TODOS_OS_ANOS;
+    if (ano && a.ano !== ano && !jogoDeTodos) continue;
     if (componente && a.componente !== componente) continue;
     let pontos = 0;
     pontos += 10 * a.habilidades.filter((h) => codigos.includes(h)).length;
     const tit = raizes(a.titulo);
     const tema = raizes(a.tema ?? "");
+    // "caça-palavras", "cruzadinha", "sudoku": o nome do caderno de jogos conta.
+    const cad = a.jogo ? raizes((a.caderno ?? "").replace(/^Caderno de /i, "")) : [];
+    let pediuOJogo = false;
     for (const t of termos) {
       if (temTermo(tit, t)) pontos += 5;
-      else if (temTermo(tema, t)) pontos += 3;
+      else if (temTermo(cad, t)) {
+        pontos += 4;
+        pediuOJogo = true;
+      } else if (temTermo(tema, t)) pontos += 3;
     }
+    if (ano && a.ano !== ano && !pediuOJogo) continue;
     if (pontos > 0) achadas.push({ a, pontos });
   }
   achadas.sort(
     (x, y) =>
       y.pontos - x.pontos ||
-      Number(x.a.componente === "Jogos") - Number(y.a.componente === "Jogos") ||
+      Number(x.a.jogo) - Number(y.a.jogo) ||
       x.a.ano.localeCompare(y.a.ano) ||
       x.a.n - y.a.n,
   );
@@ -537,7 +568,7 @@ export function sugestoesDaConversa(
   const termos = raizes(prontas[0].titulo).filter((t) => t.length > 3 && !PALAVRAS_VAZIAS.has(t));
   const achadas: Array<{ a: Atividade; pontos: number }> = [];
   for (const a of atividadesDoCatalogo(cat)) {
-    if (jaTem.has(a.chave) || a.componente === "Jogos") continue;
+    if (jaTem.has(a.chave) || a.jogo) continue;
     let pontos = 10 * a.habilidades.filter((h) => codigos.has(h)).length;
     if (grupos.has(`${a.ano}|${a.componente}`)) {
       const desc = raizes(a.habilidades.map((h) => cat.bncc[h] ?? "").join(" "));
@@ -584,7 +615,7 @@ export function atividadesParaPlano(
     });
   }
   return atividadesDoCatalogo(cat).filter((a) => {
-    if (a.etapa !== busca.etapa || a.componente === "Jogos") return false;
+    if (a.etapa !== busca.etapa || a.jogo) return false;
     if (busca.etapa === "fund1" && anoNum && !a.ano.startsWith(`${anoNum}º`)) return false;
     if (habs.length) return a.habilidades.some((h) => habs.includes(h));
     if (comps.length && !comps.includes(norm(a.componente))) return false;
@@ -684,7 +715,12 @@ export async function urlDeVariasFichas(
   return url;
 }
 
-/** Abre as fichas juntas numa aba nova, já chamando a impressão quando o navegador deixa. */
+/**
+ * Abre as fichas juntas num PDF só, numa aba nova. A professora imprime pelo
+ * botão de imprimir do próprio PDF. Não chamamos a impressão sozinhos: o
+ * navegador ainda estava carregando o PDF e imprimia só parte das folhas
+ * (a de conceito, por exemplo, ficava de fora).
+ */
 export async function imprimirVariasFichas(
   fichas: FichaParaJuntar[],
   aoAvancar?: (prontas: number, total: number) => void,
@@ -697,16 +733,8 @@ export async function imprimirVariasFichas(
         '<p style="font-family:sans-serif;font-size:18px;padding:32px">Preparando as fichas para imprimir. Aguarde um instante…</p>';
     }
     const url = await urlDeVariasFichas(fichas, aoAvancar);
-    if (aba) {
-      aba.location.href = url;
-      setTimeout(() => {
-        try {
-          aba.print();
-        } catch {
-          // Alguns navegadores não deixam: a professora usa o botão de imprimir do PDF.
-        }
-      }, 1800);
-    } else window.location.href = url;
+    if (aba) aba.location.href = url;
+    else window.location.href = url;
   } catch (e) {
     aba?.close();
     throw e;

@@ -5,11 +5,14 @@ import {
   SofiaChatError,
   callGateway,
   cobrarMensagemChat,
+  espacoEmBrancoDesgovernado,
   finalizeSofiaChat,
   parseChatInput,
   prepareSofiaChat,
+  registrarTokensChat,
   supabaseFromRequest,
 } from "@/server/sofia-chat.server";
+import { lerUso, type UsoLido } from "@/server/usoIA";
 
 // Chat da Sofia com resposta em tempo real (o texto aparece enquanto é escrito).
 // Resposta: uma linha JSON por evento (NDJSON):
@@ -53,14 +56,24 @@ export const Route = createFileRoute("/api/sofia/chat")({
             // Texto já entregue à professora: é cobrado mesmo se a conexão
             // cair ou ela parar no meio (o que foi lido já foi usado).
             let acc = "";
+            // Grava os tokens da mensagem e cobra os créditos do custo real.
             let cobrado = false;
+            let prep: Awaited<ReturnType<typeof prepareSofiaChat>> | null = null;
+            let uso: UsoLido | null = null;
             const cobrar = async () => {
-              if (cobrado || !acc.trim()) return;
+              if (cobrado || !prep || !acc.trim()) return;
               cobrado = true;
-              await cobrarMensagemChat(supabase, userId, acc);
+              const r = await registrarTokensChat(
+                prep.usoId,
+                prep.model,
+                prep.chatMessages,
+                acc,
+                uso,
+              );
+              await cobrarMensagemChat(supabase, userId, r.custo);
             };
             try {
-              const prep = await prepareSofiaChat(supabase, userId, input);
+              prep = await prepareSofiaChat(supabase, userId, input);
               send({ type: "meta", conversationId: prep.conversationId });
               const res = await callGateway(prep.model, prep.chatMessages, true, cancel.signal);
               reader = res.body!.getReader();
@@ -86,7 +99,7 @@ export const Route = createFileRoute("/api/sofia/chat")({
               const decoder = new TextDecoder();
               let buf = "";
               let finish: string | null = null;
-              for (;;) {
+              leitura: for (;;) {
                 if (cancel.signal.aborted) throw new SofiaChatError("Resposta interrompida.", 499);
                 const { value, done } = await lerComTempoLimite();
                 if (done) break;
@@ -100,12 +113,24 @@ export const Route = createFileRoute("/api/sofia/chat")({
                   if (!payload || payload === "[DONE]") continue;
                   try {
                     const j = JSON.parse(payload);
+                    // O Gemini manda `usage` nos pedaços (sem precisar de stream_options,
+                    // que ele recusa): fica o último, que é o total.
+                    uso = lerUso(j) ?? uso;
                     const choice = j?.choices?.[0];
                     const piece: string = choice?.delta?.content ?? "";
                     if (choice?.finish_reason) finish = choice.finish_reason;
                     if (piece) {
                       acc += piece;
                       send({ type: "delta", content: piece });
+                      // O modelo às vezes "trava" alinhando tabela com espaços
+                      // até o limite de tokens (40 s esperando e custo alto
+                      // para nada). Para aí e marca a resposta como cortada.
+                      if (espacoEmBrancoDesgovernado(acc)) {
+                        console.warn("[sofia.chat] resposta parada: espaço em branco sem fim");
+                        finish = "length";
+                        r.cancel().catch(() => {});
+                        break leitura;
+                      }
                     }
                   } catch {
                     // linha parcial ou comentário: ignora

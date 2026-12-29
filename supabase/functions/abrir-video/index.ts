@@ -23,13 +23,19 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
   auth: { persistSession: false },
 });
 
-const CONTA = Deno.env.get("R2_ACCOUNT_ID") ?? "";
-const BUCKET = Deno.env.get("R2_BUCKET") ?? "";
+// Os segredos são colados à mão no painel: tira espaços, quebras de linha e
+// caracteres invisíveis que vêm junto na cópia e quebram a assinatura.
+const segredo = (nome: string) => (Deno.env.get(nome) ?? "").replace(/[^\x21-\x7e]/g, "");
+
+const CONTA = segredo("R2_ACCOUNT_ID");
+const BUCKET = segredo("R2_BUCKET");
+const CHAVE_ID = segredo("R2_ACCESS_KEY_ID");
+const CHAVE_SECRETA = segredo("R2_SECRET_ACCESS_KEY");
 const r2 =
-  CONTA && BUCKET && Deno.env.get("R2_ACCESS_KEY_ID") && Deno.env.get("R2_SECRET_ACCESS_KEY")
+  CONTA && BUCKET && CHAVE_ID && CHAVE_SECRETA
     ? new AwsClient({
-        accessKeyId: Deno.env.get("R2_ACCESS_KEY_ID")!,
-        secretAccessKey: Deno.env.get("R2_SECRET_ACCESS_KEY")!,
+        accessKeyId: CHAVE_ID,
+        secretAccessKey: CHAVE_SECRETA,
         service: "s3",
         region: "auto",
       })
@@ -125,7 +131,12 @@ Deno.serve(async (req) => {
   }
 
   if (!r2) {
-    console.error("[abrir-video] faltam os segredos do R2");
+    // Diz só o tamanho de cada segredo (nunca o valor), para achar o que veio errado.
+    const tam = (n: string) => `${n}=${(Deno.env.get(n) ?? "").length}/${segredo(n).length}`;
+    console.error(
+      "[abrir-video] faltam os segredos do R2",
+      ["R2_ACCOUNT_ID", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"].map(tam).join(" "),
+    );
     return erro(503, "Os vídeos ainda estão sendo preparados.");
   }
 

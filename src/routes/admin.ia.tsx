@@ -2,6 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
+import { comNota, semInternas, useInternas } from "@/lib/admin/contasInternas";
 
 export const Route = createFileRoute("/admin/ia")({
   beforeLoad: async () => {
@@ -47,37 +48,58 @@ function IaPage() {
   const [month, setMonth] = useState(monthKey());
   const [loading, setLoading] = useState(true);
   const [pulse, setPulse] = useState(0);
+  // As contas internas e de teste ficam fora dos números desta tela. O que elas
+  // gastaram no mês aparece à parte, para a conta da IA continuar visível.
+  const internas = useInternas();
+  const [gastoInterno, setGastoInterno] = useState({ brl: 0, pedidos: 0 });
 
   useEffect(() => {
+    if (!internas) return;
     let active = true;
     (async () => {
       setLoading(true);
-      const { data } = await supabase
-        .from("ai_usage")
-        .select("*")
-        .eq("month", month)
-        .order("created_at", { ascending: false })
-        .limit(5000);
+      const [{ data }, { data: dasInternas }] = await Promise.all([
+        semInternas(supabase.from("ai_usage").select("*").eq("month", month), internas.ids)
+          .order("created_at", { ascending: false })
+          .limit(5000),
+        internas.ids.length
+          ? supabase
+              .from("ai_usage")
+              .select("cost_brl")
+              .eq("month", month)
+              .in("user_id", internas.ids)
+              .limit(5000)
+          : Promise.resolve({ data: [] as { cost_brl: number }[] }),
+      ]);
       if (!active) return;
       setRows((data ?? []) as Row[]);
+      setGastoInterno({
+        brl: (dasInternas ?? []).reduce((s, r) => s + Number(r.cost_brl), 0),
+        pedidos: (dasInternas ?? []).length,
+      });
       setLoading(false);
     })();
     return () => { active = false; };
-  }, [month]);
+  }, [month, internas]);
 
   useEffect(() => {
-    if (month !== monthKey()) return;
+    if (month !== monthKey() || !internas) return;
+    const fora = new Set(internas.ids);
     const ch = supabase
       .channel("admin-ai-usage")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "ai_usage" }, (payload) => {
         const r = payload.new as Row;
         if (r.month !== month) return;
+        if (fora.has(r.user_id)) {
+          setGastoInterno((g) => ({ brl: g.brl + Number(r.cost_brl), pedidos: g.pedidos + 1 }));
+          return;
+        }
         setRows((prev) => [r, ...prev].slice(0, 5000));
         setPulse((p) => p + 1);
       })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, [month]);
+  }, [month, internas]);
 
   const stats = useMemo(() => {
     const totalBrl = rows.reduce((s, r) => s + Number(r.cost_brl), 0);
@@ -127,7 +149,13 @@ function IaPage() {
   }, []);
 
   return (
-    <AdminLayout title="Quanto a IA está custando" subtitle={`Atualizado em tempo real · cada pessoa pode gastar até R$ ${LIMIT_BRL.toFixed(2)} por mês`}>
+    <AdminLayout
+      title="Quanto a IA está custando"
+      subtitle={comNota(
+        `Atualizado em tempo real · cada pessoa pode gastar até R$ ${LIMIT_BRL.toFixed(2)} por mês`,
+        internas,
+      )}
+    >
       <div className="ad-row" style={{ marginBottom: 18 }}>
         <div className="ad-field" style={{ minWidth: 180 }}>
           <label>Mês</label>
@@ -162,6 +190,17 @@ function IaPage() {
           <div className="ad-stat-hint">soma de tudo que foi processado</div>
         </div>
       </div>
+
+      {gastoInterno.pedidos > 0 && (
+        <p
+          data-testid="ia-internas"
+          style={{ fontSize: 12, color: "#6B7280", margin: "-6px 0 18px" }}
+        >
+          As contas internas e de teste gastaram {fmtBRL(gastoInterno.brl)} em{" "}
+          {gastoInterno.pedidos} {gastoInterno.pedidos === 1 ? "pedido" : "pedidos"} no mês. Esse
+          valor não entra nos números desta tela.
+        </p>
+      )}
 
       <div className="ad-card" style={{ padding: 0, overflow: "hidden", marginBottom: 18 }}>
         <div style={{ padding: "14px 16px", borderBottom: "1px solid #E5E9F2" }}><h3 style={{ margin: 0 }}>Quanto cada IA custou</h3></div>
