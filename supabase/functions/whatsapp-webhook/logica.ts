@@ -1144,7 +1144,7 @@ export function legendaDoParecer(
   custo: number,
   guardado = true,
 ): string {
-  return `Parecer de ${alunoNome}, feito com ${quantos} ${quantos === 1 ? "informação registrada" : "informações registradas"}. Usou ${custo} créditos, como no app.${guardado ? " Ele também ficou guardado em Pareceres, no app, para você revisar e editar." : ""} Revise antes de entregar à família.`;
+  return `Parecer de ${alunoNome}, feito com ${quantos} ${quantos === 1 ? "informação registrada" : "informações registradas"}. Usou ${custo} créditos, como no app. ${guardado ? "Ele também ficou guardado em Pareceres, no app, para você revisar e editar antes de entregar à família." : "Revise antes de entregar à família."}`;
 }
 
 export function respostaParecerSemCredito(nome?: string | null, vez = 0): string {
