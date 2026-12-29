@@ -44,10 +44,27 @@ import {
   respostaSoTexto,
   situacaoDoAluno,
   tipoDaMensagem,
+  pedeVideo,
+  videosDoPedido,
+  respostaDosVideos,
+  respostaVideoSemPro,
+  respostaVideoNaoAchei,
   type AtividadePronta,
   type MensagemRecebida,
 } from "./logica.ts";
 import { ATIVIDADES } from "./_gerado/atividades.ts";
+import {
+  linkTemporarioDoVideo,
+  listarChavesDeVideo,
+  videosConfigurados,
+} from "../_shared/videos-r2.ts";
+
+// Por quantas horas o link do vídeo mandado no WhatsApp abre. Dá para mudar
+// sem publicar código: segredo WHATSAPP_VIDEO_HORAS (1 a 168).
+const HORAS_DO_LINK_DE_VIDEO = Math.min(
+  168,
+  Math.max(1, Math.round(Number(Deno.env.get("WHATSAPP_VIDEO_HORAS") ?? "") || 24)),
+);
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 const MODELO_AUDIO = "gemini-2.5-flash-lite";
@@ -330,6 +347,48 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         `Não consegui mandar o PDF agora. A atividade "${titulo}" está te esperando no AgilizaProf.`,
       );
       return;
+    }
+  }
+
+  // Pedido de vídeo: manda o link para assistir, que expira em algumas horas.
+  if (pedeVideo(conteudo) && videosConfigurados()) {
+    const registrar = (extra: Record<string, unknown>) =>
+      admin.from("whatsapp_entradas").insert({
+        user_id: userId,
+        tipo: m.tipo,
+        texto: conteudo,
+        destino_sugerido: "planejamento",
+        status: "confirmado",
+        destino_final: "planejamento",
+        confirmado_em: new Date().toISOString(),
+        payload: { wa_id: m.id, origem: "whatsapp", pedido: "video", auto: true, ...extra },
+      });
+    if (!(await temPlanoAtivo(userId))) {
+      await registrar({ video: "sem_pro" });
+      await responder(m.numeroId, m.de, respostaVideoSemPro(nome, vez));
+      return;
+    }
+    try {
+      const achados = videosDoPedido(await listarChavesDeVideo(), conteudo, 3);
+      if (!achados.length) {
+        await registrar({ video: "nao_achou" });
+        await responder(m.numeroId, m.de, respostaVideoNaoAchei(nome, vez));
+        return;
+      }
+      const segundos = HORAS_DO_LINK_DE_VIDEO * 3600;
+      const comLink = await Promise.all(
+        achados.map(async (v) => ({ ...v, url: await linkTemporarioDoVideo(v.chave, segundos) })),
+      );
+      await registrar({ video: "enviado", videos: achados.map((v) => v.chave) });
+      await responder(
+        m.numeroId,
+        m.de,
+        respostaDosVideos(comLink, HORAS_DO_LINK_DE_VIDEO, nome, vez, primeira),
+      );
+      return;
+    } catch (e) {
+      console.error("[whatsapp] vídeo:", e);
+      // Segue como um pedido comum: fica guardado para ela abrir no app.
     }
   }
 
