@@ -23,6 +23,15 @@ import {
 import { ExtratoCreditos } from "@/components/painel/ExtratoCreditos";
 import { CUSTOS } from "@/lib/creditos/policy";
 import { AvisosSofia } from "@/components/painel/AvisosSofia";
+import { useAcessoPro } from "@/lib/plano/useAcessoPro";
+import {
+  MP_CHECKOUT_ANUAL,
+  MP_CHECKOUT_MENSAL,
+  PRECO_ANUAL,
+  PRECO_ANUAL_TEXTO,
+  PRECO_MENSAL,
+  PRECO_MENSAL_TEXTO,
+} from "@/lib/plano/checkout";
 
 // Página inicial no visual "Painel": contador pequeno no topo, caixa para
 // escrever para a Sofia, currículo da rede e os cards de todas as funções.
@@ -191,6 +200,18 @@ select.hm-pill{cursor:pointer;padding-right:6px;}
 a.hm-card:hover,button.hm-card:hover{border-color:var(--pn-ink);box-shadow:4px 4px 0 var(--pn-ink);transform:translate(-2px,-2px);}
 .hm-card.soon{opacity:.75;}
 .hm-card-btn{font:inherit;text-align:left;cursor:pointer;width:100%;}
+.hm-assinar{background:var(--pn-green);border:2px solid var(--pn-ink);box-shadow:4px 4px 0 var(--pn-ink);color:#fff;}
+.hm-assinar h3{color:#fff;}
+.hm-assinar p{color:rgba(255,255,255,.92);}
+.hm-assinar .hm-badge{background:#fff;color:var(--pn-green);}
+.hm-assinar .hm-tag{background:var(--pn-sun);color:var(--pn-ink);}
+.hm-assinar-bts{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;}
+.hm-assinar-bts a{display:inline-flex;align-items:center;height:36px;padding:0 12px;border-radius:10px;border:2px solid var(--pn-ink);background:#fff;color:var(--pn-ink);
+  font-size:13.5px;font-weight:800;text-decoration:none;white-space:nowrap;}
+.hm-assinar-bts a.pri{background:var(--pn-sun);}
+.hm-assinar-bts a:hover{transform:translate(-1px,-1px);box-shadow:2px 2px 0 var(--pn-ink);}
+.hm-assinar small{font-size:12px;color:rgba(255,255,255,.9);line-height:1.35;}
+.hm-sou-pro{background:var(--pn-green-soft);border:2px solid var(--pn-green);}
 .hm-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;}
 .hm-tag{padding:4px 8px;border-radius:6px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;background:var(--pn-bg);color:var(--pn-ink);white-space:nowrap;}
 .hm-card h3{margin:0;font-family:var(--pn-display);font-weight:700;font-size:17px;letter-spacing:-.01em;}
@@ -279,6 +300,7 @@ export function Home() {
   const { turmas } = useTurmas();
   const { curriculos, load: reloadCurriculos } = useCurriculoMunicipal();
   const cred = useCreditos();
+  const acesso = useAcessoPro();
   const { pendentes } = usePendentesWhatsapp();
   const [extrato, setExtrato] = useState(false);
 
@@ -547,6 +569,69 @@ export function Home() {
           <span>{CARDS.length + 1 + (pendentes > 0 ? 1 : 0)} funções</span>
         </div>
         <nav className="hm-cards" aria-label="Funcionalidades">
+          {acesso.ready && acesso.pro && (
+            <Link to="/configuracoes" className="hm-card hm-sou-pro">
+              <span className="hm-card-top">
+                <span className="hm-badge" style={{ background: "var(--pn-green)", color: "#fff" }}>
+                  <Svg>{ICONS.star}</Svg>
+                </span>
+                <span className="hm-tag">PRO</span>
+              </span>
+              <span>
+                <h3>Você é PRO</h3>
+                <p>Cadernos prontos e vídeos liberados. Obrigado por assinar!</p>
+              </span>
+              <span className="hm-go">Ver meu plano</span>
+            </Link>
+          )}
+          {acesso.ready && !acesso.pro && (
+            <div className="hm-card hm-assinar">
+              <span className="hm-card-top">
+                <span className="hm-badge">
+                  <Svg>{ICONS.star}</Svg>
+                </span>
+                <span className="hm-tag">Plano PRO</span>
+              </span>
+              <span>
+                <h3>Assine o PRO</h3>
+                <p>Cadernos prontos para imprimir e os vídeos de aula, por ano e disciplina.</p>
+              </span>
+              <span className="hm-assinar-bts">
+                <a
+                  className="pri"
+                  href={MP_CHECKOUT_ANUAL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() =>
+                    trackEvent("click_fazer_plano", {
+                      location: "home_card",
+                      plan: "anual",
+                      value: PRECO_ANUAL,
+                      currency: "BRL",
+                    })
+                  }
+                >
+                  Anual · {PRECO_ANUAL_TEXTO}
+                </a>
+                <a
+                  href={MP_CHECKOUT_MENSAL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() =>
+                    trackEvent("click_fazer_plano", {
+                      location: "home_card",
+                      plan: "mensal",
+                      value: PRECO_MENSAL,
+                      currency: "BRL",
+                    })
+                  }
+                >
+                  Mensal · {PRECO_MENSAL_TEXTO}
+                </a>
+              </span>
+              <small>No Mercado Pago, use o mesmo e-mail da sua conta.</small>
+            </div>
+          )}
           {pendentes > 0 && cardWa}
           {CARDS.map((c) => {
             const inner = (
