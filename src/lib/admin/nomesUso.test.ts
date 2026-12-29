@@ -384,4 +384,8 @@ describe("ações novas", () => {
   it("guardar na Minha Biblioteca tem frase", () => {
     expect(nomeAcao("biblioteca_guardado")).toBe("Guardou algo na Minha Biblioteca");
   });
+
+  it("levar um documento do app não é só PDF e Word", () => {
+    expect(nomeAcao("documento_exportado")).toBe("Imprimiu, baixou ou copiou um documento");
+  });
 });

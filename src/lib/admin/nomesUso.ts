@@ -127,7 +127,7 @@ export const NOME_ACAO: Record<string, string> = {
   sofia_chat_mensagem: "Mandou mensagem para a Sofia",
   biblioteca_guardado: "Guardou algo na Minha Biblioteca",
 
-  documento_exportado: "Exportou um documento (PDF/Word)",
+  documento_exportado: "Imprimiu, baixou ou copiou um documento",
   documento_visualizado: "Abriu um documento para ver",
   creditos_insuficientes: "Tentou usar sem créditos suficientes",
   upgrade_click: "Clicou para fazer upgrade",

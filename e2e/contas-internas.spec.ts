@@ -308,7 +308,9 @@ test.describe("Contas internas e de teste fora das métricas", () => {
     await expect(passo("2. Logou novamente")).toContainText("1 usuários");
     await expect(passo("3. Criou 1ª turma")).toContainText("0 usuários");
     await expect(passo("4. Gerou 1º documento")).toContainText("1 usuários");
-    await expect(passo("5. Exportou (PDF/Word)")).toContainText("1 usuários");
+    await expect(passo("5. Levou o resultado (imprimiu, baixou ou copiou)")).toContainText(
+      "1 usuários",
+    );
     await expect(passo("6. Considerou upgrade")).toContainText("0 usuários");
     await expect(page.locator(".ad-sub")).toContainText(NOTA);
   });
