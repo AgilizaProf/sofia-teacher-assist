@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { quebrarLinhas, textoParaPdf } from "../../../supabase/functions/_shared/texto-pdf";
 import {
   pedeParecer,
   registrosUnicos,
   respostaParecerPoucosRegistros,
   MINIMO_DE_REGISTROS,
-  textoParaPdf,
-  quebrarLinhas,
   alunoCitado,
   assinaturaConfere,
   chaveTelefone,
@@ -683,7 +682,7 @@ describe("parecer pelo WhatsApp", () => {
   });
 
   it("deixa o texto pronto para a fonte do PDF e quebra as linhas", () => {
-    expect(textoParaPdf("“Ótimo” — avanço… 💛")).toBe('"Ótimo" - avanço... ');
+    expect(textoParaPdf("“Ótimo” — avanço… 💛")).toBe('"Ótimo" - avanço...');
     const linhas = quebrarLinhas("um dois três quatro cinco", (l) => l.length <= 9);
     expect(linhas).toEqual(["um dois", "três", "quatro", "cinco"]);
   });

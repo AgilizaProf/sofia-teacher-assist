@@ -15,7 +15,7 @@
 //   WHATSAPP_APP_SECRET       "App secret" do aplicativo na Meta (assinatura)
 //   WHATSAPP_TOKEN            token de acesso permanente (responder e enviar o PDF)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { PDFDocument, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
+import { PDFDocument } from "https://esm.sh/pdf-lib@1.17.1";
 import {
   alunoCitado,
   assinaturaConfere,
@@ -59,14 +59,13 @@ import {
   respostaParecerSemCredito,
   respostaParecerFalhou,
   legendaDoParecer,
-  textoParaPdf,
-  quebrarLinhas,
   type RegistroDoAluno,
   type AtividadePronta,
   type MensagemRecebida,
 } from "./logica.ts";
 import { ATIVIDADES } from "./_gerado/atividades.ts";
 import { CUSTOS } from "../_shared/cobranca.ts";
+import { pdfDoParecer, type ParecerEstruturado } from "../_shared/parecer-pdf.ts";
 import { listarChavesDeVideo, videosConfigurados } from "../_shared/videos-r2.ts";
 
 // Por quantas horas o link do vídeo mandado no WhatsApp abre. Dá para mudar
@@ -370,9 +369,10 @@ async function gerarParecer(
     cid?: string | null;
     turma?: string | null;
     observacoes?: string | null;
+    nivel?: string | null;
   },
   registros: RegistroDoAluno[],
-): Promise<{ ok: true; titulo: string; texto: string } | { ok: false; semCredito: boolean }> {
+): Promise<{ ok: true; parecer: ParecerEstruturado } | { ok: false; semCredito: boolean }> {
   const chave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/gerar-parecer-inclusao`, {
     method: "POST",
@@ -389,7 +389,9 @@ async function gerarParecer(
       intervalo: "registros até hoje",
       anoEscolar: aluno.turma ?? "",
       registros,
-      formato: "texto",
+      // Tópicos: o mesmo formato padrão do app (seções Pedagógico, Avanços...).
+      formato: "topicos",
+      nivel_ensino: aluno.nivel ?? "",
       observacoesProfessor: aluno.observacoes ?? "",
       temPeiReal: false,
       descricaoCobranca: `Parecer descritivo · ${aluno.nome} (WhatsApp)`,
@@ -397,63 +399,42 @@ async function gerarParecer(
   });
   const corpo = await r.json().catch(() => null);
   if (r.status === 402 || corpo?.blocked) return { ok: false, semCredito: true };
-  const p = corpo?.parecer as { titulo?: string; texto?: string } | undefined;
-  if (!r.ok || corpo?.truncated || !p?.texto || String(p.texto).trim().length < 80) {
+  const p = corpo?.parecer as ParecerEstruturado | undefined;
+  const corpoDoParecer = [
+    p?.texto,
+    p?.resumo,
+    p?.pedagogico,
+    ...(p?.campos ?? []).map((c) => c.texto),
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (!r.ok || corpo?.truncated || !p || corpoDoParecer.trim().length < 80) {
     console.warn("[whatsapp] parecer não veio:", r.status, JSON.stringify(corpo).slice(0, 200));
     return { ok: false, semCredito: false };
   }
-  return { ok: true, titulo: String(p.titulo || "Parecer descritivo"), texto: String(p.texto) };
+  return { ok: true, parecer: p };
 }
 
-/** PDF simples (A4) com o parecer, para imprimir ou mandar à família. */
-async function pdfDoParecer(alunoNome: string, titulo: string, texto: string): Promise<Uint8Array> {
-  const doc = await PDFDocument.create();
-  const fonte = await doc.embedFont(StandardFonts.Helvetica);
-  const negrito = await doc.embedFont(StandardFonts.HelveticaBold);
-  const [L, A, M] = [595.28, 841.89, 56];
-  const largura = L - 2 * M;
-  let pagina = doc.addPage([L, A]);
-  let y = A - M;
-  const escrever = (linha: string, f = fonte, tam = 11.5, cor = rgb(0.08, 0.09, 0.12)) => {
-    if (y < M + tam) {
-      pagina = doc.addPage([L, A]);
-      y = A - M;
-    }
-    pagina.drawText(linha, { x: M, y, size: tam, font: f, color: cor });
-    y -= tam * 1.5;
-  };
-  const bloco = (t: string, f = fonte, tam = 11.5, cor?: ReturnType<typeof rgb>) => {
-    for (const linha of quebrarLinhas(
-      textoParaPdf(t),
-      (x) => f.widthOfTextAtSize(x, tam) <= largura,
-    ))
-      escrever(linha, f, tam, cor);
-  };
-  bloco(titulo, negrito, 16, rgb(0.04, 0.48, 0.33));
-  bloco(alunoNome, negrito, 13);
-  bloco(
-    `Gerado em ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
-    fonte,
-    10,
-    rgb(0.35, 0.38, 0.45),
-  );
-  y -= 8;
-  for (const par of texto
-    .split(/\n+/)
-    .map((x) => x.trim())
-    .filter(Boolean)) {
-    bloco(par);
-    y -= 6;
-  }
-  y -= 10;
-  bloco(
-    "Feito pela Sofia, do AgilizaProf, com o que a professora registrou. Revise antes de entregar.",
-    fonte,
-    9,
-    rgb(0.35, 0.38, 0.45),
-  );
-  doc.setTitle(`${titulo} - ${textoParaPdf(alunoNome)}`);
-  return await doc.save();
+/** O parecer em texto simples, para quando o PDF não sobe. */
+function parecerEmTexto(p: ParecerEstruturado): string {
+  if (p.texto && !p.pedagogico && !p.resumo) return p.texto;
+  const lista = (t: string, itens?: string[]) =>
+    itens?.length ? `${t}:\n${itens.map((x) => `• ${x}`).join("\n")}` : "";
+  return [
+    p.evolucao,
+    p.resumo,
+    ...(p.campos ?? []).map((c) => `${c.campo}: ${c.texto}`),
+    p.pedagogico,
+    p.comportamental,
+    p.sensorial,
+    p.familia,
+    lista("Avanços", p.avancos),
+    lista("Desafios", p.desafios),
+    lista("Encaminhamentos", p.encaminhamentos),
+    p.comunicacao_familias,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 async function tratar(m: MensagemRecebida): Promise<void> {
@@ -569,7 +550,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       });
     const { data: lista } = await admin
       .from("alunos_inclusao")
-      .select("id, nome, condicao, cid, turma, observacoes")
+      .select("id, nome, condicao, cid, turma, observacoes, nivel")
       .eq("user_id", userId)
       .limit(2000);
     const achado = alunoCitado(conteudo, lista ?? []);
@@ -608,7 +589,18 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       );
       return;
     }
-    const bytes = await pdfDoParecer(aluno.nome, feito.titulo, feito.texto);
+    const bytes = await pdfDoParecer(
+      {
+        aluno: aluno.nome,
+        turma: aluno.turma,
+        professor: nome,
+        pcd: aluno.condicao,
+        observacoes: aluno.observacoes,
+        infantil: /infantil/i.test(String(aluno.nivel ?? "")),
+      },
+      feito.parecer,
+      new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+    );
     const arquivo = `Parecer ${aluno.nome
       .replace(/[^\p{L}\p{N} ]+/gu, " ")
       .replace(/\s+/g, " ")
@@ -624,7 +616,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       {
         parecer: enviado ? "enviado" : "pdf_falhou",
         registros: registros.length,
-        parecer_texto: feito.texto,
+        parecer_conteudo: feito.parecer,
       },
       aluno.id,
     );
@@ -632,7 +624,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       await responder(
         m.numeroId,
         m.de,
-        `O parecer de ${aluno.nome} ficou pronto, mas o PDF não subiu. Segue o texto:\n\n${feito.texto}`.slice(
+        `O parecer de ${aluno.nome} ficou pronto, mas o PDF não subiu. Segue o texto:\n\n${parecerEmTexto(feito.parecer)}`.slice(
           0,
           4000,
         ),
@@ -669,16 +661,14 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       // Link curto do app (agilizaprof.app.br/v/abc123), que para de abrir no prazo.
       const expiraEm = new Date(Date.now() + HORAS_DO_LINK_DE_VIDEO * 3600 * 1000).toISOString();
       const comLink = achados.map((v) => ({ ...v, codigo: codigoDoLink() }));
-      const { error: erroLink } = await admin
-        .from("video_links")
-        .insert(
-          comLink.map((v) => ({
-            codigo: v.codigo,
-            chave: v.chave,
-            user_id: userId,
-            expira_em: expiraEm,
-          })),
-        );
+      const { error: erroLink } = await admin.from("video_links").insert(
+        comLink.map((v) => ({
+          codigo: v.codigo,
+          chave: v.chave,
+          user_id: userId,
+          expira_em: expiraEm,
+        })),
+      );
       if (erroLink) throw erroLink;
       await registrar({ video: "enviado", videos: achados.map((v) => v.chave) });
       await responder(
