@@ -1,6 +1,7 @@
 import { BotaoDitado, juntarDitado } from "@/components/shared/BotaoDitado";
 import { nomeProprio } from "@/lib/alunos/colarLista";
 import { ColarAlunos } from "@/components/shared/ColarAlunos";
+import { useParteDaTela } from "@/lib/admin/registroDeUso";
 import { peiPdiPorAluno, type LinhaPeiPdi } from "@/lib/pei/resumoPeiPdi";
 import {
   areaDaRubrica,
@@ -433,6 +434,8 @@ export function Relatorios() {
     focus?: "turmas" | "alunos" | "pareceres" | "horas";
   };
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>(routeSearch.tab ?? "all");
+  // Mapa de uso: qual lista ficou aberta (todos, a fazer, rascunho...).
+  useParteDaTela("pareceres", tab);
   // Sincroniza com mudanças no search param (ex.: deep-link).
   useEffect(() => {
     if (routeSearch.tab && routeSearch.tab !== tab) setTab(routeSearch.tab);

@@ -139,6 +139,9 @@ export const NOME_ACAO: Record<string, string> = {
   onboarding_iniciado: "Começou o cadastro inicial",
   onboarding_etapa: "Passou de etapa no cadastro inicial",
   onboarding_concluido: "Terminou o cadastro inicial",
+  onboarding_sem_nome: "Cadastro inicial: tentou seguir sem o nome",
+  onboarding_sem_whatsapp: "Cadastro inicial: tentou seguir sem um WhatsApp válido",
+  onboarding_nao_salvou: "Cadastro inicial: não conseguiu salvar",
   busca_realizada: "Fez uma busca",
   filtro_aplicado: "Aplicou um filtro",
   form_abandonado: "Abandonou um formulário",
@@ -169,6 +172,7 @@ export function nomeAcao(codigo: string): string {
  */
 const TELA_DA_PARTE: Record<string, string> = {
   planejar: "Planejar",
+  pareceres: "Pareceres",
   inclusao: "Inclusão",
   alfabetizacao: "Alfabetização",
   agenda: "Agenda",
@@ -181,6 +185,12 @@ const NOME_PARTE: Record<string, string> = {
   "planejar.m4": "Mês",
   "planejar.trilhas": "Semestre",
   "planejar.m6": "Diário de bordo",
+  "pareceres.all": "Todos",
+  "pareceres.todo": "A fazer",
+  "pareceres.draft": "Rascunho",
+  "pareceres.review": "Para revisar",
+  "pareceres.done": "Finalizados",
+  "inclusao.lista": "Lista de alunos",
   "inclusao.hoje": "Visão de hoje",
   "inclusao.anam": "Anamnese",
   "inclusao.plan": "Planejamento",
@@ -246,7 +256,10 @@ export function nomeDocumento(codigo: string | null | undefined): string {
   return NOME_DOCUMENTO[codigo] ?? codigo;
 }
 
-/** Por que um pedido à Sofia não deu certo (os tipos de `ErroIA`). */
+/**
+ * Por que um pedido à Sofia não deu certo: os tipos de `ErroIA` e, na
+ * conversa, os motivos de `motivoDaFalhaDoChat`.
+ */
 const NOME_ERRO_IA: Record<string, string> = {
   rede: "Sem internet",
   sem_creditos: "Os créditos acabaram",
@@ -255,6 +268,8 @@ const NOME_ERRO_IA: Record<string, string> = {
   incompleta: "A resposta veio incompleta",
   vazia: "A resposta veio vazia",
   servidor: "Erro no servidor da Sofia",
+  tempo: "A Sofia demorou demais para responder",
+  sessao: "A pessoa precisava entrar de novo",
 };
 
 export function nomeErroIA(tipo: string | null | undefined): string {

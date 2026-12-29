@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { markOnboardingDone, shouldShowOnboarding } from "@/lib/onboarding";
 import { trackEvent } from "@/lib/tracking";
+import { trackEvent as anotarUso } from "@/lib/admin/track";
 import { PencilLogo } from "@/components/painel/PainelNav";
 import { createTurma, listTurmas } from "@/lib/db/turmas";
 import { refreshEiMode } from "@/lib/ei/useEiMode";
@@ -154,12 +155,15 @@ function PrimeiroAcessoPage() {
     setError(null);
     const nome = name.trim();
     const digits = phone.replace(/\D/g, "");
+    // Mapa de uso: onde o cadastro inicial trava (só o motivo, nada do que foi digitado).
     if (nome.length < 2) {
       setError("Diga como podemos te chamar.");
+      void anotarUso("onboarding_sem_nome");
       return;
     }
     if (digits.length < 10 || digits.length > 11) {
       setError("Informe um WhatsApp válido com DDD.");
+      void anotarUso("onboarding_sem_whatsapp");
       return;
     }
     setSaving(true);
@@ -167,8 +171,10 @@ function PrimeiroAcessoPage() {
     if (!ok) {
       setSaving(false);
       setError("Não foi possível salvar agora. Tente novamente.");
+      void anotarUso("onboarding_nao_salvou");
       return;
     }
+    void anotarUso("onboarding_concluido");
     trackEvent("onboarding_concluido", {
       location: "onboarding",
       etapa: etapa || null,

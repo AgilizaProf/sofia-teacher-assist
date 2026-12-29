@@ -24,6 +24,12 @@ export const EVENTOS = {
   AGENDA_EVENTO_CRIADO: "agenda_evento_criado",
   SOFIA_CHAT_MENSAGEM: "sofia_chat_mensagem",
 
+  // Uso das telas (Admin > Uso e IA > Mapa de uso).
+  IA_RESULTADO: "ia_resultado",
+  USO_PARTE: "uso_parte",
+  USO_CLIQUE: "uso_clique",
+  AJUSTE: "ajuste",
+
   DOCUMENTO_EXPORTADO: "documento_exportado",
   DOCUMENTO_VISUALIZADO: "documento_visualizado",
   CREDITOS_INSUFICIENTES: "creditos_insuficientes",
@@ -100,14 +106,117 @@ export async function trackPageVisit(route: string) {
   } catch { /* ignore */ }
 }
 
+// ---- O que um evento pode levar ----
+// O registro de uso guarda só o que é do próprio app: o nome do evento e, nos
+// detalhes, código do catálogo (letras minúsculas, números e _ . : -), número
+// ou sim/não. Texto digitado por quem usa (nome, turma, título, tema) não
+// entra, nem resumido: quem chama manda a categoria, nunca o texto.
+// Chave nova só entra em DETALHES se o valor dela for um desses três.
+const CODIGO = /^[a-z0-9][a-z0-9_.:-]{0,59}$/;
+const CODIGO_DE_CONTA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const DETALHES = new Set([
+  // entrada no app
+  "provider",
+  "origem",
+  "origin",
+  // o que foi criado ou gerado
+  "modo",
+  "tipo",
+  "formato",
+  "tem_pei",
+  "num_registros",
+  "semanas",
+  "semana",
+  "arquivo_bytes",
+  "ordem",
+  // créditos e planos
+  "custo_acao",
+  "saldo_atual",
+  "faltam",
+  "code",
+  "motivo",
+  // uso das telas
+  "ferramenta",
+  "ok",
+  "erro",
+  "ms",
+  "parte",
+  "alvo",
+  "o_que",
+]);
+
+/** Etiquetas de campanha do link que trouxe a pessoa. Só a conta nova leva. */
+const CAMPANHA = ["lp", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "em"];
+
+/** O uso das telas só é anotado para quem está com a conta aberta. */
+const SO_COM_CONTA = new Set<string>([
+  EVENTOS.IA_RESULTADO,
+  EVENTOS.USO_PARTE,
+  EVENTOS.USO_CLIQUE,
+  EVENTOS.DOCUMENTO_EXPORTADO,
+  EVENTOS.AJUSTE,
+]);
+
+export type DetalheDoEvento = string | number | boolean | Record<string, string>;
+
+function campanha(valor: unknown): Record<string, string> | null {
+  if (!valor || typeof valor !== "object" || Array.isArray(valor)) return null;
+  const o: Record<string, string> = {};
+  for (const campo of CAMPANHA) {
+    const v = (valor as Record<string, unknown>)[campo];
+    if (typeof v === "string" && v) o[campo] = v.slice(0, 200);
+  }
+  return Object.keys(o).length ? o : null;
+}
+
+/** Os detalhes de um evento, só com o que o registro de uso pode guardar. */
+export function limparDetalhes(
+  evento: string,
+  detalhes: Record<string, unknown> | null | undefined,
+): Record<string, DetalheDoEvento> {
+  const limpo: Record<string, DetalheDoEvento> = {};
+  for (const [chave, valor] of Object.entries(detalhes ?? {})) {
+    // A saída é gravada depois que a pessoa saiu: o evento leva quem foi.
+    if (chave === "user_id") {
+      if (evento === EVENTOS.AUTH_LOGOUT && typeof valor === "string" && CODIGO_DE_CONTA.test(valor))
+        limpo[chave] = valor;
+      continue;
+    }
+    if (chave === "origem" && evento === EVENTOS.AUTH_SIGNUP) {
+      const o = campanha(valor);
+      if (o) limpo[chave] = o;
+      continue;
+    }
+    if (!DETALHES.has(chave)) continue;
+    if (typeof valor === "boolean") limpo[chave] = valor;
+    else if (typeof valor === "number" && Number.isFinite(valor)) limpo[chave] = valor;
+    else if (typeof valor === "string" && CODIGO.test(valor)) limpo[chave] = valor;
+  }
+  return limpo;
+}
+
+/** A linha que vai para o banco, ou null quando o evento não deve ser anotado. */
+export function eventoParaGravar(
+  evento: string,
+  detalhes: Record<string, unknown> | null | undefined,
+  conta: string | null,
+): { event_type: string; metadata: Record<string, DetalheDoEvento> } | null {
+  if (!CODIGO.test(evento)) return null;
+  if (!conta && SO_COM_CONTA.has(evento)) return null;
+  return { event_type: evento, metadata: limparDetalhes(evento, detalhes) };
+}
+
 export async function trackEvent(event_type: string, metadata: Record<string, unknown> = {}) {
   try {
     const { data: { user } } = await supabase.auth.getUser();
+    const linha = eventoParaGravar(event_type, metadata, user?.id ?? null);
+    if (!linha) return;
     await supabase.from("activity_events").insert({
       user_id: user?.id ?? null,
-      event_type,
+      event_type: linha.event_type,
       route: typeof window !== "undefined" ? window.location.pathname : null,
-      metadata: metadata as never,
+      metadata: linha.metadata as never,
     });
   } catch { /* ignore */ }
 }

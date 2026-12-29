@@ -3,6 +3,7 @@ import { rotuloDataRegistro } from "@/lib/diario/rotuloData";
 import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { Link, useSearch, useNavigate } from "@tanstack/react-router";
 import { mentionsName } from "@/lib/sofia/mentions";
+import { useParteDaTela } from "@/lib/admin/registroDeUso";
 import { sanitizeFilter, sanitizeM6Filters, type M6FilterState } from "@/lib/sofia/m6Filters";
 import { useEiMode } from "@/lib/ei/useEiMode";
 import {
@@ -1338,6 +1339,8 @@ export function Planejamento() {
   const curriculoMunicipalDados = curriculosAtivos.find((c) => c.id === curriculoPlanoId) ?? null;
   const curriculoMunicipalAtivo = curriculoMunicipalDados !== null;
   const [m, setM] = useState<MKey>(mudancaValida(search.m));
+  // Mapa de uso: qual módulo ficou aberto.
+  useParteDaTela("planejar", m);
   const [week, setWeek] = usePersistentState<Week>("plan_week", INITIAL_WEEK);
   const [dropDay, setDropDay] = useState<DayKey | null>(null);
   const dragCard = useRef<{ from: DayKey; id: string } | null>(null);

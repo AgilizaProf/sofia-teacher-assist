@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   comNota,
   envolveInterna,
+  EVENTOS_SO_DO_MAPA,
+  FILTRO_SEM_DETALHES_DO_MAPA,
   filtroSemInternas,
   filtrosEventosSemInternas,
   notaInternas,
@@ -72,7 +74,7 @@ describe("registro de uso (activity_events) sem as contas internas", () => {
       "event_type.neq.auth_logout,user_id.not.is.null,metadata->>user_id.not.is.null",
     ]);
   });
-  it("aplica os três filtros na consulta, um por vez (o banco exige todos)", () => {
+  it("aplica os filtros na consulta, um por vez (o banco exige todos)", () => {
     const filtros: string[] = [];
     const q = {
       or(f: string) {
@@ -81,10 +83,10 @@ describe("registro de uso (activity_events) sem as contas internas", () => {
       },
     };
     expect(semInternasEventos(q, [A])).toBe(q);
-    expect(filtros).toEqual(filtrosEventosSemInternas([A]));
-    expect(filtros).toHaveLength(3);
+    expect(filtros).toEqual([FILTRO_SEM_DETALHES_DO_MAPA, ...filtrosEventosSemInternas([A])]);
+    expect(filtros).toHaveLength(4);
   });
-  it("não mexe na consulta quando não há contas internas", () => {
+  it("sem contas internas, só os detalhes do mapa ficam de fora", () => {
     const filtros: string[] = [];
     const q = {
       or(f: string) {
@@ -93,7 +95,27 @@ describe("registro de uso (activity_events) sem as contas internas", () => {
       },
     };
     expect(semInternasEventos(q, [])).toBe(q);
-    expect(filtros).toEqual([]);
+    expect(filtros).toEqual([FILTRO_SEM_DETALHES_DO_MAPA]);
+  });
+});
+
+// As abas abertas, os botões tocados, o resultado de cada pedido à Sofia e os
+// ajustes têm quadro próprio no Mapa de uso. Nas outras telas do painel, "usar
+// o app" continua sendo entrar, criar e gerar: esses detalhes não entram.
+describe("detalhes de uso que só o Mapa de uso mostra", () => {
+  it("são as abas, os botões, o resultado dos pedidos e os ajustes", () => {
+    expect([...EVENTOS_SO_DO_MAPA].sort()).toEqual([
+      "ajuste",
+      "ia_resultado",
+      "uso_clique",
+      "uso_parte",
+    ]);
+  });
+  it("o filtro tira esses eventos e deixa os outros (o que saiu do app continua valendo)", () => {
+    expect(FILTRO_SEM_DETALHES_DO_MAPA).toBe(
+      "event_type.not.in.(uso_parte,uso_clique,ia_resultado,ajuste)",
+    );
+    expect(FILTRO_SEM_DETALHES_DO_MAPA).not.toContain("documento_exportado");
   });
 });
 

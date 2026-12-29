@@ -25,6 +25,7 @@ import {
   trackPageVisit,
   trackEvent as trackInterno,
 } from "@/lib/admin/track";
+import { ligarRegistroDeUso } from "@/lib/admin/registroDeUso";
 import { supabase } from "@/integrations/supabase/client";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { syncOnboardingFlagIfPending } from "@/lib/onboarding";
@@ -255,6 +256,8 @@ function RootComponent() {
   useEffect(() => {
     installPlatformTelemetry();
   }, []);
+  // Mapa de uso: anota se cada pedido à Sofia deu certo (sem nada do conteúdo).
+  useEffect(() => ligarRegistroDeUso(), []);
   useEffect(() => {
     void syncOnboardingFlagIfPending();
   }, []);
@@ -274,7 +277,6 @@ function RootComponent() {
       const uid = session?.user?.id ?? null;
       const leitura = leituraDaSessao(event, uid, prevUserId);
       if (leitura && uid) {
-        const meta = session?.user?.user_metadata ?? {};
         const provider = session?.user?.app_metadata?.provider ?? "email";
         const recemCriada = contaRecemCriada(session?.user);
         // auth_signup sai uma vez por conta: sem a marca, cada recarga da página
@@ -289,8 +291,6 @@ function RootComponent() {
           void import("@/lib/admin/track").then(({ trackEvent }) =>
             trackEvent(isNew ? "auth_signup" : "auth_login", {
               provider,
-              email: session?.user?.email ?? null,
-              display_name: meta.display_name ?? meta.name ?? null,
               ...(isNew ? { origem: lerOrigem() } : {}),
             }),
           );

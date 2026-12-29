@@ -177,7 +177,11 @@ export async function* askSofia(args: AskArgs): AsyncGenerator<SofiaChunk> {
   const { supabase } = await import("@/integrations/supabase/client");
   const { data: sess } = await supabase.auth.getSession();
   const token = sess.session?.access_token;
-  if (!token) throw new Error("Sua sessão expirou. Entre novamente para falar com a Sofia.");
+  if (!token) {
+    throw Object.assign(new Error("Sua sessão expirou. Entre novamente para falar com a Sofia."), {
+      status: 401,
+    });
+  }
 
   let res: Response;
   try {
@@ -196,8 +200,12 @@ export async function* askSofia(args: AskArgs): AsyncGenerator<SofiaChunk> {
   }
   if (!res.ok || !res.body) {
     const j = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw new Error(
-      j?.message || "A Sofia teve um problema para responder agora. Tente de novo em instantes.",
+    // `status` é o que o servidor respondeu: o registro de uso lê o tipo da falha dali.
+    throw Object.assign(
+      new Error(
+        j?.message || "A Sofia teve um problema para responder agora. Tente de novo em instantes.",
+      ),
+      { status: res.status },
     );
   }
 
@@ -239,6 +247,7 @@ export async function* askSofia(args: AskArgs): AsyncGenerator<SofiaChunk> {
           String(ev.message || "A Sofia teve um problema para responder agora."),
         );
         (err as Error & { conversationId?: string | null }).conversationId = conversationId;
+        if (typeof ev.status === "number") (err as Error & { status?: number }).status = ev.status;
         throw err;
       }
     }

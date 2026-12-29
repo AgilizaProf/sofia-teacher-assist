@@ -9,6 +9,7 @@ import { brNow } from "@/lib/datetime";
 import { useSofiaContext } from "@/lib/sofia/sofiaContext";
 import { useSofia } from "@/components/sofia/SofiaProvider";
 import { useAgenda } from "@/hooks/useAgenda";
+import { useParteDaTela } from "@/lib/admin/registroDeUso";
 import { invocarIA, mensagemAmigavel } from "@/lib/sofia/invocarIA";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { toast } from "sonner";
@@ -708,6 +709,8 @@ export function Agenda() {
     return `${String(n.getHours()).padStart(2, "0")}:${String(n.getMinutes()).padStart(2, "0")}`;
   }, [nowTick]);
   const [view, setView] = useState<ViewMode>("mes");
+  // Mapa de uso: qual visão do calendário ficou aberta.
+  useParteDaTela("agenda", view);
   const [cursor, setCursor] = useState<Date>(new Date(today.getFullYear(), today.getMonth(), today.getDate()));
   const { events: rawEvents, create, update, remove, loading: agendaLoading, refresh } = useAgenda();
   const events = rawEvents as unknown as Event[];

@@ -783,7 +783,7 @@ export function PlanoAtividadeEditor({
                   data: { ...registro, plano: registro.plano },
                 });
                 if (insErr) falhasNuvem += 1;
-                void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("atividade_pcd_gerada", { aluno: a.primeiro_nome, ano: anoEscolar, disciplina, titulo: enriched.titulo }));
+                void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("atividade_pcd_gerada"));
               }
             } catch { falhasNuvem += 1; }
 
@@ -1266,7 +1266,7 @@ export function PlanoAtividadeEditor({
             data: { ...registro, plano: p },
           });
           if (insErr) falhasNuvemLote += 1;
-          void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("plano_aula_gerado", { titulo: p.titulo, turma, disciplina, ano: anoEscolar, modo }));
+          void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("plano_aula_gerado", { modo }));
         }
       } catch { falhasNuvemLote += 1; }
       okSave++;

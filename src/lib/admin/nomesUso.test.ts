@@ -1,6 +1,8 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { motivoDaFalhaDoChat, SofiaTempoEsgotadoError } from "@/components/sofia/streamControl";
+import { ErroIA, ferramentaDoPedido, type TipoErroIA } from "@/lib/sofia/invocarIA";
 import {
   NOME_TELA,
   TELAS_DO_APP,
@@ -172,6 +174,79 @@ describe("partes da tela, saídas e falhas", () => {
     expect(nomeErroIA("sem_creditos")).toBe("Os créditos acabaram");
     expect(nomeErroIA("rede")).toBe("Sem internet");
     expect(nomeErroIA("outro")).toBe("Outro motivo");
+  });
+
+  it("todo motivo que o app anota tem frase (pedidos e conversa com a Sofia)", () => {
+    const dosPedidos: TipoErroIA[] = [
+      "rede",
+      "sem_creditos",
+      "creditos_indisponiveis",
+      "muitos_pedidos",
+      "incompleta",
+      "vazia",
+      "servidor",
+    ];
+    // Se o app ganhar um tipo de erro novo, esta lista deixa de compilar com ele.
+    const tipoDe = (e: ErroIA): TipoErroIA => e.tipo;
+    expect(dosPedidos).toContain(tipoDe(new ErroIA("x", "vazia")));
+    const daConversa = [
+      motivoDaFalhaDoChat(new SofiaTempoEsgotadoError(), true),
+      ...[402, 429, 401, 504, 500].map((status) => motivoDaFalhaDoChat({ status }, true)),
+      motivoDaFalhaDoChat(new Error("x"), false),
+    ];
+    for (const motivo of [...dosPedidos, ...daConversa]) {
+      expect(nomeErroIA(motivo), motivo).not.toBe(motivo);
+    }
+    expect(nomeErroIA("tempo")).toBe("A Sofia demorou demais para responder");
+    expect(nomeErroIA("sessao")).toBe("A pessoa precisava entrar de novo");
+  });
+
+  it("toda ferramenta que o app anota tem nome", () => {
+    const pedidos: Array<[string, Record<string, unknown>]> = [
+      ["gerar-atividade", { etapa: "opcoes" }],
+      ["gerar-atividade", {}],
+      ["gerar-parecer-inclusao", {}],
+      ["gerar-pei", {}],
+      ["preencher-modelo-pei", {}],
+      ["gerar-roteiro-ei", {}],
+      ["gerar-trilha", {}],
+      ["gerar-plano-semanal-trilha", {}],
+      ["analisar-progressao", {}],
+      ["detectar-defasagem", {}],
+      ["analisar-m6", {}],
+      ["gerar-relatorio", {}],
+      ["gerar-jogo", {}],
+      ["avaliar-alfabetizacao", { modo: "leitura" }],
+      ["avaliar-alfabetizacao", { modo: "texto" }],
+      ["processar-calendario", {}],
+      ["processar-curriculo", {}],
+    ];
+    for (const [fn, corpo] of pedidos) {
+      const codigo = ferramentaDoPedido(fn, corpo);
+      expect(nomeFerramenta(codigo), `${fn} (${codigo})`).not.toBe(codigo);
+    }
+    expect(nomeFerramenta("chat_sofia")).toBe("Conversa com a Sofia");
+  });
+
+  it("a lista de alunos da Inclusão é uma parte, separada das abas da ficha", () => {
+    expect(nomeParte("inclusao.lista")).toBe("Inclusão: Lista de alunos");
+  });
+
+  it("as listas de Pareceres têm nome", () => {
+    expect(nomeParte("pareceres.all")).toBe("Pareceres: Todos");
+    expect(nomeParte("pareceres.todo")).toBe("Pareceres: A fazer");
+    expect(nomeParte("pareceres.draft")).toBe("Pareceres: Rascunho");
+    expect(nomeParte("pareceres.review")).toBe("Pareceres: Para revisar");
+    expect(nomeParte("pareceres.done")).toBe("Pareceres: Finalizados");
+  });
+
+  it("o cadastro inicial diz onde travou", () => {
+    expect(nomeAcao("onboarding_concluido")).toBe("Terminou o cadastro inicial");
+    expect(nomeAcao("onboarding_sem_nome")).toBe("Cadastro inicial: tentou seguir sem o nome");
+    expect(nomeAcao("onboarding_sem_whatsapp")).toBe(
+      "Cadastro inicial: tentou seguir sem um WhatsApp válido",
+    );
+    expect(nomeAcao("onboarding_nao_salvou")).toBe("Cadastro inicial: não conseguiu salvar");
   });
 
   it("esses passos também viram frase nas visitas de exemplo", () => {

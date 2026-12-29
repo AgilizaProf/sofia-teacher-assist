@@ -97,12 +97,29 @@ export function filtrosEventosSemInternas(ids: readonly string[]): string[] {
   ];
 }
 
-/** Aplica os filtros do registro de uso numa consulta do Supabase. */
+/**
+ * Detalhes de uso que têm quadro próprio no Mapa de uso (/admin/mapa): a aba
+ * aberta, o botão tocado, o resultado de cada pedido à Sofia e os ajustes.
+ * Nas outras telas do painel eles não entram: lá, "usar o app" continua sendo
+ * entrar, criar e gerar, e as contas não mudam de sentido.
+ */
+export const EVENTOS_SO_DO_MAPA = ["uso_parte", "uso_clique", "ia_resultado", "ajuste"] as const;
+
+/** O `.or()` que deixa esses eventos de fora de uma consulta do registro de uso. */
+export const FILTRO_SEM_DETALHES_DO_MAPA = `event_type.not.in.(${EVENTOS_SO_DO_MAPA.join(",")})`;
+
+/**
+ * Aplica os filtros do registro de uso numa consulta do Supabase: sem os
+ * detalhes que só o Mapa de uso mostra e sem as contas internas.
+ */
 export function semInternasEventos<Q extends { or(filtro: string): Q }>(
   consulta: Q,
   ids: readonly string[],
 ): Q {
-  return filtrosEventosSemInternas(ids).reduce((q, filtro) => q.or(filtro), consulta);
+  return [FILTRO_SEM_DETALHES_DO_MAPA, ...filtrosEventosSemInternas(ids)].reduce(
+    (q, filtro) => q.or(filtro),
+    consulta,
+  );
 }
 
 /** As contas de uma lista de eventos. Linha sem conta não é uma pessoa. */

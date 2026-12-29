@@ -214,7 +214,7 @@ export function PlanejamentoEi(_props: { embutido?: boolean } = {}) {
     if (data?.id) setCurrentId(data.id);
     setNaoSalvo(false);
     toast.success("Roteiro salvo");
-    void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent(currentId ? "roteiro_ei_atualizado" : "roteiro_ei_gerado", { turma, faixa_etaria: faixa, tema, tipo_experiencia: tipo, duracao }));
+    void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent(currentId ? "roteiro_ei_atualizado" : "roteiro_ei_gerado"));
     if (isNovo) {
       void import("@/lib/tempo/acumular").then(({ acumularTempo }) =>
         acumularTempo("atividade_m1_m2", `Roteiro EI · ${tema || faixa}`),
