@@ -61,6 +61,7 @@ export function ConvitePro({
           href={MP_CHECKOUT_ANUAL}
           target="_blank"
           rel="noopener noreferrer"
+          data-track="planos.assinar.anual"
           onClick={() =>
             trackEvent("click_fazer_plano", {
               location: local,
@@ -76,6 +77,7 @@ export function ConvitePro({
           href={MP_CHECKOUT_MENSAL}
           target="_blank"
           rel="noopener noreferrer"
+          data-track="planos.assinar.mensal"
           onClick={() =>
             trackEvent("click_fazer_plano", {
               location: local,

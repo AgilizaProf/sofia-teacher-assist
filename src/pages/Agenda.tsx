@@ -9,7 +9,7 @@ import { brNow } from "@/lib/datetime";
 import { useSofiaContext } from "@/lib/sofia/sofiaContext";
 import { useSofia } from "@/components/sofia/SofiaProvider";
 import { useAgenda } from "@/hooks/useAgenda";
-import { useParteDaTela } from "@/lib/admin/registroDeUso";
+import { anotarSaida, useParteDaTela } from "@/lib/admin/registroDeUso";
 import { invocarIA, mensagemAmigavel } from "@/lib/sofia/invocarIA";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { toast } from "sonner";
@@ -862,6 +862,7 @@ export function Agenda() {
       ? `Período: ${printFrom.split("-").reverse().join("/")} a ${printTo.split("-").reverse().join("/")} · ${selected.length} evento(s)`
       : `${selected.length} evento(s) selecionado(s)`;
     imprimirListaAgenda(payload, { title: "Agenda Escolar — Compromissos e atividades", subtitle: sub });
+    anotarSaida("impressao", "agenda");
     setPrintOpen(false);
   };
 
@@ -1405,6 +1406,7 @@ const deleteCalendar = async () => {
                     return;
                   }
                   baixarIcs(proximos.map((e) => ({ id: e.id, date: e.date, title: e.title, time: e.time, notes: e.notes })));
+                  anotarSaida("agenda", "agenda");
                   toast.success(`${proximos.length} compromissos no arquivo. Abra no celular para entrar no calendário com lembrete.`);
                 }}
               >

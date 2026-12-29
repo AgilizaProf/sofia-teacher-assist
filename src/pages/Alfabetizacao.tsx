@@ -5,7 +5,7 @@ import { obsDoAluno, useObsWhatsapp, type ObsWhatsapp } from "@/lib/alfabetizaca
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PainelNav, painelTokensCss } from "@/components/painel/PainelNav";
-import { useParteDaTela } from "@/lib/admin/registroDeUso";
+import { anotarSaida, useParteDaTela } from "@/lib/admin/registroDeUso";
 import { useInclusaoStudents } from "@/hooks/useInclusaoStudents";
 import { useTurmas } from "@/hooks/useTurmas";
 import { AvaliarLeitura } from "@/components/alfabetizacao/AvaliarLeitura";
@@ -436,8 +436,8 @@ export function Alfabetizacao() {
       toast.message("Ainda não há textos corrigidos com erros marcados nesta turma.");
       return;
     }
-    if (!imprimirHtml(htmlAtividades(folhas)))
-      toast.error("O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.");
+    if (imprimirHtml(htmlAtividades(folhas))) anotarSaida("impressao", "alfabetizacao");
+    else toast.error("O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.");
   }
 
   async function adicionarAluno() {

@@ -208,6 +208,8 @@ export function eventoParaGravar(
 }
 
 export async function trackEvent(event_type: string, metadata: Record<string, unknown> = {}) {
+  // A tela é lida já: enquanto a conta é conferida, a pessoa pode ter ido para outra.
+  const route = typeof window !== "undefined" ? window.location.pathname : null;
   try {
     const { data: { user } } = await supabase.auth.getUser();
     const linha = eventoParaGravar(event_type, metadata, user?.id ?? null);
@@ -215,7 +217,7 @@ export async function trackEvent(event_type: string, metadata: Record<string, un
     await supabase.from("activity_events").insert({
       user_id: user?.id ?? null,
       event_type: linha.event_type,
-      route: typeof window !== "undefined" ? window.location.pathname : null,
+      route,
       metadata: linha.metadata as never,
     });
   } catch { /* ignore */ }

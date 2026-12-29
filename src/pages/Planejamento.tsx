@@ -3,7 +3,7 @@ import { rotuloDataRegistro } from "@/lib/diario/rotuloData";
 import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { Link, useSearch, useNavigate } from "@tanstack/react-router";
 import { mentionsName } from "@/lib/sofia/mentions";
-import { useParteDaTela } from "@/lib/admin/registroDeUso";
+import { anotarSaida, useParteDaTela } from "@/lib/admin/registroDeUso";
 import { sanitizeFilter, sanitizeM6Filters, type M6FilterState } from "@/lib/sofia/m6Filters";
 import { useEiMode } from "@/lib/ei/useEiMode";
 import {
@@ -1533,6 +1533,7 @@ export function Planejamento() {
     };
     if (m5WordMode.current) salvarPlanejamentoDocx(args, `planejamento-semana-${m5Turma.replace(/[^\w-]+/g, "_")}`);
     else imprimirPlanejamentoDireto(args);
+    anotarSaida(m5WordMode.current ? "word" : "impressao", "plano_da_semana");
     showToast(m5WordMode.current ? "💾 Arquivo Word baixado." : "📄 Documento aberto para impressão / PDF");
   };
   const m5ConfirmarReplicar = () => {
@@ -1846,6 +1847,7 @@ export function Planejamento() {
     const nome = `planejamento-semana${ctxAtual.turma ? "-" + ctxAtual.turma.replace(/[^\w-]+/g, "_") : ""}`;
     if (m1WordMode.current) salvarPlanejamentoDocx(args, nome);
     else imprimirPlanejamentoDireto(args);
+    anotarSaida(m1WordMode.current ? "word" : "impressao", "plano_da_semana");
     showToast(m1WordMode.current ? "💾 Arquivo Word baixado." : "📄 Documento aberto para impressão / PDF");
   };
   // Prévia da próxima geração: depende do nº de focos selecionados, do limite
@@ -2186,6 +2188,7 @@ export function Planejamento() {
   const [m4SelectedDay, setM4SelectedDay] = usePersistentState<number | null>("plan_m4_selected_day", null);
   const m4PrintRef = useRef<HTMLDivElement | null>(null);
   const m4Print = () => {
+    anotarSaida("impressao", "plano_do_mes");
     const node = m4PrintRef.current;
     if (!node) { window.print(); return; }
     const w = window.open("", "_blank", "width=1024,height=768");
@@ -2299,6 +2302,7 @@ export function Planejamento() {
         notes: notesParts.join(" · "),
       };
     });
+    anotarSaida("impressao", "plano_do_mes");
     imprimirListaAgenda(items, {
       title: `M4 — Compromissos e atividades (${m4Label})`,
       subtitle: `${rows.length} evento(s) selecionado(s)`,
@@ -3841,9 +3845,9 @@ export function Planejamento() {
                 <div className="pl-tools">
                   <div><h2>Sofia preenche a semana <small>· defina turma e tema</small></h2></div>
                   <div className="right">
-                    <button className="pl-btn ghost" onClick={() => setParamsModalOpen(true)} title="Ajustar parâmetros"><Pencil size={14} /> Ajustar parâmetros</button>
+                    <button className="pl-btn ghost" data-ajuste="semana.parametros" onClick={() => setParamsModalOpen(true)} title="Ajustar parâmetros"><Pencil size={14} /> Ajustar parâmetros</button>
                     <button className="pl-btn ghost" onClick={limparSemanaM1} disabled={m1Stats.atividades === 0}><X size={14} /> Limpar</button>
-                    <button className="pl-btn ghost" onClick={gerarComSofia} disabled={m1Generating}><RefreshCw size={14} /> Regenerar</button>
+                    <button className="pl-btn ghost" data-ajuste="semana.regenerar" onClick={gerarComSofia} disabled={m1Generating}><RefreshCw size={14} /> Regenerar</button>
                     <button className="pl-btn" onClick={m1OpenExport} disabled={m1Stats.atividades === 0}><Download size={14} /> Exportar PDF / Word</button>
                     <button
                       className="pl-btn primary"
@@ -6124,7 +6128,7 @@ function M1EditCardModal(props: {
             <X size={13} style={{ verticalAlign: -2, marginRight: 4 }} /> Excluir
           </button>
           <div style={{ display: "flex", gap: 8 }}>
-            <button onClick={onRegen}
+            <button data-ajuste="semana.refazer_atividade" onClick={onRegen}
               style={{ padding: "9px 14px", borderRadius: 8, border: "1px solid var(--line)", background: "#fff", fontWeight: 600, cursor: "pointer", fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 6 }}>
               <RefreshCw size={13} /> Regenerar com Sofia
             </button>

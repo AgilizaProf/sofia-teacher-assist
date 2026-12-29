@@ -147,6 +147,7 @@ export function PlanoInclusaoVisualizarModal({ open, plano, onClose, onSave }: P
           <button className="inc-btn-ghost" onClick={onClose}>Cancelar</button>
           <button
             className="btn btn-primary bg-emerald-400 text-emerald-400"
+            data-ajuste="plano_adaptado.salvar_edicao"
             onClick={() => { onSave(form); onClose(); }}
           >
             <CheckCircle2 size={14} /> Salvar alterações

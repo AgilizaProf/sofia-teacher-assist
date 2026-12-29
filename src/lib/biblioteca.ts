@@ -81,6 +81,10 @@ export async function guardarNaBiblioteca(item: ItemBiblioteca): Promise<Resulta
     }
     return { ok: false, mensagem: "Não consegui guardar agora. Tente de novo em instantes." };
   }
+  // Mapa de uso: o que a professora guarda, só pelo tipo do item.
+  void import("@/lib/admin/track").then(({ trackEvent }) =>
+    trackEvent("biblioteca_guardado", { tipo: item.tipo }),
+  );
   return { ok: true, mensagem: "Guardado na Minha Biblioteca." };
 }
 

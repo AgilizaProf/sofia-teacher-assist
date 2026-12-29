@@ -125,8 +125,9 @@ export const NOME_ACAO: Record<string, string> = {
   curriculo_municipal_upload: "Enviou o currículo do município",
   agenda_evento_criado: "Criou um evento na agenda",
   sofia_chat_mensagem: "Mandou mensagem para a Sofia",
+  biblioteca_guardado: "Guardou algo na Minha Biblioteca",
 
-  documento_exportado: "Exportou um documento (PDF/Word)",
+  documento_exportado: "Imprimiu, baixou ou copiou um documento",
   documento_visualizado: "Abriu um documento para ver",
   creditos_insuficientes: "Tentou usar sem créditos suficientes",
   upgrade_click: "Clicou para fazer upgrade",
@@ -213,47 +214,53 @@ export function nomeParte(codigo: string | null | undefined): string {
   return `${TELA_DA_PARTE[codigo.split(".")[0]] ?? codigo.split(".")[0]}: ${nome}`;
 }
 
-/** O que a professora fez com o resultado, pelo formato da saída. */
-const NOME_SAIDA: Record<string, string> = {
+/**
+ * O que a professora fez com o resultado, pelo formato da saída. As telas só
+ * podem anotar os formatos desta lista (ver `anotarSaida`).
+ */
+const NOME_SAIDA = {
   impressao: "Imprimiu (ou salvou em PDF)",
-  pdf: "Baixou em PDF",
+  pdf: "Abriu ou baixou em PDF",
   word: "Baixou em Word",
+  texto: "Baixou em texto simples",
   zip: "Baixou vários de uma vez (ZIP)",
   copia: "Copiou o texto",
-  compartilhar: "Compartilhou",
   agenda: "Levou para a agenda do celular",
 };
 
+export type FormatoDeSaida = keyof typeof NOME_SAIDA;
+
 export function nomeSaida(formato: string | null | undefined): string {
   if (!formato || formato === "outro") return "Outra saída";
-  return NOME_SAIDA[formato] ?? formato;
+  return (NOME_SAIDA as Record<string, string>)[formato] ?? formato;
 }
 
-/** O documento que saiu do app. */
-const NOME_DOCUMENTO: Record<string, string> = {
+/** O documento que saiu do app. As telas só podem anotar os desta lista. */
+const NOME_DOCUMENTO = {
   plano_de_aula: "Plano de aula",
   plano_da_semana: "Planejamento da semana",
   plano_do_mes: "Planejamento do mês",
   semestre: "Planejamento do semestre",
-  diario_de_bordo: "Diário de bordo",
+  planejamento_pedagogico: "Planejamento pedagógico",
   parecer: "Parecer",
   relatorio: "Relatório",
   relatorio_de_inclusao: "Relatório de inclusão",
   anamnese: "Anamnese",
   plano_adaptado: "Plano adaptado (inclusão)",
   pei: "PEI / PDI",
-  roteiro_ei: "Roteiro da Educação Infantil",
   agenda: "Agenda",
   resposta_da_sofia: "Resposta da Sofia",
   alfabetizacao: "Folha de alfabetização",
   cartoes_de_leitura: "Cartões de leitura",
   ficha_de_caderno: "Ficha dos cadernos prontos",
-  link_de_indicacao: "Link de indicação",
+  caderno: "Caderno pronto (inteiro)",
 };
+
+export type DocumentoDoApp = keyof typeof NOME_DOCUMENTO;
 
 export function nomeDocumento(codigo: string | null | undefined): string {
   if (!codigo || codigo === "outro") return "Não identificado";
-  return NOME_DOCUMENTO[codigo] ?? codigo;
+  return (NOME_DOCUMENTO as Record<string, string>)[codigo] ?? codigo;
 }
 
 /**
@@ -277,13 +284,57 @@ export function nomeErroIA(tipo: string | null | undefined): string {
   return NOME_ERRO_IA[tipo] ?? tipo;
 }
 
-/** Botões e abas com nome, e ajustes: os nomes entram aqui junto com o registro de cada um. */
-const NOME_ALVO: Record<string, string> = {};
-const NOME_AJUSTE: Record<string, string> = {};
+/**
+ * Botões com nome (o `data-track` de cada um). Os atalhos para uma tela não
+ * entram aqui: "menu.<tela>" e "inicio.<tela>" pegam o nome da própria tela.
+ */
+const NOME_ALVO: Record<string, string> = {
+  "menu.sofia": "Menu: abrir a Sofia",
+  "menu.mais": "Menu: abrir “Mais”",
+  "menu.conta": "Menu: abrir a minha conta",
+  "menu.sair": "Menu: sair do app",
+  "inicio.creditos": "Início: ver o extrato de créditos",
+  "inicio.sugestao": "Início: usar uma sugestão de pedido",
+  "inicio.curriculo": "Início: currículo do município",
+  "inicio.baixar_app": "Início: baixar o app no celular",
+  "planos.ver": "Ver os planos",
+  "planos.assinar.anual": "Assinar o plano anual",
+  "planos.assinar.mensal": "Assinar o plano mensal",
+  ditado: "Ditar em vez de digitar",
+  "sofia.guardar": "Sofia: guardar a resposta na Minha Biblioteca",
+  "sofia.anexar": "Sofia: anexar foto ou arquivo",
+  "sofia.parar": "Sofia: parar a resposta",
+};
+/** Ajustes: o `data-ajuste` do botão ou o que a tela passa para `anotarAjuste`. */
+const NOME_AJUSTE: Record<string, string> = {
+  "plano.outras_opcoes": "Plano de aula: pediu outras opções",
+  "plano.refazer_parte": "Plano de aula: pediu para a Sofia refazer uma parte",
+  "plano.variacao": "Plano de aula: usou uma variação sugerida",
+  "plano.edicao": "Plano de aula: mudou o texto à mão",
+  "semana.parametros": "Planejamento da semana: abriu os parâmetros para ajustar",
+  "semana.regenerar": "Planejamento da semana: gerou de novo",
+  "semana.refazer_atividade": "Planejamento da semana: refez uma atividade com a Sofia",
+  "semestre.editar_dia": "Planejamento do semestre: mudou o plano de um dia",
+  "parecer.editar": "Parecer: abriu o texto para mudar",
+  "parecer.salvar_edicao": "Parecer: salvou mudanças no texto",
+  "relatorio_de_inclusao.salvar_edicao": "Relatório de inclusão: salvou mudanças no texto",
+  "plano_adaptado.salvar_edicao": "Plano adaptado: salvou mudanças",
+  "sofia.tentar_de_novo": "Conversa com a Sofia: tentou de novo depois de uma falha",
+};
+
+/** De onde sai o atalho para uma tela, pelo começo do código. */
+const ATALHO: Record<string, (tela: string) => string> = {
+  menu: (tela) => `Menu: ${tela}`,
+  inicio: (tela) => `Início: atalho para ${tela}`,
+};
 
 export function nomeAlvo(codigo: string | null | undefined): string {
   if (!codigo || codigo === "outro") return "Outro botão";
-  return NOME_ALVO[codigo] ?? codigo;
+  if (NOME_ALVO[codigo]) return NOME_ALVO[codigo];
+  // Atalho para uma tela: "menu.inclusao.pei" é o menu levando a /inclusao/pei.
+  const [grupo, ...resto] = codigo.split(".");
+  const tela = NOME_TELA[resto.join(".") === "inicio" ? "/" : `/${resto.join("/")}`];
+  return tela && ATALHO[grupo] ? ATALHO[grupo](tela) : codigo;
 }
 
 export function nomeAjuste(codigo: string | null | undefined): string {

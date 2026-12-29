@@ -26,7 +26,7 @@ function FunilPage() {
         { ev: "auth_login",            label: "2. Logou novamente" },
         { ev: "turma_criada",          label: "3. Criou 1ª turma" },
         { ev: "plano_aula_gerado",     label: "4. Gerou 1º documento ✨" },
-        { ev: "documento_exportado",   label: "5. Exportou (PDF/Word)" },
+        { ev: "documento_exportado",   label: "5. Levou o resultado (imprimiu, baixou ou copiou)" },
         { ev: "upgrade_click",         label: "6. Considerou upgrade" },
       ];
 

@@ -26,6 +26,7 @@ import {
   CalendarPlus,
 } from "lucide-react";
 import { toast } from "sonner";
+import { anotarSaida } from "@/lib/admin/registroDeUso";
 import { PainelNav } from "@/components/painel/PainelNav";
 import { SOFIA_CONSTITUTION_VERSION } from "@/lib/sofia-constitution";
 import { useSofia } from "@/components/sofia/SofiaProvider";
@@ -605,6 +606,7 @@ export function Assistente() {
   const copiar = (markdown: string, idx: number) => {
     const texto = textoParaCopiar(markdown);
     const done = () => {
+      anotarSaida("copia", "resposta_da_sofia");
       setCopiedIdx(idx);
       setTimeout(() => setCopiedIdx((v) => (v === idx ? null : v)), 1800);
     };
@@ -925,6 +927,7 @@ export function Assistente() {
                                 {m.retryText && isLast && (
                                   <button
                                     className="as-btn green"
+                                    data-ajuste="sofia.tentar_de_novo"
                                     onClick={() => sofia.send(m.retryText)}
                                     disabled={sofia.busy}
                                   >
@@ -990,11 +993,13 @@ export function Assistente() {
                                       className="as-tool"
                                       onClick={() => {
                                         if (
-                                          !imprimirResposta(
+                                          imprimirResposta(
                                             htmlDaResposta(i),
                                             tituloDaResposta(parsed.clean),
                                           )
                                         )
+                                          anotarSaida("impressao", "resposta_da_sofia");
+                                        else
                                           toast.error(
                                             "O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.",
                                           );
@@ -1005,12 +1010,13 @@ export function Assistente() {
                                     <button
                                       type="button"
                                       className="as-tool"
-                                      onClick={() =>
+                                      onClick={() => {
                                         baixarRespostaWord(
                                           htmlDaResposta(i),
                                           tituloDaResposta(parsed.clean),
-                                        )
-                                      }
+                                        );
+                                        anotarSaida("word", "resposta_da_sofia");
+                                      }}
                                     >
                                       <FileText size={14} /> Word
                                     </button>
@@ -1019,6 +1025,7 @@ export function Assistente() {
                                       className={"as-tool" + (guardadoIdx === i ? " ok" : "")}
                                       onClick={() => void guardarResposta(parsed.clean, i)}
                                       title="Guardar na Minha Biblioteca"
+                                      data-track="sofia.guardar"
                                     >
                                       {guardadoIdx === i ? (
                                         <Check size={14} />
@@ -1268,6 +1275,7 @@ export function Assistente() {
                   type="button"
                   className="as-clip"
                   aria-label="Anexar foto ou arquivo"
+                  data-track="sofia.anexar"
                   title="Anexar foto ou arquivo (Word, texto)"
                   disabled={lendoAnexo || sofia.busy}
                   onMouseDown={(e) => e.preventDefault()}
@@ -1301,6 +1309,7 @@ export function Assistente() {
                   <button
                     className="as-send stop"
                     aria-label="Parar a resposta"
+                    data-track="sofia.parar"
                     title="Parar a resposta"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => sofia.stop()}

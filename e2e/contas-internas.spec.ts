@@ -308,7 +308,9 @@ test.describe("Contas internas e de teste fora das métricas", () => {
     await expect(passo("2. Logou novamente")).toContainText("1 usuários");
     await expect(passo("3. Criou 1ª turma")).toContainText("0 usuários");
     await expect(passo("4. Gerou 1º documento")).toContainText("1 usuários");
-    await expect(passo("5. Exportou (PDF/Word)")).toContainText("1 usuários");
+    await expect(passo("5. Levou o resultado (imprimiu, baixou ou copiou)")).toContainText(
+      "1 usuários",
+    );
     await expect(passo("6. Considerou upgrade")).toContainText("0 usuários");
     await expect(page.locator(".ad-sub")).toContainText(NOTA);
   });
@@ -586,6 +588,210 @@ test.describe("Registro de uso: o app anota só categorias, números e sim/não"
           user_id: NOVA,
         },
       ]);
+    soCategorias(uso);
+  });
+
+  test("saídas: copiar, imprimir e baixar a resposta da Sofia ficam anotados", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, ANA);
+    const uso = await capturarUso(context);
+    // Uma resposta comprida o bastante para a conversa mostrar os botões.
+    const resposta = `${DIGITADO}. `.repeat(40);
+    await context.route(/\/api\/sofia\/chat/, (rota) =>
+      rota.fulfill({
+        status: 200,
+        contentType: "application/x-ndjson",
+        body:
+          JSON.stringify({ type: "delta", content: resposta }) +
+          "\n" +
+          JSON.stringify({ type: "done" }) +
+          "\n",
+      }),
+    );
+    await entrar(page, ANA);
+    await page.goto("/assistente");
+    const saidas = () =>
+      uso.filter((e) => e.event_type === "documento_exportado").map((e) => e.metadata);
+    const campo = page.getByRole("textbox").last();
+    await expect(campo).toBeVisible({ timeout: 30_000 });
+    await campo.fill(DIGITADO);
+    await page.getByRole("button", { name: "Enviar mensagem" }).click();
+
+    await page.getByRole("button", { name: "Copiar", exact: true }).click();
+    await expect.poll(saidas).toEqual([{ formato: "copia", o_que: "resposta_da_sofia" }]);
+
+    // Imprimir abre uma janela à parte: ela é fechada assim que aparece.
+    context.on("page", (janela) => void janela.close().catch(() => {}));
+    await page.getByRole("button", { name: "Imprimir", exact: true }).click();
+    await expect.poll(saidas).toEqual([
+      { formato: "copia", o_que: "resposta_da_sofia" },
+      { formato: "impressao", o_que: "resposta_da_sofia" },
+    ]);
+
+    const baixado = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Word", exact: true }).click();
+    await baixado;
+    await expect.poll(saidas).toEqual([
+      { formato: "copia", o_que: "resposta_da_sofia" },
+      { formato: "impressao", o_que: "resposta_da_sofia" },
+      { formato: "word", o_que: "resposta_da_sofia" },
+    ]);
+    soCategorias(uso);
+  });
+
+  test("botões com nome: o atalho do início e o menu ficam anotados na tela onde estão", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, ANA);
+    const uso = await capturarUso(context);
+    await entrar(page, ANA);
+    await page.goto("/");
+    const toques = () =>
+      uso.filter((e) => e.event_type === "uso_clique").map((e) => `${e.route} ${e.metadata.alvo}`);
+
+    // O atalho leva para outra tela: o toque fica na tela onde o botão está.
+    await page.locator('a.hm-card[href="/planejamento"]').first().click();
+    await expect(page).toHaveURL(/\/planejamento(\?|$)/);
+    await expect.poll(toques).toEqual(["/ inicio.planejamento"]);
+
+    await page
+      .getByRole("navigation", { name: "Navegação principal" })
+      .getByRole("link", { name: "Pareceres" })
+      .click();
+    await expect(page).toHaveURL(/\/relatorios/);
+    await expect.poll(toques).toEqual(["/ inicio.planejamento", "/planejamento menu.relatorios"]);
+    // O toque leva só o nome do botão.
+    expect(uso.filter((e) => e.event_type === "uso_clique").map((e) => e.metadata)).toEqual([
+      { alvo: "inicio.planejamento" },
+      { alvo: "menu.relatorios" },
+    ]);
+    soCategorias(uso);
+  });
+
+  test("o evento fica na tela onde aconteceu, mesmo se a pessoa já foi para outra", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, ANA);
+    const uso = await capturarUso(context);
+    await entrar(page, ANA);
+    await page.goto("/agenda");
+    await expect(page.locator(".ag-cal-view").first()).toBeVisible({ timeout: 30_000 });
+    // O toque acontece na Agenda e, no mesmo instante, o endereço muda.
+    await noApp(
+      page,
+      "/src/lib/admin/track.ts",
+      `const anotado = m.trackEvent("uso_clique", { alvo: "menu.planejamento" });
+       history.pushState({}, "", "/planejamento");
+       await anotado;`,
+    );
+    await expect
+      .poll(() => uso.filter((e) => e.event_type === "uso_clique").map((e) => e.route))
+      .toEqual(["/agenda"]);
+  });
+
+  test("ajustes: pedir outras opções de aula fica anotado como ajuste", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, ANA);
+    const uso = await capturarUso(context);
+    await context.route(/\/functions\/v1\/gerar-atividade/, (rota) => {
+      if (rota.request().method() === "OPTIONS")
+        return rota.fulfill({ status: 204, headers: CORS });
+      return rota.fulfill({
+        status: 200,
+        headers: { ...CORS, "content-type": "application/json" },
+        body: JSON.stringify({
+          opcoes: [
+            { titulo: DIGITADO, resumo: DIGITADO, abordagem: DIGITADO },
+            { titulo: `${DIGITADO} 2`, resumo: DIGITADO, abordagem: DIGITADO },
+          ],
+        }),
+      });
+    });
+    await entrar(page, ANA);
+    await page.goto("/planejamento");
+    const tema = page.getByPlaceholder("Ex.: Sistema solar");
+    await expect(tema).toBeVisible({ timeout: 30_000 });
+    await tema.fill(DIGITADO);
+    const ajustes = () =>
+      uso.filter((e) => e.event_type === "ajuste").map((e) => `${e.route} ${e.metadata.o_que}`);
+
+    // O primeiro pedido não é ajuste; pedir outras opções, sim.
+    await page.getByRole("button", { name: "Sugerir opções de aula" }).click();
+    await page.getByRole("button", { name: "Outras opções" }).click();
+    await expect.poll(ajustes).toEqual(["/planejamento plano.outras_opcoes"]);
+    expect(uso.filter((e) => e.event_type === "ajuste").map((e) => e.metadata)).toEqual([
+      { o_que: "plano.outras_opcoes" },
+    ]);
+    soCategorias(uso);
+  });
+
+  test("guardar a resposta na Minha Biblioteca fica anotado, só com o tipo do item", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, ANA);
+    const uso = await capturarUso(context);
+    await context.route(/\/rest\/v1\/biblioteca_itens/, (rota) => {
+      const metodo = rota.request().method();
+      if (metodo === "OPTIONS") return rota.fulfill({ status: 204, headers: CORS });
+      return rota.fulfill({
+        status: metodo === "POST" ? 201 : 200,
+        headers: { ...CORS, "content-type": "application/json" },
+        body: metodo === "POST" ? "" : "[]",
+      });
+    });
+    await context.route(/\/api\/sofia\/chat/, (rota) =>
+      rota.fulfill({
+        status: 200,
+        contentType: "application/x-ndjson",
+        body:
+          JSON.stringify({
+            type: "meta",
+            conversationId: "d0000000-0000-4000-8000-000000000001",
+          }) +
+          "\n" +
+          JSON.stringify({ type: "delta", content: `${DIGITADO}. `.repeat(40) }) +
+          "\n" +
+          JSON.stringify({ type: "done" }) +
+          "\n",
+      }),
+    );
+    await entrar(page, ANA);
+    await page.goto("/assistente");
+    const campo = page.getByRole("textbox").last();
+    await expect(campo).toBeVisible({ timeout: 30_000 });
+    await campo.fill(DIGITADO);
+    await page.getByRole("button", { name: "Enviar mensagem" }).click();
+    await page.getByTitle("Guardar na Minha Biblioteca").click();
+    await expect
+      .poll(() =>
+        uso
+          .filter((e) => ["uso_clique", "biblioteca_guardado"].includes(e.event_type))
+          .map((e) => ({ [e.event_type]: e.metadata }))
+          .sort((x, y) => Object.keys(x)[0].localeCompare(Object.keys(y)[0])),
+      )
+      .toEqual([
+        { biblioteca_guardado: { tipo: "conversa" } },
+        { uso_clique: { alvo: "sofia.guardar" } },
+      ]);
+    soCategorias(uso);
+  });
+
+  test("saídas: imprimir o planejamento pedagógico fica anotado", async ({ page, context }) => {
+    await ligar(context, ANA);
+    const uso = await capturarUso(context);
+    await entrar(page, ANA);
+    await page.goto("/planejamento-pedagogico");
+    await page.getByRole("button", { name: "Imprimir / PDF" }).click();
+    await expect
+      .poll(() => uso.filter((e) => e.event_type === "documento_exportado").map((e) => e.metadata))
+      .toEqual([{ formato: "impressao", o_que: "planejamento_pedagogico" }]);
     soCategorias(uso);
   });
 });

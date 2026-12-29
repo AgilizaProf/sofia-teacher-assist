@@ -11,6 +11,7 @@ import {
   PencilLine,
 } from "lucide-react";
 import { toast } from "sonner";
+import { anotarSaida } from "@/lib/admin/registroDeUso";
 import { usePersistentState } from "@/lib/persist/usePersistentState";
 import { invocarIA, ErroIA } from "@/lib/sofia/invocarIA";
 import { descricaoDoc } from "@/lib/creditos/consume";
@@ -439,6 +440,7 @@ export function ModeloRedeModal({
       const blob = await preencherModelo(deBase64(modelo.base64), valores);
       const base = (modelo.nome || "modelo").replace(/\.docx$/i, "");
       baixar(blob, `PEI-${nomeArquivo(alunoNome)}-${nomeArquivo(base)}.docx`);
+      anotarSaida("word", "pei");
       toast.success("Word baixado com o que está no documento.");
     } catch (e) {
       toast.error(

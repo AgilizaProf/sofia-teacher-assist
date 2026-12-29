@@ -3,7 +3,7 @@ import { nomeProprio } from "@/lib/alunos/colarLista";
 import { fraseLegalInclusao, leisCurtoInclusao } from "@/lib/inclusao/leisInclusao";
 import { useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
 import { AlunoCard } from "@/components/inclusao/AlunoCard";
-import { useParteDaTela } from "@/lib/admin/registroDeUso";
+import { anotarSaida, useParteDaTela } from "@/lib/admin/registroDeUso";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link, useSearch, useNavigate } from "@tanstack/react-router";
 import {
@@ -1252,6 +1252,7 @@ ${corpo}
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    anotarSaida("word", "relatorio_de_inclusao");
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const setAnamData = (updater: (prev: ReturnType<typeof buildBlankAnam>) => ReturnType<typeof buildBlankAnam>) => {
@@ -1537,6 +1538,7 @@ ${blocos}
     iframe.contentDocument!.open();
     iframe.contentDocument!.write(html);
     iframe.contentDocument!.close();
+    anotarSaida("impressao", "plano_adaptado");
     iframe.onload = () => {
       try { iframe.contentWindow!.focus(); iframe.contentWindow!.print(); } catch { /* ignore */ }
       setTimeout(() => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); }, 1000);
@@ -1842,6 +1844,7 @@ ${ident}
       docType: "parecer",
     }));
     iframe.contentDocument!.close();
+    anotarSaida("impressao", "relatorio_de_inclusao");
     iframe.onload = () => {
       try { iframe.contentWindow!.focus(); iframe.contentWindow!.print(); } catch { /* ignore */ }
       setTimeout(() => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); }, 1000);
@@ -3877,7 +3880,7 @@ ${ident}
               {editandoParecer ? (
                 <>
                   <button className="inc-btn-ghost" onClick={cancelEditParecer}>Cancelar</button>
-                  <button className="btn btn-primary bg-emerald-400 text-emerald-400" onClick={saveEditParecer}>
+                  <button className="btn btn-primary bg-emerald-400 text-emerald-400" data-ajuste="relatorio_de_inclusao.salvar_edicao" onClick={saveEditParecer}>
                     <Save size={14} /> Salvar alterações
                   </button>
                 </>
@@ -4090,6 +4093,7 @@ ${ident}
               onClick={async () => {
                 const data = buildAnamneseDocData(selected, anamData, anamPrintMode);
                 await downloadAnamneseDocx(data);
+                anotarSaida("word", "anamnese");
               }}
             ><FileText size={14} /> Word (.docx)</button>
             <button
@@ -4097,6 +4101,7 @@ ${ident}
               onClick={() => {
                 const data = buildAnamneseDocData(selected, anamData, anamPrintMode);
                 printAnamneseDocument(data);
+                anotarSaida("impressao", "anamnese");
               }}
             ><Printer size={14} /> Imprimir / PDF</button>
           </div>

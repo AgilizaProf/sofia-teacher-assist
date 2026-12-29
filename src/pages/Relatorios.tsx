@@ -1,7 +1,7 @@
 import { BotaoDitado, juntarDitado } from "@/components/shared/BotaoDitado";
 import { nomeProprio } from "@/lib/alunos/colarLista";
 import { ColarAlunos } from "@/components/shared/ColarAlunos";
-import { useParteDaTela } from "@/lib/admin/registroDeUso";
+import { anotarSaida, useParteDaTela } from "@/lib/admin/registroDeUso";
 import { peiPdiPorAluno, type LinhaPeiPdi } from "@/lib/pei/resumoPeiPdi";
 import {
   areaDaRubrica,
@@ -1162,6 +1162,7 @@ ${parecerHtml}
     iframe.contentDocument!.open();
     iframe.contentDocument!.write(html);
     iframe.contentDocument!.close();
+    anotarSaida("impressao", "parecer");
     iframe.onload = () => {
       try { iframe.contentWindow!.focus(); iframe.contentWindow!.print(); } catch { /* ignore */ }
       setTimeout(() => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); }, 1000);
@@ -2304,6 +2305,7 @@ ${parecerHtml}
           iframe.contentDocument!.open();
           iframe.contentDocument!.write(html);
           iframe.contentDocument!.close();
+          anotarSaida("impressao", "parecer");
           iframe.onload = () => {
             try { iframe.contentWindow!.focus(); iframe.contentWindow!.print(); } catch { /* ignore */ }
             setTimeout(() => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); }, 1000);
@@ -2457,6 +2459,7 @@ ${parecerHtml}
           link.download = `Parecer_${a.nome.replace(/\s+/g, "_")}_${resolvePeriodoAluno(a.id, a.turma).tituloLower.replace(/[^0-9a-zA-Z]+/g, "")}.doc`;
           document.body.appendChild(link); link.click(); document.body.removeChild(link);
           setTimeout(() => URL.revokeObjectURL(url), 1500);
+          anotarSaida("word", "parecer");
           toast.success("Documento Word exportado.");
         };
         return (
@@ -2642,7 +2645,7 @@ ${parecerHtml}
                           </>
                         )}
                         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
-                          <button className="rel-btn-card" onClick={() => { setParecerDraft({ ...parecerAluno }); setEditandoParecer(true); }}>
+                          <button className="rel-btn-card" data-ajuste="parecer.editar" onClick={() => { setParecerDraft({ ...parecerAluno }); setEditandoParecer(true); }}>
                             <Edit3 size={13} /> Editar texto
                           </button>
                           <button
@@ -2697,6 +2700,7 @@ ${parecerHtml}
                             link.download = `Parecer_${a.nome.replace(/\s+/g, "_")}_${resolvePeriodoAluno(a.id, a.turma).tituloLower.replace(/[^0-9a-zA-Z]+/g, "")}.txt`;
                             document.body.appendChild(link); link.click(); document.body.removeChild(link);
                             setTimeout(() => URL.revokeObjectURL(url), 1500);
+                            anotarSaida("texto", "parecer");
                             toast.success("Texto do parecer salvo.");
                           }}>
                             <Download size={13} /> Salvar texto
@@ -2725,7 +2729,10 @@ ${parecerHtml}
                                 onClick={() => {
                                   const vf = parecerAluno.versao_familia!;
                                   const txt = [vf.texto, vf.destaques?.length ? `\nDestaques: ${vf.destaques.join(" · ")}` : ""].filter(Boolean).join("\n");
-                                  navigator.clipboard.writeText(txt).then(() => toast.success("Versão da família copiada."));
+                                  navigator.clipboard.writeText(txt).then(() => {
+                                    anotarSaida("copia", "parecer");
+                                    toast.success("Versão da família copiada.");
+                                  });
                                 }}
                               >
                                 <Copy size={13} /> Copiar
@@ -2777,7 +2784,7 @@ ${parecerHtml}
                           </div>
                         )}
                         <div style={{ display: "flex", gap: 8 }}>
-                          <button className="rel-btn-card accent" onClick={() => {
+                          <button className="rel-btn-card accent" data-ajuste="parecer.salvar_edicao" onClick={() => {
                             if (parecerDraft) setParecerByAluno((all) => ({ ...all, [a.id]: { ...parecerDraft } }));
                             setEditandoParecer(false); setParecerDraft(null);
                             toast.success("Parecer salvo.");

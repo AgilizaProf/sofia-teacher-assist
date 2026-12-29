@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { leisCurtoInclusao } from "@/lib/inclusao/leisInclusao";
 import { X, Save, Printer, Plus, Trash2, Sparkles, Wand2, CheckCircle2, FileText } from "lucide-react";
 import { toast } from "sonner";
+import { anotarSaida } from "@/lib/admin/registroDeUso";
 import { usePersistentState } from "@/lib/persist/usePersistentState";
 import { useUser } from "@/lib/mockData";
 import { printPEIDocument } from "@/lib/print/peiPrint";
@@ -616,6 +617,7 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
       alunoName: aluno?.name || "",
       professorNome: user.name,
     });
+    anotarSaida("impressao", "pei");
   };
 
   if (!open) return null;

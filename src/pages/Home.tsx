@@ -15,6 +15,7 @@ import { useCreditos } from "@/lib/creditos/useCreditos";
 import { CurriculoMunicipalCard } from "@/components/settings/CurriculoMunicipalCard";
 import { PainelNav, painelTokensCss, ICONS } from "@/components/painel/PainelNav";
 import { trackEvent } from "@/lib/tracking";
+import { alvoDeRota } from "@/lib/admin/registroDeUso";
 import {
   WhatsappLogo,
   textoParaConfirmar,
@@ -438,6 +439,7 @@ export function Home() {
               className="hm-chip hm-cred"
               title="Ver o extrato de créditos"
               aria-haspopup="dialog"
+              data-track="inicio.creditos"
               onClick={() => setExtrato(true)}
             >
               Créditos
@@ -524,6 +526,7 @@ export function Home() {
                   className={"hm-icbtn" + (ouvindo ? " on" : "")}
                   aria-label={ouvindo ? "Parar de ouvir" : "Falar em vez de digitar"}
                   aria-pressed={ouvindo}
+                  data-track="ditado"
                   onClick={ditar}
                 >
                   <Svg>
@@ -551,6 +554,7 @@ export function Home() {
               <button
                 key={s}
                 type="button"
+                data-track="inicio.sugestao"
                 onClick={() => {
                   setTexto(s);
                   taRef.current?.focus();
@@ -595,7 +599,12 @@ export function Home() {
               </>
             );
             return c.to ? (
-              <Link key={c.title} to={c.to} className="hm-card">
+              <Link
+                key={c.title}
+                to={c.to}
+                className="hm-card"
+                data-track={alvoDeRota("inicio", c.to)}
+              >
                 {inner}
               </Link>
             ) : (
@@ -604,7 +613,12 @@ export function Home() {
               </div>
             );
           })}
-          <button type="button" className="hm-card hm-card-btn" onClick={() => setModalCurr(true)}>
+          <button
+            type="button"
+            className="hm-card hm-card-btn"
+            data-track="inicio.curriculo"
+            onClick={() => setModalCurr(true)}
+          >
             <span className="hm-card-top">
               <span className="hm-badge" style={{ background: "var(--pn-blue-soft)" }}>
                 <Svg>
@@ -632,7 +646,11 @@ export function Home() {
             </span>
           </button>
           {acesso.ready && acesso.pro && (
-            <Link to="/configuracoes" className="hm-card hm-sou-pro">
+            <Link
+              to="/configuracoes"
+              className="hm-card hm-sou-pro"
+              data-track="inicio.configuracoes"
+            >
               <span className="hm-card-top">
                 <span className="hm-badge" style={{ background: "var(--pn-green)", color: "#fff" }}>
                   <Svg>{ICONS.star}</Svg>
@@ -666,6 +684,7 @@ export function Home() {
                   href={MP_CHECKOUT_ANUAL}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-track="planos.assinar.anual"
                   onClick={() =>
                     trackEvent("click_fazer_plano", {
                       location: "home_card",
@@ -681,6 +700,7 @@ export function Home() {
                   href={MP_CHECKOUT_MENSAL}
                   target="_blank"
                   rel="noopener noreferrer"
+                  data-track="planos.assinar.mensal"
                   onClick={() =>
                     trackEvent("click_fazer_plano", {
                       location: "home_card",
@@ -703,6 +723,7 @@ export function Home() {
           <button
             type="button"
             className="hm-app"
+            data-track="inicio.baixar_app"
             onClick={async () => {
               if (!(app.podeInstalarDireto && (await app.instalar()))) setBaixar(true);
             }}

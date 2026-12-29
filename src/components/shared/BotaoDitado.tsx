@@ -84,6 +84,7 @@ export function BotaoDitado({
   return (
     <button
       type="button"
+      data-track="ditado"
       onClick={alternar}
       aria-pressed={ouvindo}
       aria-label={ouvindo ? "Parar de ouvir" : rotulo}

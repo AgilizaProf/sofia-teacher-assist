@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { anotarSaida } from "@/lib/admin/registroDeUso";
 import { useAcessoPro } from "@/lib/plano/useAcessoPro";
 import { ConvitePro } from "@/components/plano/ConvitePro";
 import {
@@ -122,6 +123,7 @@ function FolhasDoCatalogo(props: PropsFolhas) {
     setAbrindo(chave);
     try {
       await abrirPdf(arquivo, pagina);
+      anotarSaida("pdf", pagina ? "ficha_de_caderno" : "caderno");
     } catch {
       toast.error("Não consegui abrir esse PDF agora. Tente de novo em instantes.");
     } finally {

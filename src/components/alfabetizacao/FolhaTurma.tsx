@@ -2,6 +2,7 @@
 // cada aluno e manda a foto. O app lê as marcas (no próprio aparelho, sem IA
 // e sem gastar créditos), ela confere e só então vai para a ficha dos alunos.
 import { useMemo, useRef, useState } from "react";
+import { anotarSaida } from "@/lib/admin/registroDeUso";
 import { toast } from "sonner";
 import {
   alunosDaPagina,
@@ -100,7 +101,8 @@ export function FolhaTurma({
     };
     if (!igual) salvarFolha(folha);
     const link = `${window.location.origin}/alfabetizacao?folha=${codigoTexto(folha.cod)}`;
-    if (!imprimirHtml(htmlFolha(folha, link)))
+    if (imprimirHtml(htmlFolha(folha, link))) anotarSaida("impressao", "alfabetizacao");
+    else
       toast.error("O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.");
   }
 

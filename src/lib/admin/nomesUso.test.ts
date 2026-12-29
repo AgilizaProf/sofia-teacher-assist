@@ -12,6 +12,8 @@ import {
   haQuantosDias,
   linhasDaPrimeiraTela,
   nomeAcao,
+  nomeAjuste,
+  nomeAlvo,
   nomeDocumento,
   nomeErroIA,
   nomeFerramenta,
@@ -159,12 +161,17 @@ describe("partes da tela, saídas e falhas", () => {
     expect(nomeSaida("impressao")).toBe("Imprimiu (ou salvou em PDF)");
     expect(nomeSaida("word")).toBe("Baixou em Word");
     expect(nomeSaida("copia")).toBe("Copiou o texto");
+    expect(nomeSaida("pdf")).toBe("Abriu ou baixou em PDF");
+    expect(nomeSaida("texto")).toBe("Baixou em texto simples");
+    expect(nomeSaida("agenda")).toBe("Levou para a agenda do celular");
     expect(nomeSaida("formato_novo")).toBe("formato_novo");
     expect(nomeSaida("outro")).toBe("Outra saída");
   });
 
   it("documento que saiu do app", () => {
     expect(nomeDocumento("plano_de_aula")).toBe("Plano de aula");
+    expect(nomeDocumento("caderno")).toBe("Caderno pronto (inteiro)");
+    expect(nomeDocumento("planejamento_pedagogico")).toBe("Planejamento pedagógico");
     expect(nomeDocumento("documento_novo")).toBe("documento_novo");
     expect(nomeDocumento("outro")).toBe("Não identificado");
   });
@@ -328,5 +335,57 @@ describe("telas de entrada", () => {
   it("não entram na lista de telas mandada ao banco", () => {
     expect(TELAS_DO_APP).not.toContain("/auth");
     expect(TELAS_DO_APP).not.toContain("/reset-password");
+  });
+});
+
+describe("botões com nome", () => {
+  it("atalho do menu e da tela inicial levam o nome da tela", () => {
+    expect(nomeAlvo("menu.planejamento")).toBe("Menu: Planejar");
+    expect(nomeAlvo("menu.inclusao.pei")).toBe("Menu: PEI / PDI");
+    expect(nomeAlvo("menu.inicio")).toBe("Menu: Início");
+    expect(nomeAlvo("inicio.relatorios")).toBe("Início: atalho para Pareceres");
+  });
+
+  it("os outros botões têm frase própria", () => {
+    expect(nomeAlvo("planos.assinar.anual")).toBe("Assinar o plano anual");
+    expect(nomeAlvo("planos.assinar.mensal")).toBe("Assinar o plano mensal");
+    expect(nomeAlvo("ditado")).toBe("Ditar em vez de digitar");
+    expect(nomeAlvo("menu.sofia")).toBe("Menu: abrir a Sofia");
+  });
+
+  it("sem nome, mostra o código; sem código, 'Outro botão'", () => {
+    expect(nomeAlvo("botao_novo")).toBe("botao_novo");
+    expect(nomeAlvo("menu.tela_que_nao_existe")).toBe("menu.tela_que_nao_existe");
+    expect(nomeAlvo(null)).toBe("Outro botão");
+  });
+});
+
+describe("ajustes", () => {
+  it("cada ajuste tem a frase dele", () => {
+    expect(nomeAjuste("plano.outras_opcoes")).toBe("Plano de aula: pediu outras opções");
+    expect(nomeAjuste("plano.edicao")).toBe("Plano de aula: mudou o texto à mão");
+    expect(nomeAjuste("parecer.salvar_edicao")).toBe("Parecer: salvou mudanças no texto");
+    expect(nomeAjuste("semana.regenerar")).toBe("Planejamento da semana: gerou de novo");
+  });
+
+  it("sem frase, mostra o código; sem código, 'Outro ajuste'", () => {
+    expect(nomeAjuste("ajuste_novo")).toBe("ajuste_novo");
+    expect(nomeAjuste(undefined)).toBe("Outro ajuste");
+  });
+
+  it("numa visita de exemplo, o ajuste aparece com a frase", () => {
+    expect(passoEmPalavras({ t: "ajuste", n: "plano.variacao" })).toBe(
+      "Ajustou: Plano de aula: usou uma variação sugerida",
+    );
+  });
+});
+
+describe("ações novas", () => {
+  it("guardar na Minha Biblioteca tem frase", () => {
+    expect(nomeAcao("biblioteca_guardado")).toBe("Guardou algo na Minha Biblioteca");
+  });
+
+  it("levar um documento do app não é só PDF e Word", () => {
+    expect(nomeAcao("documento_exportado")).toBe("Imprimiu, baixou ou copiou um documento");
   });
 });
