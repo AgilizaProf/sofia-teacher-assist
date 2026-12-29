@@ -8,6 +8,7 @@ import {
   alvoDoClique,
   detalhesDaSaida,
   detalhesDoPedido,
+  eventosDoClique,
   parteRepetida,
 } from "./registroDeUso";
 
@@ -109,6 +110,58 @@ describe("botões com nome: o clique que fica anotado", () => {
   it("endereço com mais do que a tela (busca, âncora) fica só com a tela", () => {
     expect(alvoDeRota("menu", "/relatorios?tab=todo")).toBe("menu.relatorios");
     expect(alvoDeRota("menu", "/agenda#hoje")).toBe("menu.agenda");
+  });
+
+  it("o toque num botão dos planos também conta como interesse em assinar", () => {
+    expect(eventosDoClique("planos.assinar.anual")).toEqual([
+      { evento: "uso_clique", detalhes: { alvo: "planos.assinar.anual" } },
+      { evento: "upgrade_click", detalhes: { alvo: "planos.assinar.anual" } },
+    ]);
+    expect(eventosDoClique("planos.assinar.mensal").map((e) => e.evento)).toEqual([
+      "uso_clique",
+      "upgrade_click",
+    ]);
+    expect(eventosDoClique("planos.ver").map((e) => e.evento)).toEqual([
+      "uso_clique",
+      "upgrade_click",
+    ]);
+  });
+
+  it("os outros botões com nome contam só como toque", () => {
+    expect(eventosDoClique("menu.planejamento")).toEqual([
+      { evento: "uso_clique", detalhes: { alvo: "menu.planejamento" } },
+    ]);
+    expect(eventosDoClique("inicio.creditos").map((e) => e.evento)).toEqual(["uso_clique"]);
+    expect(eventosDoClique("planos").map((e) => e.evento)).toEqual(["uso_clique"]);
+    expect(eventosDoClique("planosdeaula.abrir").map((e) => e.evento)).toEqual(["uso_clique"]);
+  });
+
+  // O passo "Considerou upgrade" do painel conta o toque nos botões dos planos:
+  // um link novo para o pagamento, sem esse nome, ficaria fora da conta.
+  it("todo link para o pagamento da assinatura é um botão dos planos", () => {
+    const links: string[] = [];
+    const semNome: string[] = [];
+    const ler = (pasta: string) => {
+      for (const e of readdirSync(pasta, { withFileTypes: true })) {
+        const caminho = join(pasta, e.name);
+        if (e.isDirectory()) ler(caminho);
+        else if (/\.tsx$/.test(e.name)) {
+          const texto = readFileSync(caminho, "utf8");
+          for (const m of texto.matchAll(
+            /href=\{[^}]*(?:MP_CHECKOUT_|checkout_(?:anual|mensal))[^}]*\}/g,
+          )) {
+            links.push(caminho);
+            // O link inteiro, do começo da etiqueta até onde ele fecha.
+            const fim = texto.indexOf("</a>", m.index);
+            const link = texto.slice(texto.lastIndexOf("<a", m.index), fim < 0 ? undefined : fim);
+            if (!/data-track="planos\.assinar\.(?:anual|mensal)"/.test(link)) semNome.push(caminho);
+          }
+        }
+      }
+    };
+    ler("src");
+    expect(links.length).toBeGreaterThanOrEqual(6);
+    expect(semNome).toEqual([]);
   });
 
   // Cada botão com nome nas telas tem a frase dele no mapa.

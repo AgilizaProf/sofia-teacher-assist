@@ -671,6 +671,35 @@ test.describe("Registro de uso: o app anota só categorias, números e sim/não"
     soCategorias(uso);
   });
 
+  test("assinar: o toque no botão de assinar conta como interesse em assinar", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, ANA);
+    const uso = await capturarUso(context);
+    await entrar(page, ANA);
+    await page.goto("/");
+    const anual = page.locator('.hm-assinar a[data-track="planos.assinar.anual"]');
+    await expect(anual).toBeVisible({ timeout: 30_000 });
+    // O pagamento abre em outra aba: no teste ela abre vazia, sem sair para a internet.
+    await anual.evaluate((a) => a.setAttribute("href", "about:blank"));
+    const [aba] = await Promise.all([context.waitForEvent("page"), anual.click()]);
+    await aba.close();
+    const anotados = () =>
+      uso
+        .filter((e) => ["uso_clique", "upgrade_click"].includes(e.event_type))
+        .map((e) => `${e.event_type} ${e.route} ${JSON.stringify(e.metadata)}`)
+        .sort();
+    // O mesmo toque: o botão no Mapa de uso e o passo "Considerou upgrade" do Caminho.
+    await expect
+      .poll(anotados)
+      .toEqual([
+        'upgrade_click / {"alvo":"planos.assinar.anual"}',
+        'uso_clique / {"alvo":"planos.assinar.anual"}',
+      ]);
+    soCategorias(uso);
+  });
+
   test("o evento fica na tela onde aconteceu, mesmo se a pessoa já foi para outra", async ({
     page,
     context,
