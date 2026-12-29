@@ -102,12 +102,28 @@ export function anotarAjuste(oQue: string) {
 }
 
 /**
+ * O que o toque num botão com nome anota: o toque e, nos botões dos planos
+ * ("planos.ver", "planos.assinar.anual"...), também o interesse em assinar,
+ * que é o passo "Considerou upgrade" do Caminho do usuário.
+ */
+export function eventosDoClique(
+  alvo: string,
+): { evento: string; detalhes: Record<string, string> }[] {
+  const eventos: { evento: string; detalhes: Record<string, string> }[] = [
+    { evento: EVENTOS.USO_CLIQUE, detalhes: { alvo } },
+  ];
+  if (alvo.startsWith("planos."))
+    eventos.push({ evento: EVENTOS.UPGRADE_CLICK, detalhes: { alvo } });
+  return eventos;
+}
+
+/**
  * Anota o toque num botão com nome (`data-track`) e o ajuste de um botão de
  * ajuste (`data-ajuste`). Botão sem nenhum dos dois não é anotado.
  */
 export function anotarClique(clicado: Element | null) {
   const alvo = alvoDoClique(clicado);
-  if (alvo) void trackEvent(EVENTOS.USO_CLIQUE, { alvo });
+  if (alvo) for (const e of eventosDoClique(alvo)) void trackEvent(e.evento, e.detalhes);
   const ajuste = ajusteDoClique(clicado);
   if (ajuste) anotarAjuste(ajuste);
 }
