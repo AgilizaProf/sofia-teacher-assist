@@ -206,8 +206,8 @@ a.hm-card:hover,button.hm-card:hover{border-color:var(--pn-ink);box-shadow:4px 4
 .hm-assinar .hm-badge{background:#fff;color:var(--pn-green);}
 .hm-card.hm-assinar .hm-tag{background:var(--pn-sun);color:var(--pn-ink);}
 .hm-assinar-bts{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;}
-.hm-assinar-bts a{display:inline-flex;align-items:center;height:30px;padding:0 10px;border-radius:8px;border:1.5px solid var(--pn-ink);background:#fff;color:var(--pn-ink);
-  font-size:12.5px;font-weight:800;text-decoration:none;white-space:nowrap;}
+.hm-assinar-bts a{display:inline-flex;align-items:center;justify-content:center;flex:1 1 auto;max-width:100%;min-height:30px;padding:4px 10px;border-radius:8px;border:1.5px solid var(--pn-ink);background:#fff;color:var(--pn-ink);
+  font-size:12.5px;font-weight:800;line-height:1.2;text-align:center;text-decoration:none;}
 .hm-assinar-bts a.pri{background:var(--pn-sun);}
 .hm-assinar-bts a:hover{transform:translate(-1px,-1px);box-shadow:2px 2px 0 var(--pn-ink);}
 .hm-assinar small{font-size:12px;color:rgba(255,255,255,.9);line-height:1.35;}
