@@ -19,9 +19,14 @@ import { test, expect, type BrowserContext, type Page } from "@playwright/test";
  * O mesmo banco local serve ao teste da amostra grátis da página de vendas, no
  * fim do arquivo: o vídeo de apresentação conta só ele e a amostra (o PDF e o
  * documentário) aparece à parte.
+ *
+ * O mapa de uso (/admin/mapa) tem um banco só dele, com os dados de
+ * e2e/apoio/contas-internas/dados-do-mapa.sql, que o mesmo subir.sh serve em
+ * outra porta (E2E_POSTGREST_MAPA). Sem ela, os testes do mapa são pulados.
  */
 
 const POSTGREST = process.env.E2E_POSTGREST;
+const POSTGREST_MAPA = process.env.E2E_POSTGREST_MAPA;
 const SEGREDO = process.env.E2E_SEGREDO ?? "segredo-so-para-os-testes-locais-do-painel";
 test.skip(
   !POSTGREST,
@@ -54,7 +59,11 @@ type Gravado = { tabela: string; linha: Record<string, unknown> };
  * em nome da conta dada. O login é de mentira; as leituras e as regras de
  * acesso são do banco. Devolve o que o app gravou.
  */
-async function ligar(context: BrowserContext, conta: string): Promise<Gravado[]> {
+async function ligar(
+  context: BrowserContext,
+  conta: string,
+  banco: string | undefined = POSTGREST,
+): Promise<Gravado[]> {
   const gravados: Gravado[] = [];
   const usuario = {
     id: conta,
@@ -99,7 +108,7 @@ async function ligar(context: BrowserContext, conta: string): Promise<Gravado[]>
     for (const nome of ["accept", "prefer", "range", "range-unit", "content-type"]) {
       if (pedidoCab[nome]) cab[nome] = pedidoCab[nome];
     }
-    const resposta = await fetch(`${POSTGREST}/${tabela}${url.search}`, {
+    const resposta = await fetch(`${banco}/${tabela}${url.search}`, {
       method: pedido.method(),
       headers: cab,
       body: corpo ?? undefined,
@@ -147,8 +156,13 @@ async function entrar(page: Page, conta: string) {
 }
 
 /** Prepara o navegador como o dono (admin) e abre uma tela do painel. */
-async function abrirPainel(page: Page, context: BrowserContext, caminho: string) {
-  const gravados = await ligar(context, DONO);
+async function abrirPainel(
+  page: Page,
+  context: BrowserContext,
+  caminho: string,
+  banco: string | undefined = POSTGREST,
+) {
+  const gravados = await ligar(context, DONO, banco);
   await entrar(page, DONO);
   await page.goto(caminho);
   await expect(page.locator(".ad-top")).toBeVisible({ timeout: 30_000 });
@@ -341,5 +355,261 @@ test.describe("Página de vendas: a amostra grátis aparece à parte", () => {
       "1",
       "1",
     ]);
+  });
+});
+
+test.describe("Mapa de uso: o que as pessoas abrem, o que pedem e por onde passam", () => {
+  test.skip(
+    !POSTGREST_MAPA,
+    "Precisa do banco do mapa: rode e2e/apoio/contas-internas/subir.sh e passe E2E_POSTGREST_MAPA.",
+  );
+  /** As células de uma linha de um cartão, achada pelo texto da primeira célula. */
+  const linha = (page: Page, titulo: string, primeira: string) =>
+    cartao(page, titulo)
+      .getByRole("row")
+      .filter({ has: page.getByRole("cell", { name: primeira, exact: true }) })
+      .first()
+      .getByRole("cell");
+
+  test("resumo, telas e ferramentas só de quem é de fora", async ({ page, context }) => {
+    await abrirPainel(page, context, "/admin/mapa", POSTGREST_MAPA);
+    await expect(numero(page, "Pessoas que usaram")).toHaveText("4");
+    await expect(dica(page, "Pessoas que usaram")).toHaveText("8 visitas ao app");
+    await expect(numero(page, "Passaram da tela inicial")).toHaveText("3");
+    await expect(dica(page, "Passaram da tela inicial")).toHaveText("75% de quem usou");
+    await expect(numero(page, "Geraram algo com a Sofia")).toHaveText("2");
+    await expect(dica(page, "Geraram algo com a Sofia")).toHaveText("50% de quem usou");
+    await expect(numero(page, "Voltaram em outro dia")).toHaveText("2");
+    // O último uso foi ontem às 22h de Brasília: no horário mundial já seria hoje.
+    await expect(numero(page, "Último uso")).toHaveText(/^\d{2}\/\d{2}\/\d{4}$/);
+    await expect(dica(page, "Último uso")).toHaveText("ontem");
+    await expect(page.locator(".ad-sub")).toContainText("sem as 2 contas internas e de teste");
+
+    // Telas, com o nome do menu do app. O dono abriu Jogos e a conta de teste
+    // abriu Questões: nenhuma das duas aparece. A tela de entrada também não.
+    await expect(linha(page, "Telas mais usadas", "Início")).toHaveText([
+      "Início",
+      "4",
+      "7",
+      "2",
+      "1",
+    ]);
+    await expect(linha(page, "Telas mais usadas", "Planejar")).toHaveText([
+      "Planejar",
+      "2",
+      "3",
+      "1",
+      "1",
+    ]);
+    await expect(linha(page, "Telas mais usadas", "Vídeo aberto por link")).toHaveText([
+      "Vídeo aberto por link",
+      "1",
+      "1",
+      "0",
+      "1",
+    ]);
+    const telas = cartao(page, "Telas mais usadas");
+    await expect(telas).not.toContainText("Jogos");
+    await expect(telas).not.toContainText("Questões");
+    await expect(telas).not.toContainText("/auth");
+    // Dois endereços digitados à mão ficam de fora das telas e são só contados.
+    await expect(telas).toContainText("2 aberturas de endereços que não são telas do app");
+
+    // O que pedem para a Sofia: o mesmo pedido anotado pelo servidor e pelo app conta uma vez.
+    await expect(linha(page, "O que pedem para a Sofia", "Parecer descritivo")).toHaveText([
+      "Parecer descritivo",
+      "2",
+      "1",
+      "1",
+    ]);
+    await expect(linha(page, "O que pedem para a Sofia", "Plano de aula completo")).toHaveText([
+      "Plano de aula completo",
+      "1",
+      "2",
+      "0",
+    ]);
+    await expect(cartao(page, "O que pedem para a Sofia")).not.toContainText(
+      "Jogo montado pela Sofia",
+    );
+    await expect(linha(page, "Por que a Sofia não entregou", "Parecer descritivo")).toHaveText([
+      "Parecer descritivo",
+      "A resposta veio incompleta",
+      "1",
+      "1",
+    ]);
+
+    const acoes = cartao(page, "O que fazem e criam");
+    for (const frase of ["Cadastrou um aluno", "Gerou um plano de aula", "Criou uma turma"]) {
+      await expect(acoes).toContainText(frase);
+    }
+    await expect(
+      linha(page, "O que fazem com o resultado", "Imprimiu (ou salvou em PDF)"),
+    ).toHaveText(["Imprimiu (ou salvou em PDF)", "Plano de aula", "1", "1"]);
+    await expect(linha(page, "Dentro de cada tela", "Planejar: Semana")).toHaveText([
+      "Planejar: Semana",
+      "2",
+      "2",
+      "2",
+    ]);
+    await expect(linha(page, "Botões e abas mais tocados", "Pareceres")).toHaveText([
+      "Pareceres",
+      "Outro botão",
+      "1",
+      "1",
+    ]);
+    await expect(linha(page, "O que ajustam", "plano_de_aula.gerar_de_novo")).toHaveText([
+      "plano_de_aula.gerar_de_novo",
+      "1",
+      "1",
+    ]);
+    // Estes quadros dizem desde quando o app anota cada coisa.
+    for (const titulo of ["O que fazem com o resultado", "Dentro de cada tela", "O que ajustam"]) {
+      await expect(cartao(page, titulo)).toContainText("Contado desde");
+    }
+    await expect(linha(page, "Onde aparece erro", "PEI / PDI")).toHaveText(["PEI / PDI", "1", "1"]);
+    // A tela de entrada não é tela do mapa, mas o erro nela aparece com o nome dela.
+    await expect(linha(page, "Onde aparece erro", "Entrar ou criar conta")).toHaveText([
+      "Entrar ou criar conta",
+      "1",
+      "1",
+    ]);
+    await expect(linha(page, "Onde aparece erro", "Outra tela")).toHaveText([
+      "Outra tela",
+      "1",
+      "1",
+    ]);
+  });
+
+  test("caminhos e visitas de exemplo, sem nenhum texto digitado na tela", async ({
+    page,
+    context,
+  }) => {
+    await abrirPainel(page, context, "/admin/mapa", POSTGREST_MAPA);
+    const primeira = cartao(page, "Primeira tela que abrem depois do início");
+    await expect(primeira).toContainText("Planejar");
+    await expect(primeira).toContainText("2 (50%)");
+    await expect(primeira).toContainText("Não saíram do início");
+    await expect(linha(page, "De onde para onde", "Início")).toHaveText([
+      "Início",
+      "Cadastro inicial",
+      "3",
+      "3",
+    ]);
+    await expect(
+      linha(page, "Caminhos mais comuns numa visita", "Início → Sofia (conversa)"),
+    ).toHaveText(["Início → Sofia (conversa)", "2", "2"]);
+
+    // A visita mais recente com três passos ou mais: a da Carol, ontem à noite.
+    const visita = cartao(page, "Visitas de exemplo").locator("li.mapa-visita").first();
+    await expect(visita).toContainText("ontem");
+    await expect(visita.locator("li")).toHaveText([
+      "Abriu Planejar",
+      "Foi para Planejar: Semana",
+      "Abriu Pareceres",
+      "Gerou: Parecer descritivo",
+      "Criou uma turma",
+    ]);
+
+    // Os dados do teste têm texto digitado em vários registros e um endereço
+    // digitado à mão: nada disso pode chegar à tela.
+    const texto = await page.locator(".ad-body").innerText();
+    for (const proibido of [
+      /@/,
+      /maria/i,
+      /texto solto/i,
+      /3º B/,
+      /fra[cç][oõ]es/i,
+      /[0-9a-f]{8}-[0-9a-f]{4}-/,
+    ]) {
+      expect(texto).not.toMatch(proibido);
+    }
+  });
+
+  test("o período muda as contas", async ({ page, context }) => {
+    await abrirPainel(page, context, "/admin/mapa", POSTGREST_MAPA);
+    await expect(numero(page, "Voltaram em outro dia")).toHaveText("2");
+    await page.getByLabel("Período").selectOption("7");
+    await expect(numero(page, "Voltaram em outro dia")).toHaveText("0");
+    await expect(numero(page, "Pessoas que usaram")).toHaveText("4");
+    await expect(linha(page, "Telas mais usadas", "Início")).toHaveText([
+      "Início",
+      "4",
+      "4",
+      "0",
+      "0",
+    ]);
+    await expect(page.locator(".ad-sub")).toContainText("Últimos 7 dias");
+  });
+
+  test("sem uso no período, o mapa diz quando foi o último uso e oferece o período todo", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, DONO, POSTGREST_MAPA);
+    const pedidos: { dias: number; telas_do_app: string[] }[] = [];
+    // Só este pedido é respondido aqui: um mapa vazio, com o último uso em 24/11/2026.
+    await context.route(/\/rest\/v1\/rpc\/admin_mapa_de_uso/, (rota) => {
+      if (rota.request().method() === "OPTIONS")
+        return rota.fulfill({ status: 204, headers: CORS });
+      pedidos.push(rota.request().postDataJSON());
+      return rota.fulfill({
+        status: 200,
+        headers: { ...CORS, "content-type": "application/json" },
+        body: JSON.stringify({
+          dias: 0,
+          primeiro_registro: "2026-06-15T13:00:00+00:00",
+          ultimo_uso: "2026-11-24T03:02:59+00:00",
+          anotado_desde: {},
+          resumo: { pessoas: 0, visitas: 0, passaram_do_inicio: 0, geraram: 0, voltaram: 0 },
+          telas: [],
+          primeira_tela: [],
+          passos: [],
+          sequencias: [],
+          ferramentas: [],
+          falhas_ia: [],
+          acoes: [],
+          saidas: [],
+          partes: [],
+          toques: [],
+          ajustes: [],
+          erros: [],
+          jornadas: [],
+        }),
+      });
+    });
+    await entrar(page, DONO);
+    await page.goto("/admin/mapa");
+    const aviso = page.locator(".ad-card").filter({ hasText: "Ninguém usou o app" });
+    await expect(aviso).toContainText("Ninguém usou o app neste período.");
+    await expect(aviso).toContainText("O último uso foi em 24/11/2026");
+    // Sem uso, os quadros de números não aparecem.
+    await expect(page.locator(".ad-stat")).toHaveCount(0);
+    // Já está no período todo: não há para onde ampliar.
+    await expect(page.getByRole("button", { name: "Ver desde o início" })).toHaveCount(0);
+    await page.getByLabel("Período").selectOption("30");
+    await page.getByRole("button", { name: "Ver desde o início" }).click();
+    await expect(page.getByLabel("Período")).toHaveValue("0");
+    // Ao abrir, as telas do painel são montadas duas vezes e pedem os dados nas
+    // duas: pedidos iguais em seguida contam como um.
+    const periodos = pedidos.map((p) => p.dias);
+    expect(periodos.filter((dias, i) => i === 0 || dias !== periodos[i - 1])).toEqual([0, 30, 0]);
+    // O painel manda junto a lista das telas do app: só elas viram tela no mapa.
+    for (const p of pedidos) {
+      expect(p.telas_do_app).toEqual(expect.arrayContaining(["/", "/planejamento", "/v/:codigo"]));
+      expect(p.telas_do_app.join(" ")).not.toMatch(/\/admin|\/auth/);
+    }
+  });
+
+  test("o menu do painel leva ao mapa", async ({ page, context }) => {
+    await abrirPainel(page, context, "/admin", POSTGREST_MAPA);
+    await page
+      .getByRole("navigation", { name: "Seções da administração" })
+      .getByText("Uso e IA")
+      .click();
+    await expect(page).toHaveURL(/\/admin\/mapa$/);
+    await expect(page.getByRole("heading", { name: "Mapa de uso", level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Telas de Uso e IA" }).getByText("Mapa de uso"),
+    ).toHaveClass(/active/);
   });
 });

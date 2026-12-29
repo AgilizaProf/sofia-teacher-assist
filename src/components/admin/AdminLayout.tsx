@@ -19,6 +19,11 @@ const navItems = [
     label: "Dar acesso Pro",
     icon: "M12 2l2.9 6.9L22 10l-5.5 4.7L18.2 22 12 18.3 5.8 22l1.7-7.3L2 10l7.1-1.1z",
   },
+  {
+    to: "/admin/mapa",
+    label: "Mapa de uso",
+    icon: "M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z M8 2v16 M16 6v16",
+  },
   { to: "/admin/atividades", label: "O que acontece agora", icon: "M22 12h-4l-3 9L9 3l-3 9H2" },
   { to: "/admin/conversao", label: "Quem virou cliente", icon: "M22 12A10 10 0 1 1 12 2v10z" },
   {
@@ -67,7 +72,7 @@ const navItems = [
   },
 ];
 
-// As 13 telas ficam em 5 grupos. No topo aparecem só os grupos; dentro de
+// As telas ficam em 5 grupos. No topo aparecem só os grupos; dentro de
 // cada grupo, as telas viram abas menores.
 const GROUPS: { label: string; icon: string; items: string[] }[] = [
   { label: "Visão geral", icon: navItems[0].icon, items: ["/admin"] },
@@ -90,7 +95,7 @@ const GROUPS: { label: string; icon: string; items: string[] }[] = [
   {
     label: "Uso e IA",
     icon: "M22 12h-4l-3 9L9 3l-3 9H2",
-    items: ["/admin/atividades", "/admin/ia", "/admin/cadernos"],
+    items: ["/admin/mapa", "/admin/atividades", "/admin/ia", "/admin/cadernos"],
   },
   {
     label: "Sistema",
