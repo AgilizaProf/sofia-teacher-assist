@@ -1,7 +1,13 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { callAI, aiErrorResponse, corsHeaders as cors, parseAiJson } from "../_shared/sofia-router.ts";
 import { userIdFromAuthHeader } from "../_shared/ai-budget.ts";
-import { CUSTOS, cobrarCreditos, descricaoCobranca, respostaSemLogin } from "../_shared/cobranca.ts";
+import {
+  CUSTOS,
+  cobrarCreditos,
+  descricaoCobranca,
+  respostaSemLogin,
+  usuarioDaChamadaInterna,
+} from "../_shared/cobranca.ts";
 import { matchAnoCurriculo } from "../_shared/matchAno.ts";
 import { sanitizarTextoSofia } from "../_shared/sanitize-texto.ts";
 
@@ -11,7 +17,9 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
 
   try {
-    const userId = await userIdFromAuthHeader(req.headers.get("Authorization"));
+    // Pelo app (login da professora) ou pelo WhatsApp da Sofia (chamada interna).
+    const userId =
+      (await userIdFromAuthHeader(req.headers.get("Authorization"))) ?? usuarioDaChamadaInterna(req);
     if (!userId) return respostaSemLogin(cors);
     const body = await req.json().catch(() => ({}));
     const {

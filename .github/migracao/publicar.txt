@@ -1,1 +1,1 @@
-publicar-23 whatsapp-webhook e abrir-video: regra do PRO e videos com link curto que expira
+publicar-24 whatsapp-webhook e gerar-parecer-inclusao: parecer em PDF pelo WhatsApp

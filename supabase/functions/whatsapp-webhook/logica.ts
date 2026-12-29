@@ -1082,3 +1082,114 @@ export function respostaVideoSemPro(nome?: string | null, vez = 0): string {
 export function respostaVideoNaoAchei(nome?: string | null, vez = 0): string {
   return `${saudacao(nome, vez)}Não achei um vídeo sobre esse assunto. Me diga o tema com outras palavras (por exemplo: "vídeo de frações" ou "vídeo do ciclo da água") ou veja todos no app, em Vídeos, por ano e disciplina.`;
 }
+
+// ── Parecer pelo WhatsApp ──────────────────────────────────────────────────
+// "Sofia, manda o parecer do João": junta o que a professora registrou sobre o
+// aluno (anotações do WhatsApp, registros da ficha e Diário de bordo), gera o
+// parecer com a mesma função e a mesma cobrança do app e manda em PDF. Com
+// menos de MINIMO_DE_REGISTROS, não gera: pede mais informações (para a Sofia
+// não inventar).
+
+export const MINIMO_DE_REGISTROS = 5;
+
+/** A mensagem pede um parecer ou relatório de aluno? */
+export function pedeParecer(texto: string): boolean {
+  const t = semAcento(texto);
+  if (!/\b(parecer|pareceres|relatorio|relatorios)\b/.test(t)) return false;
+  return /\b(mand[ae]r?|me (envia|envie|manda)|envi[ae]r?|ger[ae]r?|faz|faca|fazer|quero|queria|preciso|pode|poderia|prepar[ae]r?|pdf)\b/.test(
+    t,
+  );
+}
+
+export type RegistroDoAluno = { when: string; cat: string; body: string };
+
+/** Tira repetidos (mesmo texto) e vazios; mais recentes primeiro. */
+export function registrosUnicos(lista: RegistroDoAluno[]): RegistroDoAluno[] {
+  const vistos = new Set<string>();
+  const saida: RegistroDoAluno[] = [];
+  for (const r of [...lista].sort((a, b) => (b.when || "").localeCompare(a.when || ""))) {
+    const corpo = (r.body || "").replace(/\s+/g, " ").trim();
+    const chave = semAcento(corpo);
+    if (chave.length < 3 || vistos.has(chave)) continue;
+    vistos.add(chave);
+    saida.push({ ...r, body: corpo });
+  }
+  return saida;
+}
+
+const doAluno = (nome: string) => primeiroNome(nome) || nome;
+
+/** Pediu parecer sem dizer de qual aluno (ou com um nome que não está na lista). */
+export function respostaParecerSemAluno(nome?: string | null, vez = 0): string {
+  return `${saudacao(nome, vez)}De qual aluno é o parecer? Me mande o nome como está no app, por exemplo: "parecer do João Silva".`;
+}
+
+/** Dois alunos com o mesmo primeiro nome. */
+export function respostaParecerQualAluno(alunoNome: string, nome?: string | null, vez = 0): string {
+  return `${saudacao(nome, vez)}Tenho mais de um aluno com o nome ${doAluno(alunoNome)}. Me mande o nome e o sobrenome, por exemplo: "parecer do ${doAluno(alunoNome)} Silva".`;
+}
+
+/** Menos registros que o mínimo: não gera, pede mais informações. */
+export function respostaParecerPoucosRegistros(
+  alunoNome: string,
+  quantos: number,
+  nome?: string | null,
+  vez = 0,
+): string {
+  const tem =
+    quantos === 0
+      ? `ainda não tenho nenhuma informação registrada sobre ${doAluno(alunoNome)}`
+      : `tenho só ${quantos} ${quantos === 1 ? "informação registrada" : "informações registradas"} sobre ${doAluno(alunoNome)}`;
+  const faltam = MINIMO_DE_REGISTROS - quantos;
+  return `${saudacao(nome, vez)}Para fazer o parecer, preciso de pelo menos ${MINIMO_DE_REGISTROS} informações sobre o aluno, e ${tem}. Me mande mais ${faltam} ${faltam === 1 ? "anotação" : "anotações"} sobre ${doAluno(alunoNome)} (como participa, o que já consegue, como se relaciona, a família) e depois me peça o parecer de novo. Assim eu não invento nada.`;
+}
+
+/** Aviso enquanto o parecer é escrito (leva alguns segundos). */
+export function respostaParecerPreparando(
+  alunoNome: string,
+  nome?: string | null,
+  vez = 0,
+): string {
+  return `${saudacao(nome, vez)}Estou escrevendo o parecer de ${doAluno(alunoNome)} com o que você registrou. Em instantes o PDF chega aqui.`;
+}
+
+/** Legenda do PDF. */
+export function legendaDoParecer(alunoNome: string, quantos: number, custo: number): string {
+  return `Parecer de ${alunoNome}, feito com ${quantos} ${quantos === 1 ? "informação registrada" : "informações registradas"}. Usou ${custo} créditos, como no app. Revise antes de entregar à família.`;
+}
+
+export function respostaParecerSemCredito(nome?: string | null, vez = 0): string {
+  return `${saudacao(nome, vez)}Seus créditos não são suficientes para um parecer agora. Veja o seu saldo no app e depois me peça de novo.`;
+}
+
+export function respostaParecerFalhou(alunoNome: string, nome?: string | null, vez = 0): string {
+  return `${saudacao(nome, vez)}Não consegui fazer o parecer de ${doAluno(alunoNome)} agora e nenhum crédito foi usado. Tente de novo em alguns minutos ou faça pelo app, em Pareceres.`;
+}
+
+/** Troca o que a fonte do PDF não escreve (aspas curvas, travessão, emoji). */
+export function textoParaPdf(s: string): string {
+  return (s || "")
+    .replace(/[“”«»]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/[–—]/g, "-")
+    .replace(/…/g, "...")
+    .replace(/\u00a0/g, " ")
+    .replace(/[^\n\x20-\x7e\xa1-\xff]/g, "")
+    .replace(/[ \t]+/g, " ");
+}
+
+/** Quebra um parágrafo em linhas que cabem na largura (medida pela função). */
+export function quebrarLinhas(paragrafo: string, cabe: (linha: string) => boolean): string[] {
+  const linhas: string[] = [];
+  let atual = "";
+  for (const palavra of paragrafo.split(/\s+/).filter(Boolean)) {
+    const tentativa = atual ? `${atual} ${palavra}` : palavra;
+    if (cabe(tentativa) || !atual) atual = tentativa;
+    else {
+      linhas.push(atual);
+      atual = palavra;
+    }
+  }
+  if (atual) linhas.push(atual);
+  return linhas;
+}
