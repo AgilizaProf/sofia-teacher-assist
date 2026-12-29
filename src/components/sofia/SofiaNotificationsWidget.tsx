@@ -28,7 +28,8 @@ import { useSofiaUserData } from "@/lib/sofia/SofiaUserContext";
 import { reportError } from "@/lib/admin/track";
 import { parseQuickOptions, isFreeTextOption } from "@/lib/sofia/quickOptions";
 import { SofiaMarkdown } from "./SofiaMarkdown";
-import { comControle, SofiaCanceladaError } from "./streamControl";
+import { comControle, motivoDaFalhaDoChat, SofiaCanceladaError } from "./streamControl";
+import { anotarFalhaDoChat } from "@/lib/admin/registroDeUso";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Widget flutuante de notificações da Sofia.
@@ -139,6 +140,8 @@ export function SofiaNotificationsWidget() {
     } catch (err) {
       if (err instanceof SofiaCanceladaError) return;
       setAskError(err instanceof Error ? err.message : "Não consegui responder agora.");
+      // Mapa de uso: a pergunta não deu certo, e por quê (só o tipo da falha).
+      anotarFalhaDoChat(motivoDaFalhaDoChat(err));
       // Telemetria: registra erro do stream em platform_errors sem expor
       // pergunta do educador nem dados de aluno.
       void reportError(`[sofia.notif] ${err instanceof Error ? err.message : "unknown"}`, {

@@ -35,9 +35,7 @@ export async function createTurma(input: TurmaInput): Promise<TurmaUI> {
     .select()
     .single();
   if (error) throw error;
-  void import("@/lib/admin/track").then(({ trackEvent }) =>
-    trackEvent("turma_criada", { ano: input.grade ?? null, turno: input.shift ?? null }),
-  );
+  void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("turma_criada"));
   void acumularTempo("cadastrar_turma", `Cadastro de turma — ${input.name}`);
   return rowToUI(data as TurmaRow);
 }

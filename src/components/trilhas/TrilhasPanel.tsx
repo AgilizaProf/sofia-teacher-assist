@@ -263,7 +263,7 @@ export function TrilhasPanel() {
       if (semanasArr.length > 0) {
         void acumularTempo("trilha_atividade", `Trilha semestral · ${tema.titulo || form.semestre}`, { multiplicador: semanasArr.length });
       }
-      void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("trilha_gerada", { turma: form.turma, ano: form.ano, semestre: form.semestre, tema: tema.titulo ?? null, semanas: semanasArr.length }));
+      void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("trilha_gerada", { semanas: semanasArr.length }));
     } catch (e) {
       setError(mensagemAmigavel(e, "Não consegui gerar a trilha agora. Tente em instantes."));
     } finally {
@@ -1066,7 +1066,7 @@ useEffect(() => {
         turma: trilha.turma || undefined,
         disciplina: trilha.disciplina || undefined,
       });
-      void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("plano_aula_salvo", { origem: "trilha", semana: semana.semana, disciplina: trilha.disciplina, ano: trilha.ano_escolar }));
+      void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("plano_aula_salvo", { origem: "trilha", semana: semana.semana }));
     } catch (e) {
       setSalvos((x) => ({ ...x, [i]: (e as Error).message || "Erro" }));
     }

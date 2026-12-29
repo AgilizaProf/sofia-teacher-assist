@@ -237,6 +237,89 @@ function marcadaTruncada(data: unknown): boolean {
   return false;
 }
 
+// ---- O resultado de cada pedido, para o registro de uso ----
+// Quem quiser saber o que cada pedido deu (o app liga o registro de uso em
+// `ligarRegistroDeUso`) recebe só o nome da ferramenta, se deu certo, o motivo
+// quando não deu e o tempo. Nada do pedido nem da resposta sai daqui.
+
+export type ResultadoDoPedido = {
+  /** O nome que o servidor anota para esse pedido (ex.: "atividade_plano"). */
+  ferramenta: string;
+  ok: boolean;
+  /** Só quando não deu certo. */
+  erro?: TipoErroIA;
+  /** Quanto tempo o pedido levou, em milissegundos. */
+  ms: number;
+};
+
+let ouvinte: ((r: ResultadoDoPedido) => void) | null = null;
+
+/** Liga quem anota o resultado de cada pedido. Devolve a função que desliga. */
+export function aoTerminarPedido(f: (r: ResultadoDoPedido) => void): () => void {
+  ouvinte = f;
+  return () => {
+    if (ouvinte === f) ouvinte = null;
+  };
+}
+
+const NOME_DE_FUNCAO = /^[a-z0-9][a-z0-9_.:-]{0,59}$/;
+
+/**
+ * O nome da ferramenta de um pedido: o mesmo que a função do servidor anota no
+ * consumo de IA, para as duas contagens falarem da mesma coisa.
+ */
+export function ferramentaDoPedido(fn: string, body: unknown): string {
+  const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  switch (fn) {
+    case "gerar-atividade":
+      return b.etapa === "opcoes" ? "atividade_opcoes" : "atividade_plano";
+    case "gerar-parecer-inclusao":
+      return "parecer";
+    case "gerar-pei":
+    case "preencher-modelo-pei":
+      return "pei";
+    case "gerar-roteiro-ei":
+      return "roteiro_ei";
+    case "gerar-trilha":
+      return "trilha_geracao";
+    case "gerar-plano-semanal-trilha":
+      return "trilha_semana";
+    case "analisar-progressao":
+      return "trilha_progressao";
+    case "detectar-defasagem":
+      return "trilha_defasagem";
+    case "analisar-m6":
+      return "diario_analise";
+    case "gerar-relatorio":
+      return "relatorio_bimestral";
+    case "gerar-jogo":
+      return "jogo_conteudo";
+    case "avaliar-alfabetizacao":
+      return b.modo === "leitura" ? "leitura_fluencia" : "correcao_texto";
+    default:
+      return NOME_DE_FUNCAO.test(fn) ? fn : "outro";
+  }
+}
+
+function agora(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+function avisar(fn: string, body: unknown, inicio: number, falha?: { erro: unknown }) {
+  if (!ouvinte) return;
+  try {
+    const r: ResultadoDoPedido = {
+      ferramenta: ferramentaDoPedido(fn, body),
+      ok: !falha,
+      ms: Math.max(0, Math.round(agora() - inicio)),
+    };
+    if (falha) r.erro = falha.erro instanceof ErroIA ? falha.erro.tipo : "servidor";
+    ouvinte(r);
+  } catch {
+    /* o registro de uso nunca atrapalha o pedido */
+  }
+}
+
 /**
  * Chama uma edge function de IA e só devolve quando a resposta é válida.
  * Lança `ErroIA` (mensagem em português, pronta para toast) em qualquer falha.
@@ -245,6 +328,18 @@ export async function invocarIA<T = Record<string, unknown>>(
   fn: string,
   opts: OpcoesInvocarIA<T> = {},
 ): Promise<T> {
+  const inicio = agora();
+  try {
+    const data = await pedir<T>(fn, opts);
+    avisar(fn, opts.body, inicio);
+    return data;
+  } catch (e) {
+    avisar(fn, opts.body, inicio, { erro: e });
+    throw e;
+  }
+}
+
+async function pedir<T>(fn: string, opts: OpcoesInvocarIA<T>): Promise<T> {
   const client: ClienteFunctions =
     opts.client ??
     ((await import("@/integrations/supabase/client")).supabase as unknown as ClienteFunctions);

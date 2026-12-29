@@ -62,7 +62,6 @@ export function CreditosGateProvider({ children }: { children: ReactNode }) {
     // Trackeia bloqueio por créditos — sinal valioso para conversão Pro
     void import("@/lib/admin/track").then(({ trackEvent }) =>
       trackEvent("creditos_insuficientes", {
-        acao,
         custo_acao: custo,
         saldo_atual: saldo,
         faltam: custo - saldo,

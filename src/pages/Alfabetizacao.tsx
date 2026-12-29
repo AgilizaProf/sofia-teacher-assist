@@ -5,6 +5,7 @@ import { obsDoAluno, useObsWhatsapp, type ObsWhatsapp } from "@/lib/alfabetizaca
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { PainelNav, painelTokensCss } from "@/components/painel/PainelNav";
+import { useParteDaTela } from "@/lib/admin/registroDeUso";
 import { useInclusaoStudents } from "@/hooks/useInclusaoStudents";
 import { useTurmas } from "@/hooks/useTurmas";
 import { AvaliarLeitura } from "@/components/alfabetizacao/AvaliarLeitura";
@@ -321,6 +322,8 @@ export function Alfabetizacao() {
 
   const obsWhatsapp = useObsWhatsapp();
   const [aba, setAba] = useState<Aba>("turma");
+  // Mapa de uso: qual aba ficou aberta.
+  useParteDaTela("alfabetizacao", aba);
   // Chegou pelo QR code da folha da turma (…/alfabetizacao?folha=CÓDIGO): abre
   // direto onde se envia a foto.
   const [veioDoQr, setVeioDoQr] = useState(false);

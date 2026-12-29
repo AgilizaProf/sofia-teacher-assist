@@ -63,9 +63,7 @@ export async function createInclusaoStudent(input: StudentInput): Promise<Studen
     console.error("[inclusao.db] erro no insert", error);
     throw error;
   }
-  void import("@/lib/admin/track").then(({ trackEvent }) =>
-    trackEvent("aluno_criado", { diagnostico: input.diag ?? null, turma: input.turma ?? null }),
-  );
+  void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("aluno_criado"));
   return rowToUI(data as StudentRow);
 }
 

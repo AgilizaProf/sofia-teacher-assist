@@ -34,6 +34,7 @@ test.skip(
 );
 
 const DONO = "a0000000-0000-4000-8000-000000000001";
+const ANA = "b0000000-0000-4000-8000-000000000001";
 const NOTA = "sem as 4 contas internas e de teste";
 const CORS = {
   "access-control-allow-origin": "*",
@@ -135,6 +136,36 @@ async function ligar(
   return gravados;
 }
 
+type Uso = {
+  event_type: string;
+  metadata: Record<string, unknown>;
+  route: string | null;
+  user_id: string | null;
+};
+
+/**
+ * Roda no navegador um trecho que usa um módulo do próprio app (o servidor de
+ * desenvolvimento entrega o mesmo módulo que as telas já carregaram).
+ */
+const noApp = (page: Page, modulo: string, trecho: string) =>
+  page.evaluate(`(async () => { const m = await import(${JSON.stringify(modulo)}); ${trecho} })()`);
+
+/**
+ * O que o app anota no registro de uso, sem gravar no banco do teste (para as
+ * contas das outras telas não mudarem de uma rodada para a outra). Chame
+ * depois de `ligar`.
+ */
+async function capturarUso(context: BrowserContext): Promise<Uso[]> {
+  const uso: Uso[] = [];
+  await context.route(/\/rest\/v1\/activity_events/, (rota) => {
+    const pedido = rota.request();
+    if (pedido.method() !== "POST") return rota.fallback();
+    uso.push(JSON.parse(pedido.postData() ?? "{}"));
+    return rota.fulfill({ status: 201, headers: CORS, body: "" });
+  });
+  return uso;
+}
+
 /** Entra no app como a conta dada (volta de um login) e espera a sessão ficar guardada. */
 async function entrar(page: Page, conta: string) {
   const codigo = [
@@ -205,6 +236,11 @@ test.describe("Contas internas e de teste fora das métricas", () => {
     await expect(usos).not.toContainText("turma_criada");
     await expect(usos).not.toContainText("trilha_gerada");
     await expect(usos).not.toContainText("upgrade_click");
+    // A Carol só abriu abas, tocou botões e teve um pedido que falhou: isso é
+    // detalhe do Mapa de uso. Aqui ela segue sem uso (2 pessoas, não 3).
+    for (const detalhe of ["uso_parte", "uso_clique", "ia_resultado", "ajuste"]) {
+      await expect(usos).not.toContainText(detalhe);
+    }
     await expect(page.locator(".ad-sub")).toContainText(NOTA);
   });
 
@@ -231,6 +267,20 @@ test.describe("Contas internas e de teste fora das métricas", () => {
     await expect(page.locator(".ad-sub")).toHaveText(`3 cadastrados — 4 exibidos · ${NOTA}`);
   });
 
+  test("Usuários: abas e botões não entram nos eventos do mês de cada pessoa", async ({
+    page,
+    context,
+  }) => {
+    await abrirPainel(page, context, "/admin/usuarios");
+    const linha = (nome: string) => page.locator(".ad-table tbody tr").filter({ hasText: nome });
+    // A Ana fez 6 ações. A Carol só tem detalhes do Mapa de uso (aba, botão,
+    // pedido que falhou e ajuste): aqui ela aparece com zero.
+    await expect(linha("Ana Professora").locator("td").nth(5)).toHaveText("6");
+    await expect(linha("Carol Professora").locator("td").nth(5)).toHaveText("0");
+    await linha("Carol Professora").getByRole("button", { name: "Ver" }).click();
+    await expect(page.getByText("Sem atividades registradas.")).toBeVisible();
+  });
+
   test("O que acontece agora: só as ações das professoras", async ({ page, context }) => {
     await abrirPainel(page, context, "/admin/atividades");
     const usos = cartao(page, "Funções mais usadas pelos usuários");
@@ -243,6 +293,10 @@ test.describe("Contas internas e de teste fora das métricas", () => {
     await expect(usos).not.toContainText("Criou uma turma");
     await expect(usos).not.toContainText("Gerou uma trilha de aprendizagem");
     await expect(usos).not.toContainText("Clicou para fazer upgrade");
+    // Abas, botões, resultado de pedido e ajustes têm quadro no Mapa de uso, não aqui.
+    for (const detalhe of ["Uso parte", "Uso clique", "Ia resultado", "Ajuste"]) {
+      await expect(usos).not.toContainText(detalhe);
+    }
     await expect(page.locator(".ad-sub")).toContainText(NOTA);
   });
 
@@ -315,6 +369,224 @@ test.describe("Contas internas e de teste fora das métricas", () => {
     const saida = gravados.find((g) => g.linha.event_type === "auth_logout");
     expect(saida?.tabela).toBe("activity_events");
     expect(saida?.linha.metadata).toEqual({ user_id: DONO });
+  });
+});
+
+test.describe("Registro de uso: o app anota só categorias, números e sim/não", () => {
+  // Um texto que nenhuma categoria do app tem: se aparecer no que foi anotado,
+  // algum texto digitado escapou.
+  const DIGITADO = "Texto Solto";
+  const soCategorias = (uso: Uso[]) => {
+    for (const e of uso) {
+      expect(e.event_type).toMatch(/^[a-z0-9][a-z0-9_.:-]*$/);
+      for (const [chave, valor] of Object.entries(e.metadata)) {
+        if (typeof valor === "string") expect(valor, chave).toMatch(/^[a-z0-9][a-z0-9_.:-]*$/);
+        else expect(["number", "boolean"], chave).toContain(typeof valor);
+      }
+    }
+    expect(JSON.stringify(uso)).not.toContain(DIGITADO);
+  };
+
+  test("abas: cada tela anota a parte aberta e cada troca", async ({ page, context }) => {
+    await ligar(context, ANA);
+    const uso = await capturarUso(context);
+    await entrar(page, ANA);
+    const partes = () =>
+      uso.filter((e) => e.event_type === "uso_parte").map((e) => `${e.route} ${e.metadata.parte}`);
+
+    // Planejar: o módulo aberto e cada troca de módulo.
+    await page.goto("/planejamento");
+    await expect.poll(partes, { timeout: 30_000 }).toEqual(["/planejamento planejar.atv"]);
+    await page.getByRole("button", { name: "Para aluno PCD" }).click();
+    await page.getByRole("tab", { name: /^Semana/ }).click();
+    await page.getByRole("tab", { name: /^Diário de bordo/ }).click();
+    await expect
+      .poll(partes)
+      .toEqual([
+        "/planejamento planejar.atv",
+        "/planejamento planejar.pcd",
+        "/planejamento planejar.m1",
+        "/planejamento planejar.m6",
+      ]);
+
+    // Agenda: a visão do calendário.
+    uso.length = 0;
+    await page.goto("/agenda");
+    await expect.poll(partes, { timeout: 30_000 }).toEqual(["/agenda agenda.mes"]);
+    await page.getByRole("button", { name: "Semana", exact: true }).click();
+    await page.getByRole("button", { name: "Ano", exact: true }).click();
+    await expect
+      .poll(partes)
+      .toEqual(["/agenda agenda.mes", "/agenda agenda.semana", "/agenda agenda.ano"]);
+
+    // Inclusão abre na lista de alunos; Alfabetização, na aba da turma.
+    uso.length = 0;
+    await page.goto("/inclusao");
+    await expect.poll(partes, { timeout: 30_000 }).toEqual(["/inclusao inclusao.lista"]);
+    uso.length = 0;
+    await page.goto("/alfabetizacao");
+    await expect.poll(partes, { timeout: 30_000 }).toEqual(["/alfabetizacao alfabetizacao.turma"]);
+
+    // Pareceres: a lista aberta (todos, a fazer, rascunho...).
+    uso.length = 0;
+    await page.goto("/relatorios");
+    await expect.poll(partes, { timeout: 30_000 }).toEqual(["/relatorios pareceres.all"]);
+    await page.getByRole("tab", { name: /^Rascunho/ }).click();
+    await expect.poll(partes).toEqual(["/relatorios pareceres.all", "/relatorios pareceres.draft"]);
+    soCategorias(uso);
+  });
+
+  test("pedido à Sofia: anota a ferramenta, se deu certo e o motivo, sem nada do pedido", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, ANA);
+    const uso = await capturarUso(context);
+    // O primeiro pedido de ideias de aula dá erro no servidor; o segundo dá certo.
+    let pedidos = 0;
+    await context.route(/\/functions\/v1\/gerar-atividade/, (rota) => {
+      if (rota.request().method() === "OPTIONS")
+        return rota.fulfill({ status: 204, headers: CORS });
+      pedidos += 1;
+      return rota.fulfill({
+        status: pedidos === 1 ? 500 : 200,
+        headers: { ...CORS, "content-type": "application/json" },
+        body: JSON.stringify(
+          pedidos === 1
+            ? { error: "boom" }
+            : {
+                opcoes: [
+                  { titulo: DIGITADO, resumo: DIGITADO, abordagem: DIGITADO },
+                  { titulo: `${DIGITADO} 2`, resumo: DIGITADO, abordagem: DIGITADO },
+                ],
+              },
+        ),
+      });
+    });
+    await entrar(page, ANA);
+    await page.goto("/planejamento");
+    const tema = page.getByPlaceholder("Ex.: Sistema solar");
+    await expect(tema).toBeVisible({ timeout: 30_000 });
+    await tema.fill(DIGITADO);
+    const resultados = () =>
+      uso
+        .filter((e) => e.event_type === "ia_resultado")
+        .map(({ metadata: { ms, ...resto } }) => ({ ...resto, ms: typeof ms }));
+
+    await page.getByRole("button", { name: "Sugerir opções de aula" }).click();
+    await expect
+      .poll(resultados)
+      .toEqual([{ ferramenta: "atividade_opcoes", ok: false, erro: "servidor", ms: "number" }]);
+    await page.getByRole("button", { name: "Sugerir opções de aula" }).click();
+    await expect.poll(resultados).toEqual([
+      { ferramenta: "atividade_opcoes", ok: false, erro: "servidor", ms: "number" },
+      { ferramenta: "atividade_opcoes", ok: true, ms: "number" },
+    ]);
+    expect(pedidos).toBe(2);
+    soCategorias(uso);
+  });
+
+  test("conversa com a Sofia: anota por que não deu certo, sem o que foi escrito", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, ANA);
+    const uso = await capturarUso(context);
+    // A primeira mensagem para nos créditos (resposta direta do servidor); a
+    // segunda começa a responder e estoura o tempo (aviso dentro da resposta).
+    let mensagens = 0;
+    await context.route(/\/api\/sofia\/chat/, (rota) => {
+      mensagens += 1;
+      if (mensagens === 1) {
+        return rota.fulfill({
+          status: 402,
+          contentType: "application/json",
+          body: JSON.stringify({ type: "error", message: "Seus créditos acabaram." }),
+        });
+      }
+      return rota.fulfill({
+        status: 200,
+        contentType: "application/x-ndjson",
+        body:
+          JSON.stringify({ type: "delta", content: "Vamos lá" }) +
+          "\n" +
+          JSON.stringify({ type: "error", message: "A Sofia demorou demais.", status: 504 }) +
+          "\n",
+      });
+    });
+    await entrar(page, ANA);
+    await page.goto("/assistente");
+    const falhas = () => uso.filter((e) => e.event_type === "ia_resultado").map((e) => e.metadata);
+    const campo = page.getByRole("textbox").last();
+    await expect(campo).toBeVisible({ timeout: 30_000 });
+    await campo.fill(`${DIGITADO} um`);
+    await page.getByRole("button", { name: "Enviar mensagem" }).click();
+    await expect
+      .poll(falhas)
+      .toEqual([{ ferramenta: "chat_sofia", ok: false, erro: "sem_creditos" }]);
+    await campo.fill(`${DIGITADO} dois`);
+    await page.getByRole("button", { name: "Enviar mensagem" }).click();
+    await expect.poll(falhas).toEqual([
+      { ferramenta: "chat_sofia", ok: false, erro: "sem_creditos" },
+      { ferramenta: "chat_sofia", ok: false, erro: "tempo" },
+    ]);
+    // A mensagem enviada continua contando como antes, só com a origem.
+    expect(
+      uso.filter((e) => e.event_type === "sofia_chat_mensagem").map((e) => e.metadata),
+    ).toEqual([{ origin: "manual" }, { origin: "manual" }]);
+    soCategorias(uso);
+  });
+
+  test("qualquer evento: o que foi digitado não passa, nem em campo conhecido", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, ANA);
+    const uso = await capturarUso(context);
+    await entrar(page, ANA);
+    await page.goto("/agenda");
+    await expect(page.locator(".ag-cal-view").first()).toBeVisible({ timeout: 30_000 });
+    await noApp(
+      page,
+      "/src/lib/admin/track.ts",
+      `await m.trackEvent("plano_aula_gerado", {
+         modo: "regular",
+         titulo: "${DIGITADO}",
+         tema: "${DIGITADO}",
+         tipo: "${DIGITADO}",
+         campo_novo: "valor",
+       });
+       await m.trackEvent("${DIGITADO}", { modo: "regular" });`,
+    );
+    await expect
+      .poll(() => uso.filter((e) => e.event_type === "plano_aula_gerado").map((e) => e.metadata))
+      .toEqual([{ modo: "regular" }]);
+    soCategorias(uso);
+  });
+
+  test("cadastro inicial: anota onde travou, sem o que foi digitado", async ({ page, context }) => {
+    // Conta que acabou de nascer: ainda não passou pelo cadastro inicial.
+    const NOVA = "c0000000-0000-4000-8000-000000000009";
+    await ligar(context, NOVA);
+    const uso = await capturarUso(context);
+    await entrar(page, NOVA);
+    await page.goto("/onboarding");
+    await expect(page.getByLabel("Como podemos te chamar?")).toBeVisible({ timeout: 30_000 });
+    await page.getByLabel("Como podemos te chamar?").fill(DIGITADO);
+    await page.getByLabel("Número do celular (WhatsApp)").fill("119");
+    await page.getByRole("button", { name: "Começar" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Informe um WhatsApp válido com DDD.");
+    await expect
+      .poll(() => uso.filter((e) => e.event_type.startsWith("onboarding_")))
+      .toEqual([
+        {
+          event_type: "onboarding_sem_whatsapp",
+          metadata: {},
+          route: "/onboarding",
+          user_id: NOVA,
+        },
+      ]);
+    soCategorias(uso);
   });
 });
 

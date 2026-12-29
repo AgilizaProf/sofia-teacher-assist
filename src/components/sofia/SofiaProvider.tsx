@@ -26,7 +26,13 @@ import { useSofiaUserDataOptional } from "@/lib/sofia/SofiaUserContext";
 import { brDateKey } from "@/lib/datetime";
 import { alunosAvaliados, resumoParaSofia, useAlfaDados } from "@/lib/alfabetizacao/store";
 import { obsParaSofia, useObsWhatsapp } from "@/lib/alfabetizacao/whatsapp";
-import { comControle, SofiaCanceladaError, SofiaTempoEsgotadoError } from "./streamControl";
+import {
+  comControle,
+  motivoDaFalhaDoChat,
+  SofiaCanceladaError,
+  SofiaTempoEsgotadoError,
+} from "./streamControl";
+import { anotarFalhaDoChat } from "@/lib/admin/registroDeUso";
 
 export type SofiaMessage = {
   role: "user" | "assistant";
@@ -606,6 +612,8 @@ export function SofiaProvider({ children }: { children: React.ReactNode }) {
             { role: "assistant", content: msg, error: true, retryText: text },
           ];
         });
+        // Mapa de uso: a conversa não deu certo, e por quê (só o tipo da falha).
+        anotarFalhaDoChat(motivoDaFalhaDoChat(err));
         // Telemetria: registra a falha em platform_errors sem expor conteúdo
         // de alunos, mensagens do usuário ou contexto sensível.
         void reportError(`[sofia.chat] ${msg}`, {

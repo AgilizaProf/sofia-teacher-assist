@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
-import { comNota, useInternas } from "@/lib/admin/contasInternas";
+import { comNota, FILTRO_SEM_DETALHES_DO_MAPA, useInternas } from "@/lib/admin/contasInternas";
 
 export const Route = createFileRoute("/admin/usuarios")({ component: UsersPage });
 
@@ -48,7 +48,12 @@ function UsersPage() {
       const [profilesQ, subsQ, evQ] = await Promise.all([
         supabase.from("profiles").select("user_id,display_name,email,telefone,created_at,last_seen_at"),
         supabase.from("subscriptions").select("user_id,plano,ciclo,status,current_period_end"),
-        supabase.from("activity_events").select("user_id,created_at").gte("created_at", monthStart),
+        // As ações do mês, sem os detalhes que só o Mapa de uso mostra (abas e botões).
+        supabase
+          .from("activity_events")
+          .select("user_id,created_at")
+          .gte("created_at", monthStart)
+          .or(FILTRO_SEM_DETALHES_DO_MAPA),
       ]);
       const subsMap = new Map((subsQ.data ?? []).map(s => [s.user_id, s]));
       const lastMap = new Map<string, string>();
@@ -193,6 +198,7 @@ function UserDrawer({ row, onClose }: { row: Row; onClose: () => void }) {
       const { data } = await supabase.from("activity_events")
         .select("event_type,route,created_at")
         .eq("user_id", row.user_id)
+        .or(FILTRO_SEM_DETALHES_DO_MAPA)
         .order("created_at", { ascending: false }).limit(50);
       setEvents(data ?? []);
     })();

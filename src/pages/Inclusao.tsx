@@ -3,6 +3,7 @@ import { nomeProprio } from "@/lib/alunos/colarLista";
 import { fraseLegalInclusao, leisCurtoInclusao } from "@/lib/inclusao/leisInclusao";
 import { useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
 import { AlunoCard } from "@/components/inclusao/AlunoCard";
+import { useParteDaTela } from "@/lib/admin/registroDeUso";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link, useSearch, useNavigate } from "@tanstack/react-router";
 import {
@@ -970,6 +971,8 @@ export function Inclusao() {
   const [nsAeeDays, setNsAeeDays] = useState<string>("");
   const [nsMediadora, setNsMediadora] = useState<string>("");
   const [tab, setTab] = useState<TabKey>(search.tab || "hoje");
+  // Mapa de uso: a lista de alunos ou, na ficha de um aluno, a aba aberta.
+  useParteDaTela("inclusao", view === "detail" ? tab : "lista");
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [adaptOpen, setAdaptOpen] = useState(false);
   const [periodoOpen, setPeriodoOpen] = useState(false);
@@ -1766,7 +1769,6 @@ ${blocos}
           formato: relFormato,
           tem_pei: temPei,
           num_registros: regs.length,
-          diagnostico: selected.diag || null,
         })
       );
       void acumularTempo("relatorio_pcd", `Relatório PCD — ${selected?.name ?? ""}`);

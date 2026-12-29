@@ -300,7 +300,7 @@ export function PeiPdi() {
     if (data?.id) setCurrentId(data.id);
     setNaoSalvo(false);
     toast.success("PEI salvo");
-    void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent(currentId ? "pei_atualizado" : "pei_criado", { aluno_nome: aluno?.name ?? null, bimestre }));
+    void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent(currentId ? "pei_atualizado" : "pei_criado"));
     loadVersions();
   };
 

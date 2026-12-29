@@ -19,6 +19,26 @@ export class SofiaTempoEsgotadoError extends Error {
 }
 
 /**
+ * Por que a conversa não deu certo, em uma palavra do catálogo (nunca o texto
+ * do erro). É o que o registro de uso anota. `status` é o que o servidor
+ * respondeu, quando respondeu.
+ */
+export function motivoDaFalhaDoChat(
+  err: unknown,
+  online: boolean = typeof navigator === "undefined" || navigator.onLine !== false,
+): "tempo" | "sem_creditos" | "muitos_pedidos" | "sessao" | "rede" | "servidor" {
+  if (err instanceof SofiaTempoEsgotadoError) return "tempo";
+  const status =
+    err && typeof err === "object" ? Number((err as { status?: unknown }).status) || 0 : 0;
+  if (status === 504) return "tempo";
+  if (status === 402) return "sem_creditos";
+  if (status === 429) return "muitos_pedidos";
+  if (status === 401) return "sessao";
+  if (!status && !online) return "rede";
+  return "servidor";
+}
+
+/**
  * Lê `fonte` pedaço a pedaço. Para quando `signal` for abortado
  * (SofiaCanceladaError) ou quando passar `tempoLimiteMs` sem nenhum pedaço
  * novo (SofiaTempoEsgotadoError).

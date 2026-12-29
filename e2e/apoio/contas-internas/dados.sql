@@ -52,6 +52,12 @@ insert into public.activity_events (user_id, event_type, metadata, created_at) v
   -- Bia: 2 ações, 1 documento
   ('b0000000-0000-4000-8000-000000000002', 'auth_signup', '{}', now() - interval '9 minutes'),
   ('b0000000-0000-4000-8000-000000000002', 'atividade_gerada', '{}', now() - interval '3 minutes'),
+  -- Carol: só abriu uma aba, tocou num botão, teve um pedido que não deu certo e
+  -- fez um ajuste. São detalhes do Mapa de uso: nas outras telas ela segue sem uso.
+  ('b0000000-0000-4000-8000-000000000003', 'uso_parte', '{"parte": "planejar.atv"}', now() - interval '6 minutes'),
+  ('b0000000-0000-4000-8000-000000000003', 'uso_clique', '{"alvo": "planejar.gerar"}', now() - interval '5 minutes'),
+  ('b0000000-0000-4000-8000-000000000003', 'ia_resultado', '{"ferramenta": "atividade_plano", "ok": false, "erro": "servidor", "ms": 900}', now() - interval '4 minutes'),
+  ('b0000000-0000-4000-8000-000000000003', 'ajuste', '{"o_que": "plano_de_aula.gerar_de_novo"}', now() - interval '3 minutes'),
   -- Dono: usa muito, e é o único que criou turma, gerou trilha e clicou em upgrade
   ('a0000000-0000-4000-8000-000000000001', 'auth_login', '{}', now() - interval '9 minutes'),
   ('a0000000-0000-4000-8000-000000000001', 'auth_login', '{}', now() - interval '8 minutes'),

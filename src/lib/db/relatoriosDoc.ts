@@ -100,7 +100,7 @@ export async function saveRelatorioDoc(
     .single();
   if (error) throw error;
   const saved = rowToSaved(data as Record<string, unknown>);
-  void trackEvent("relatorio_gerado", { tipo: saved.tipo, modo: saved.modo, periodo: saved.periodo, aluno_nome: saved.alunoNome });
+  void trackEvent("relatorio_gerado", { tipo: saved.tipo, modo: saved.modo });
   return saved;
 }
 

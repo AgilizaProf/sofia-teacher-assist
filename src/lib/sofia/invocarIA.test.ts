@@ -1,6 +1,11 @@
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, it, expect, vi } from "vitest";
 import {
   invocarIA,
+  aoTerminarPedido,
+  ferramentaDoPedido,
+  type ResultadoDoPedido,
   erroDeInvoke,
   mensagemAmigavel,
   ErroIA,
@@ -272,5 +277,153 @@ describe("mensagemAmigavel (inglês do banco)", () => {
       mensagemAmigavel(new Error('new row violates row-level security policy for table "x"')),
     ).toBe(MSG_PADRAO);
     expect(mensagemAmigavel(new Error("permission denied for table trilhas"))).toBe(MSG_PADRAO);
+  });
+});
+
+// O registro de uso (Admin > Uso e IA > Mapa de uso) conta o que cada pedido deu.
+describe("resultado de cada pedido, para o registro de uso", () => {
+  function ouvir() {
+    const visto: ResultadoDoPedido[] = [];
+    const desligar = aoTerminarPedido((r) => visto.push(r));
+    return { visto, desligar };
+  }
+
+  it("avisa quando deu certo, com o nome da ferramenta e o tempo que levou", async () => {
+    const { visto, desligar } = ouvir();
+    await invocarIA("gerar-trilha", { client: cliente({ data: { trilha: { semanas: [1] } } }) });
+    desligar();
+    expect(visto).toHaveLength(1);
+    expect(visto[0].ferramenta).toBe("trilha_geracao");
+    expect(visto[0].ok).toBe(true);
+    expect(visto[0].erro).toBeUndefined();
+    expect(Number.isFinite(visto[0].ms) && visto[0].ms >= 0).toBe(true);
+  });
+
+  it("avisa quando não deu certo, com o motivo", async () => {
+    const casos: Array<[string, Parameters<typeof cliente>[0], string, object?]> = [
+      [
+        "sem créditos (402)",
+        { error: httpError(402, { error: "Créditos insuficientes." }) },
+        "sem_creditos",
+      ],
+      ["sem créditos (bloqueado)", { data: { ok: false, blocked: true } }, "sem_creditos"],
+      [
+        "créditos sem conferir",
+        { data: { ok: false, creditCheckFailed: true } },
+        "creditos_indisponiveis",
+      ],
+      ["muitos pedidos", { data: { ok: false, upstreamStatus: 429 } }, "muitos_pedidos"],
+      ["servidor", { error: httpError(500, { error: "boom" }) }, "servidor"],
+      ["resposta vazia", { data: {} }, "vazia"],
+      ["resposta cortada", { data: { plano: { titulo: "x", _truncated: true } } }, "incompleta"],
+      ["conteúdo que não serve", { data: { plano: {} } }, "vazia", { validar: () => false }],
+      [
+        "função fora do ar",
+        () => {
+          const e = new Error("Failed to fetch");
+          e.name = "FunctionsFetchError";
+          throw e;
+        },
+        "servidor",
+      ],
+    ];
+    for (const [nome, resposta, motivo, extra] of casos) {
+      const { visto, desligar } = ouvir();
+      await falha(invocarIA("gerar-pei", { client: cliente(resposta), ...extra }));
+      desligar();
+      expect(visto, nome).toHaveLength(1);
+      expect(visto[0], nome).toMatchObject({ ferramenta: "pei", ok: false, erro: motivo });
+    }
+  });
+
+  it("o aviso não leva nada do pedido nem da resposta", async () => {
+    const { visto, desligar } = ouvir();
+    await invocarIA("gerar-atividade", {
+      client: cliente({ data: { plano: { titulo: "Texto Solto" } } }),
+      body: { etapa: "opcoes", tema: "Texto Solto", turma: "Texto Solto" },
+    });
+    desligar();
+    expect(Object.keys(visto[0]).sort()).toEqual(["ferramenta", "ms", "ok"]);
+    expect(JSON.stringify(visto[0])).not.toContain("Texto Solto");
+  });
+
+  it("depois de desligado, não avisa mais", async () => {
+    const { visto, desligar } = ouvir();
+    desligar();
+    await invocarIA("gerar-trilha", { client: cliente({ data: { trilha: { semanas: [1] } } }) });
+    expect(visto).toHaveLength(0);
+  });
+
+  it("falha que não diz o motivo também conta como falha", async () => {
+    const { visto, desligar } = ouvir();
+    await expect(
+      invocarIA("gerar-trilha", {
+        client: cliente({ data: { trilha: { semanas: [1] } } }),
+        validar: () => {
+          throw undefined;
+        },
+      }),
+    ).rejects.toBeUndefined();
+    desligar();
+    expect(visto).toHaveLength(1);
+    expect(visto[0].ok).toBe(false);
+    expect(visto[0].erro).toBe("servidor");
+  });
+
+  it("um problema em quem ouve não derruba o pedido", async () => {
+    const desligar = aoTerminarPedido(() => {
+      throw new Error("registro fora do ar");
+    });
+    const d = await invocarIA<{ trilha: unknown }>("gerar-trilha", {
+      client: cliente({ data: { trilha: { semanas: [1] } } }),
+    });
+    desligar();
+    expect(d.trilha).toEqual({ semanas: [1] });
+  });
+});
+
+describe("ferramentaDoPedido: o mesmo nome que o servidor anota", () => {
+  // [função, corpo do pedido, nome anotado]
+  const PEDIDOS: Array<[string, Record<string, unknown>, string]> = [
+    ["gerar-atividade", { etapa: "opcoes" }, "atividade_opcoes"],
+    ["gerar-atividade", {}, "atividade_plano"],
+    ["gerar-atividade", { modo: "pcd" }, "atividade_plano"],
+    ["gerar-parecer-inclusao", {}, "parecer"],
+    ["gerar-pei", {}, "pei"],
+    ["preencher-modelo-pei", {}, "pei"],
+    ["gerar-roteiro-ei", {}, "roteiro_ei"],
+    ["gerar-trilha", {}, "trilha_geracao"],
+    ["gerar-plano-semanal-trilha", {}, "trilha_semana"],
+    ["analisar-progressao", {}, "trilha_progressao"],
+    ["detectar-defasagem", {}, "trilha_defasagem"],
+    ["analisar-m6", {}, "diario_analise"],
+    ["gerar-relatorio", {}, "relatorio_bimestral"],
+    ["gerar-jogo", {}, "jogo_conteudo"],
+    ["avaliar-alfabetizacao", { modo: "leitura" }, "leitura_fluencia"],
+    ["avaliar-alfabetizacao", { modo: "texto" }, "correcao_texto"],
+    ["processar-calendario", {}, "processar-calendario"],
+    ["processar-curriculo", {}, "processar-curriculo"],
+  ];
+
+  it("dá o nome da ferramenta pelo que foi pedido", () => {
+    for (const [fn, corpo, nome] of PEDIDOS) {
+      expect(ferramentaDoPedido(fn, corpo), `${fn} ${JSON.stringify(corpo)}`).toBe(nome);
+    }
+  });
+
+  it("função sem nome próprio entra com o nome dela; o que não é nome de função vira 'outro'", () => {
+    expect(ferramentaDoPedido("funcao-nova", { qualquer: 1 })).toBe("funcao-nova");
+    expect(ferramentaDoPedido("Texto Solto", {})).toBe("outro");
+    expect(ferramentaDoPedido("gerar-atividade", null)).toBe("atividade_plano");
+    expect(ferramentaDoPedido("gerar-atividade", "texto")).toBe("atividade_plano");
+  });
+
+  it("cada nome é o que a função do servidor anota (se o servidor mudar, mude aqui)", () => {
+    const pasta = fileURLToPath(new URL("../../../supabase/functions", import.meta.url));
+    for (const [fn, , nome] of PEDIDOS) {
+      const arquivo = `${pasta}/${fn}/index.ts`;
+      expect(existsSync(arquivo), `${fn}: a função existe no servidor`).toBe(true);
+      expect(readFileSync(arquivo, "utf8"), `${fn} anota "${nome}"`).toContain(`"${nome}"`);
+    }
   });
 });
