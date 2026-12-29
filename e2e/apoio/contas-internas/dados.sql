@@ -31,6 +31,10 @@ insert into public.contas_internas (email) values
   ('outra-conta-de-teste@example.com');
 insert into public.landing_visitantes_internos (visitante) values ('navegador-do-dono');
 
+-- Um início da contagem marcado para daqui a 30 dias: enquanto não chega, não
+-- pode mudar nenhum número das telas.
+insert into public.inicios_da_contagem (inicio) values (now() + interval '30 days');
+
 insert into public.subscriptions (user_id, plano, ciclo, status) values
   ('a0000000-0000-4000-8000-000000000001', 'pro', 'anual', 'active'),
   ('a0000000-0000-4000-8000-000000000002', 'pro', 'anual', 'active'),

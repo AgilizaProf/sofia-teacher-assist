@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { comNota, useInternas } from "@/lib/admin/contasInternas";
+import { comContagem, useContagem } from "@/lib/admin/contagem";
 
 export const Route = createFileRoute("/admin/conversao")({ component: ConvPage });
 
@@ -35,6 +36,8 @@ function ConvPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [periodo, setPeriodo] = useState(30);
   const internas = useInternas();
+  // O banco já conta do início da contagem em diante; aqui só a frase do topo.
+  const contagem = useContagem();
   useEffect(() => {
     let vivo = true;
     void (async () => {
@@ -57,7 +60,10 @@ function ConvPage() {
   const conv =
     data && data.loginVisits ? ((data.signups / data.loginVisits) * 100).toFixed(1) : "0";
   return (
-    <AdminLayout title="Quem virou cliente" subtitle={comNota(periodoLabel[periodo], internas)}>
+    <AdminLayout
+      title="Quem virou cliente"
+      subtitle={comContagem(comNota(periodoLabel[periodo], internas), contagem)}
+    >
       <div className="ad-card" style={{ marginBottom: 14 }}>
         <div className="ad-row">
           <div className="ad-field">

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { comNota, semInternas, semInternasEventos, useInternas } from "@/lib/admin/contasInternas";
+import { comContagem, naContagem, useContagem } from "@/lib/admin/contagem";
 
 export const Route = createFileRoute("/admin/retencao")({
   beforeLoad: async () => {
@@ -48,28 +49,30 @@ function RetencaoPage() {
   const [loading, setLoading] = useState(true);
   // As contas internas e de teste não entram nos grupos de cadastro.
   const internas = useInternas();
+  // Os grupos são de quem se cadastrou do início da contagem em diante, e a
+  // volta de cada pessoa também conta daí.
+  const contagem = useContagem();
 
   useEffect(() => {
-    if (!internas) return;
+    if (!internas || !contagem) return;
     (async () => {
       setLoading(true);
       const cutoff = new Date();
       cutoff.setDate(cutoff.getDate() - 90); // últimas 13 semanas
 
       const [profilesQ, eventsQ] = await Promise.all([
-        semInternas(
-          supabase
-            .from("profiles")
-            .select("user_id, created_at")
-            .gte("created_at", cutoff.toISOString()),
-          internas.ids,
+        naContagem(
+          semInternas(supabase.from("profiles").select("user_id, created_at"), internas.ids),
+          contagem,
+          cutoff,
         ),
-        semInternasEventos(
-          supabase
-            .from("activity_events")
-            .select("user_id, created_at")
-            .gte("created_at", cutoff.toISOString()),
-          internas.ids,
+        naContagem(
+          semInternasEventos(
+            supabase.from("activity_events").select("user_id, created_at"),
+            internas.ids,
+          ),
+          contagem,
+          cutoff,
         ),
       ]);
 
@@ -112,7 +115,7 @@ function RetencaoPage() {
       setCohorts(result.reverse()); // mais recente primeiro
       setLoading(false);
     })();
-  }, [internas]);
+  }, [internas, contagem]);
 
   const pct = (n: number, total: number) =>
     total === 0 ? "—" : `${Math.round((n / total) * 100)}%`;
@@ -132,9 +135,12 @@ function RetencaoPage() {
   return (
     <AdminLayout
       title="Quem volta a usar o app"
-      subtitle={comNota(
-        "Para cada semana de cadastro, quantas pessoas voltaram nas semanas seguintes",
-        internas,
+      subtitle={comContagem(
+        comNota(
+          "Para cada semana de cadastro, quantas pessoas voltaram nas semanas seguintes",
+          internas,
+        ),
+        contagem,
       )}
     >
       <div className="ad-stat-grid" style={{ marginBottom: 18 }}>

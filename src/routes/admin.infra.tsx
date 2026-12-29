@@ -6,6 +6,8 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/admin/infra")({ component: InfraPage });
 
+// Aqui é o que está guardado no banco, não uma contagem de uso: o início da
+// contagem (src/lib/admin/contagem.ts) não muda estes números.
 const TABLES = ["profiles","subscriptions","activity_events","platform_errors","page_visits","turmas","alunos_inclusao","pareceres","pei_pdi","planos_aula","trilhas","agenda_eventos"] as const;
 
 function InfraPage() {

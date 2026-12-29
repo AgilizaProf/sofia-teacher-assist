@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
+import { notaContagem } from "@/lib/admin/contagem";
 import { getIndicacoesAdmin, type IndicacoesAdminDTO } from "@/lib/admin/indicacoes.functions";
 
 export const Route = createFileRoute("/admin/indicacoes")({
@@ -79,7 +80,14 @@ function IndicacoesAdmin() {
           <div className="ad-stat-label">Links compartilhados</div>
           <div className="ad-stat-val">{d ? d.eventos.compartilhou : erro ? "—" : "…"}</div>
           <div className="ad-stat-hint">
-            {d ? `${d.eventos.cadastrosViaLink} cadastros vieram por link` : ""}
+            {d
+              ? [
+                  `${d.eventos.cadastrosViaLink} cadastros vieram por link`,
+                  notaContagem(d.contagem),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : ""}
           </div>
         </div>
       </div>
