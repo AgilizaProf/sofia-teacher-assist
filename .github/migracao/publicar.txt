@@ -1,1 +1,1 @@
-publicar-23 whatsapp-webhook: regra do PRO e videos com link que expira
+publicar-23 whatsapp-webhook e abrir-video: regra do PRO e videos com link curto que expira

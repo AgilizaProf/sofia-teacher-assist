@@ -54,13 +54,21 @@ import {
 } from "./logica.ts";
 import { ATIVIDADES } from "./_gerado/atividades.ts";
 import {
-  linkTemporarioDoVideo,
   listarChavesDeVideo,
   videosConfigurados,
 } from "../_shared/videos-r2.ts";
 
 // Por quantas horas o link do vídeo mandado no WhatsApp abre. Dá para mudar
 // sem publicar código: segredo WHATSAPP_VIDEO_HORAS (1 a 168).
+const SITE_DOS_VIDEOS = "https://agilizaprof.app.br";
+
+/** Código curto e difícil de adivinhar para o link do vídeo (8 letras e números). */
+function codigoDoLink(): string {
+  const letras = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => letras[b % letras.length]).join("");
+}
+
 const HORAS_DO_LINK_DE_VIDEO = Math.min(
   168,
   Math.max(1, Math.round(Number(Deno.env.get("WHATSAPP_VIDEO_HORAS") ?? "") || 24)),
@@ -375,15 +383,24 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         await responder(m.numeroId, m.de, respostaVideoNaoAchei(nome, vez));
         return;
       }
-      const segundos = HORAS_DO_LINK_DE_VIDEO * 3600;
-      const comLink = await Promise.all(
-        achados.map(async (v) => ({ ...v, url: await linkTemporarioDoVideo(v.chave, segundos) })),
+      // Link curto do app (agilizaprof.app.br/v/abc123), que para de abrir no prazo.
+      const expiraEm = new Date(Date.now() + HORAS_DO_LINK_DE_VIDEO * 3600 * 1000).toISOString();
+      const comLink = achados.map((v) => ({ ...v, codigo: codigoDoLink() }));
+      const { error: erroLink } = await admin.from("video_links").insert(
+        comLink.map((v) => ({ codigo: v.codigo, chave: v.chave, user_id: userId, expira_em: expiraEm })),
       );
+      if (erroLink) throw erroLink;
       await registrar({ video: "enviado", videos: achados.map((v) => v.chave) });
       await responder(
         m.numeroId,
         m.de,
-        respostaDosVideos(comLink, HORAS_DO_LINK_DE_VIDEO, nome, vez, primeira),
+        respostaDosVideos(
+          comLink.map((v) => ({ ...v, url: `${SITE_DOS_VIDEOS}/v/${v.codigo}` })),
+          HORAS_DO_LINK_DE_VIDEO,
+          nome,
+          vez,
+          primeira,
+        ),
       );
       return;
     } catch (e) {
