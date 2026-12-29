@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { guardarPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { supabase } from "@/integrations/supabase/client";
 import { PainelNav, painelTokensCss } from "@/components/painel/PainelNav";
+import { WHATSAPP_SOFIA, linkWhatsappSofia, numeroFormatado } from "@/lib/whatsapp/numero";
 import {
   DESTINOS,
   WhatsappLogo,
@@ -69,7 +70,7 @@ const css = `
 .cf-steps{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px;}
 .cf-steps li{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.45;}
 .cf-steps li b.k{width:26px;height:26px;border-radius:8px;background:var(--pn-ink);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;flex:none;}
-.cf-soon{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:8px;background:var(--pn-cream);font-size:13px;font-weight:700;}
+.cf-soon{display:inline-block;color:inherit;text-decoration:none;margin-top:6px;padding:4px 10px;border-radius:8px;background:var(--pn-cream);font-size:13px;font-weight:700;}
 .cf-qual{padding:12px 14px;border-radius:12px;background:var(--pn-cream);border:1.5px solid var(--pn-ink);}
 .cf-qual b{display:block;font-family:var(--pn-display);font-size:16px;margin-bottom:8px;}
 .cf-qual .op{display:flex;flex-wrap:wrap;gap:8px;}
@@ -487,14 +488,24 @@ function Vazio() {
         </span>
         <div>
           <h2 id="cf-empty-h">Nada para confirmar</h2>
-          <span className="cf-soon">Registro pelo WhatsApp: em breve</span>
+          {WHATSAPP_SOFIA ? (
+            <a
+              className="cf-soon"
+              href={linkWhatsappSofia()}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              WhatsApp da Sofia: {numeroFormatado()}
+            </a>
+          ) : null}
         </div>
       </div>
       <p>
-        Em breve você escreve pelo WhatsApp, do jeito que falaria com uma colega: “Heitor reconheceu
-        as vogais”. A anotação vai direto para a ficha do Heitor e já conta no parecer e no PEI.
+        Escreva pelo WhatsApp do jeito que falaria com uma colega: “Heitor reconheceu as vogais”.
+        Todas as informações do aluno se juntam: a anotação vai direto para a ficha do Heitor e já
+        conta no parecer e no PEI.
       </p>
-      <h3 className="cf-how">Como vai funcionar</h3>
+      <h3 className="cf-how">Como funciona</h3>
       <ol className="cf-steps">
         <li>
           <b className="k">1</b>

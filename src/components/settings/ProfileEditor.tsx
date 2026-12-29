@@ -1,3 +1,4 @@
+import { WHATSAPP_SOFIA, linkWhatsappSofia, numeroFormatado } from "@/lib/whatsapp/numero";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -170,6 +171,18 @@ export function ProfileEditor() {
           <label style={labelStyle}>Telefone</label>
           <input style={fieldStyle} value={profile.telefone} maxLength={30}
             onChange={(e) => update("telefone", e.target.value)} placeholder="(11) 99999-9999" />
+          <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "#596074", lineHeight: 1.45 }}>
+            Use o número do seu WhatsApp. É por ele que a Sofia reconhece você
+            {WHATSAPP_SOFIA ? (
+              <>
+                {" "}quando você escreve para{" "}
+                <a href={linkWhatsappSofia()} target="_blank" rel="noopener noreferrer" style={{ color: "#0B7A55", fontWeight: 700 }}>
+                  {numeroFormatado()}
+                </a>
+              </>
+            ) : null}
+            .
+          </p>
         </div>
         <div className="pe-grid-city" style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "minmax(0,1fr) 80px", gap: 14 }}>
           <div>
