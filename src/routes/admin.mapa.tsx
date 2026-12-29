@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { notaInternas, useInternas } from "@/lib/admin/contasInternas";
+import { comContagem, useContagem } from "@/lib/admin/contagem";
 import {
   type PassoDoMapa,
   TELAS_DO_APP,
@@ -97,6 +98,8 @@ function MapaPage() {
   const [d, setD] = useState<Mapa | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const internas = useInternas();
+  // O banco já conta do início da contagem em diante; aqui só as frases.
+  const contagem = useContagem();
 
   useEffect(() => {
     // Ao trocar de período, a resposta do período anterior não vale mais.
@@ -141,11 +144,16 @@ function MapaPage() {
   const fora = d?.fora_do_mapa?.aberturas ?? 0;
   const ultimo = diaDeBrasilia(d?.ultimo_uso);
   const haQuanto = d?.ultimo_uso ? haQuantosDias(diasDesde(d.ultimo_uso)) : null;
+  // O dia em que a contagem em vigor começou, quando há um início.
+  const recomecou = diaDeBrasilia(contagem?.inicio);
 
   return (
     <AdminLayout
       title="Mapa de uso"
-      subtitle={`O que as pessoas abrem, o que pedem para a Sofia e por onde passam · ${periodoLabel[periodo]} · ${nota}`}
+      subtitle={comContagem(
+        `O que as pessoas abrem, o que pedem para a Sofia e por onde passam · ${periodoLabel[periodo]} · ${nota}`,
+        contagem,
+      )}
     >
       <style>{`
         .mapa-dica{font-family:'DM Sans',sans-serif;font-size:12px;color:#6B7280;margin:-6px 0 12px;line-height:1.45;}
@@ -196,6 +204,12 @@ function MapaPage() {
           {ultimo && (
             <p style={{ fontSize: 13, color: "#475569", margin: "6px 0 0" }}>
               O último uso foi em {ultimo}, {haQuanto}.
+            </p>
+          )}
+          {!ultimo && recomecou && (
+            <p style={{ fontSize: 13, color: "#475569", margin: "6px 0 0" }}>
+              A contagem recomeçou do zero em {recomecou}. O que veio antes continua guardado e não
+              entra mais nas contas.
             </p>
           )}
           {periodo !== 0 && (

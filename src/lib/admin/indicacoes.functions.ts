@@ -2,12 +2,30 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { envolveInterna } from "@/lib/admin/contasInternas";
+import { type Contagem, lerInicio, naContagem } from "@/lib/admin/contagem";
 
 // Dados da aba Admin → Pessoas → Indicações. Lê com a chave de serviço
 // (as tabelas de indicação só deixam cada pessoa ver as próprias), mas só
 // responde para quem tem o papel de admin. Indicação feita ou recebida por
 // conta interna ou de teste não entra em nenhum número.
+// As indicações que viraram assinatura não são contagem e aparecem todas. Os
+// links (compartilhados, cadastros por link e falhas) valem do início da
+// contagem em diante.
 const QUEM = ["referrer_user_id", "referred_user_id"] as const;
+
+/** O início da contagem em vigor, lido com a chave de serviço. Falha não derruba a tela. */
+async function inicioEmVigor(): Promise<Contagem> {
+  try {
+    const { data, error } = await (
+      supabaseAdmin.rpc as unknown as (
+        f: string,
+      ) => Promise<{ data: unknown; error: { message: string } | null }>
+    )("inicio_da_contagem");
+    return lerInicio(error ? undefined : data);
+  } catch {
+    return lerInicio(undefined);
+  }
+}
 
 export type IndicacaoLinha = {
   id: string;
@@ -25,6 +43,8 @@ export type IndicacoesAdminDTO = {
   linhas: IndicacaoLinha[];
   ranking: { nome: string; total: number; creditadas: number; dias: number }[];
   eventos: { compartilhou: number; cadastrosViaLink: number; falhas: number };
+  /** Desde quando os números de `eventos` são contados. */
+  contagem: Contagem;
 };
 
 export const getIndicacoesAdmin = createServerFn({ method: "GET" })
@@ -38,6 +58,7 @@ export const getIndicacoesAdmin = createServerFn({ method: "GET" })
       .maybeSingle();
     if (!papel) throw new Error("forbidden");
 
+    const contagem = await inicioEmVigor();
     const [{ data: todasRefs }, { data: todosEvs }, { data: internas }] = await Promise.all([
       supabaseAdmin
         .from("referrals")
@@ -46,16 +67,18 @@ export const getIndicacoesAdmin = createServerFn({ method: "GET" })
         )
         .order("created_at", { ascending: false })
         .limit(500),
-      supabaseAdmin
-        .from("referral_events")
-        .select("event,referrer_user_id,referred_user_id")
-        .in("event", [
-          "ref_compartilhar",
-          "ref_copiar_link",
-          "ref_cadastro_via_link",
-          "ref_registro_falhou",
-        ])
-        .limit(20000),
+      naContagem(
+        supabaseAdmin
+          .from("referral_events")
+          .select("event,referrer_user_id,referred_user_id")
+          .in("event", [
+            "ref_compartilhar",
+            "ref_copiar_link",
+            "ref_cadastro_via_link",
+            "ref_registro_falhou",
+          ]),
+        contagem,
+      ).limit(20000),
       // Os códigos das contas internas e de teste (a lista fica só no banco).
       (supabaseAdmin.rpc as unknown as (f: string) => Promise<{ data: string[] | null }>)(
         "ids_internos",
@@ -120,5 +143,6 @@ export const getIndicacoesAdmin = createServerFn({ method: "GET" })
         cadastrosViaLink: conta(["ref_cadastro_via_link"]),
         falhas: conta(["ref_registro_falhou"]),
       },
+      contagem,
     };
   });

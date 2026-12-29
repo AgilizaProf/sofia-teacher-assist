@@ -23,10 +23,16 @@ import { test, expect, type BrowserContext, type Page } from "@playwright/test";
  * O mapa de uso (/admin/mapa) tem um banco só dele, com os dados de
  * e2e/apoio/contas-internas/dados-do-mapa.sql, que o mesmo subir.sh serve em
  * outra porta (E2E_POSTGREST_MAPA). Sem ela, os testes do mapa são pulados.
+ *
+ * O início da contagem (o painel conta de novo a partir de uma data) também
+ * tem o seu banco, com os dados de e2e/apoio/contas-internas/dados-da-contagem.sql
+ * (E2E_POSTGREST_CONTAGEM): nele um início já chegou. No banco das outras
+ * telas há um início marcado para o futuro, que ainda não pode mudar nada.
  */
 
 const POSTGREST = process.env.E2E_POSTGREST;
 const POSTGREST_MAPA = process.env.E2E_POSTGREST_MAPA;
+const POSTGREST_CONTAGEM = process.env.E2E_POSTGREST_CONTAGEM;
 const SEGREDO = process.env.E2E_SEGREDO ?? "segredo-so-para-os-testes-locais-do-painel";
 test.skip(
   !POSTGREST,
@@ -1118,5 +1124,265 @@ test.describe("Mapa de uso: o que as pessoas abrem, o que pedem e por onde passa
     await expect(
       page.getByRole("navigation", { name: "Telas de Uso e IA" }).getByText("Mapa de uso"),
     ).toHaveClass(/active/);
+  });
+});
+
+test.describe("Início da contagem: o painel conta de novo a partir do início", () => {
+  test.skip(
+    !POSTGREST_CONTAGEM,
+    "Precisa do banco da contagem: rode e2e/apoio/contas-internas/subir.sh e passe E2E_POSTGREST_CONTAGEM.",
+  );
+  // No banco deste bloco o início em vigor é a meia-noite (de Brasília) de 2
+  // dias atrás. A Carol só usou o app antes dele, a Bia só depois e a Ana antes
+  // e depois. O dono é conta interna e não entra em conta nenhuma.
+  const INTERNA = "sem 1 conta interna ou de teste";
+
+  /** A frase que o painel mostra, com o dia em que a contagem em vigor começou. */
+  async function notaDaContagem(): Promise<string> {
+    const resposta = await fetch(`${POSTGREST_CONTAGEM}/rpc/admin_inicio_da_contagem`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${passe(DONO)}`, "content-type": "application/json" },
+      body: "{}",
+    });
+    const inicio: string = await resposta.json();
+    const dia = new Intl.DateTimeFormat("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).format(new Date(inicio));
+    return `contando desde ${dia}`;
+  }
+
+  test("Visão geral: o uso recomeça do início; contas, planos e receita continuam", async ({
+    page,
+    context,
+  }) => {
+    await abrirPainel(page, context, "/admin", POSTGREST_CONTAGEM);
+    // Não são contagem: as três professoras continuam cadastradas, com os seus planos.
+    await expect(numero(page, "Total de pessoas cadastradas")).toHaveText("3");
+    await expect(numero(page, "Assinantes do plano mensal")).toHaveText("1");
+    await expect(numero(page, "Cortesias liberadas")).toHaveText("1");
+    await expect(numero(page, "Usando o plano gratuito")).toHaveText("1");
+    await expect(numero(page, "Receita prevista por mês")).toHaveText("R$ 35");
+    // São contagem: a Carol usou há 4 dias, antes do início, e não entra mais.
+    await expect(numero(page, "Usaram nos últimos 7 dias")).toHaveText("2");
+    await expect(dica(page, "Usaram nos últimos 7 dias")).toHaveText(
+      "2 usaram nos últimos 30 dias",
+    );
+    // A atividade que a Ana gerou há 5 dias ficou antes do início.
+    await expect(numero(page, "Documentos criados este mês")).toHaveText("1");
+    const usos = cartao(page, "Modalidade mais usada (mês)");
+    await expect(usos).toContainText("relatorio_gerado1");
+    await expect(usos).not.toContainText("atividade_gerada");
+    await expect(usos).not.toContainText("turma_criada");
+    // A tela também mostra contas e planos: a frase diz que é o uso que conta do início.
+    await expect(page.locator(".ad-sub")).toContainText(
+      `${INTERNA} · ${(await notaDaContagem()).replace("contando", "uso contado")}`,
+    );
+  });
+
+  test("Usuários: a lista continua inteira; as atividades de cada pessoa recomeçam", async ({
+    page,
+    context,
+  }) => {
+    await abrirPainel(page, context, "/admin/usuarios", POSTGREST_CONTAGEM);
+    const nomes = () =>
+      page
+        .locator(".ad-table tbody tr td:first-child")
+        .allTextContents()
+        .then((lista) => lista.sort());
+    await expect.poll(nomes).toEqual(["Ana Professora", "Bia Professora", "Carol Professora"]);
+    await expect(page.locator(".ad-sub")).toHaveText(
+      `3 cadastrados — 3 exibidos · ${INTERNA} · ${(await notaDaContagem()).replace("contando", "uso contado")}`,
+    );
+    const linha = (nome: string) => page.locator(".ad-table tbody tr").filter({ hasText: nome });
+    // A Carol criou uma turma antes do início: na contagem nova ela ainda não fez nada.
+    await linha("Carol Professora").getByRole("button", { name: "Ver" }).click();
+    await expect(page.getByText("Sem atividades registradas.")).toBeVisible();
+    await page.getByRole("button", { name: "×" }).click();
+    // A Ana aparece só com a entrada de ontem; o plano e a impressão de antes ficaram de fora.
+    await linha("Ana Professora").getByRole("button", { name: "Ver" }).click();
+    const recentes = page
+      .locator("h3", { hasText: "Atividades recentes" })
+      .locator("xpath=following-sibling::div[1]");
+    await expect(recentes).toContainText("auth_login");
+    await expect(recentes).not.toContainText("plano_aula_gerado");
+    await expect(recentes).not.toContainText("documento_exportado");
+    await expect(recentes).not.toContainText("auth_signup");
+  });
+
+  test("O que acontece agora: só as ações do início em diante", async ({ page, context }) => {
+    await abrirPainel(page, context, "/admin/atividades", POSTGREST_CONTAGEM);
+    const usos = cartao(page, "Funções mais usadas pelos usuários");
+    await expect(usos).toContainText("Entrou no app2 vezes");
+    // A conta da Bia nasceu no instante do início: já conta.
+    await expect(usos).toContainText("Criou uma conta1 vez");
+    await expect(usos).toContainText("Gerou um plano de aula1 vez");
+    // De antes do início: a turma e a saída da Carol e a atividade da Ana.
+    await expect(usos).not.toContainText("Criou uma turma");
+    await expect(usos).not.toContainText("Gerou uma atividade");
+    await expect(usos).not.toContainText("Saiu do app");
+    await expect(page.locator(".ad-sub")).toContainText(`${INTERNA} · ${await notaDaContagem()}`);
+  });
+
+  test("Caminho do usuário: cada passo conta só do início em diante", async ({ page, context }) => {
+    await abrirPainel(page, context, "/admin/funil", POSTGREST_CONTAGEM);
+    const passo = (rotulo: string) =>
+      page.locator(".ad-card > div").filter({ hasText: rotulo }).first();
+    // Antes do início: os cadastros da Ana e da Carol, a turma da Carol e o plano e a impressão da Ana.
+    await expect(passo("1. Cadastrou")).toContainText("1 usuários");
+    await expect(passo("2. Logou novamente")).toContainText("2 usuários");
+    await expect(passo("3. Criou 1ª turma")).toContainText("0 usuários");
+    await expect(passo("4. Gerou 1º documento")).toContainText("1 usuários");
+    await expect(passo("5. Levou o resultado (imprimiu, baixou ou copiou)")).toContainText(
+      "1 usuários",
+    );
+    await expect(passo("6. Considerou upgrade")).toContainText("0 usuários");
+    await expect(page.locator(".ad-sub")).toContainText(`${INTERNA} · ${await notaDaContagem()}`);
+  });
+
+  test("Quem volta: os grupos de cadastro são de quem chegou do início em diante", async ({
+    page,
+    context,
+  }) => {
+    await abrirPainel(page, context, "/admin/retencao", POSTGREST_CONTAGEM);
+    await expect(numero(page, "Pessoas cadastradas no período")).toHaveText("1");
+    await expect(page.locator(".ad-sub")).toContainText(`${INTERNA} · ${await notaDaContagem()}`);
+  });
+
+  test("Quem virou cliente: visitas e cadastros do início em diante", async ({ page, context }) => {
+    await abrirPainel(page, context, "/admin/conversao", POSTGREST_CONTAGEM);
+    await expect(numero(page, "Pessoas que visitaram o site")).toHaveText("4");
+    await expect(numero(page, "Abriram a tela de login")).toHaveText("2");
+    await expect(numero(page, "Criaram uma conta")).toHaveText("1");
+    await expect(page.locator(".ad-sub")).toContainText(`${INTERNA} · ${await notaDaContagem()}`);
+  });
+
+  test("Página de vendas: visitas e cliques do início em diante", async ({ page, context }) => {
+    await abrirPainel(page, context, "/admin/landing", POSTGREST_CONTAGEM);
+    await expect(numero(page, "Visitas")).toHaveText("1");
+    await expect(numero(page, "Clicaram para criar conta")).toHaveText("1");
+    // A conta criada depois do início conta, mesmo com a visita da pessoa tendo sido antes.
+    await expect(numero(page, "Contas criadas vindas da página")).toHaveText("1");
+    await expect(page.locator(".ad-sub")).toContainText(await notaDaContagem());
+  });
+
+  test("Mapa de uso: pessoas, visitas e quadros do início em diante", async ({ page, context }) => {
+    await abrirPainel(page, context, "/admin/mapa", POSTGREST_CONTAGEM);
+    await expect(numero(page, "Pessoas que usaram")).toHaveText("2");
+    await expect(dica(page, "Pessoas que usaram")).toHaveText("5 visitas ao app");
+    await expect(numero(page, "Passaram da tela inicial")).toHaveText("1");
+    await expect(numero(page, "Geraram algo com a Sofia")).toHaveText("1");
+    await expect(numero(page, "Voltaram em outro dia")).toHaveText("1");
+    const nota = await notaDaContagem();
+    await expect(page.locator(".ad-sub")).toContainText(`${INTERNA} · ${nota}`);
+    // O app já anotava os toques antes do início: o quadro vale desde o início.
+    const dia = nota.replace("contando desde ", "");
+    await expect(page.getByText(`Contado desde ${dia}.`).first()).toBeVisible();
+  });
+
+  test("Mapa de uso: logo depois do início, sem uso ainda, o mapa diz que a contagem recomeçou", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, DONO, POSTGREST_CONTAGEM);
+    const responde = (corpo: unknown) => (rota: import("@playwright/test").Route) =>
+      rota.request().method() === "OPTIONS"
+        ? rota.fulfill({ status: 204, headers: CORS })
+        : rota.fulfill({
+            status: 200,
+            headers: { ...CORS, "content-type": "application/json" },
+            body: JSON.stringify(corpo),
+          });
+    // Os dois pedidos são respondidos aqui: a virada para 1º de janeiro de 2027
+    // acabou de passar e ninguém usou o app ainda.
+    await context.route(
+      /\/rest\/v1\/rpc\/admin_inicio_da_contagem/,
+      responde("2027-01-01T03:00:00+00:00"),
+    );
+    await context.route(
+      /\/rest\/v1\/rpc\/admin_mapa_de_uso/,
+      responde({
+        dias: 0,
+        primeiro_registro: null,
+        ultimo_uso: null,
+        anotado_desde: {},
+        resumo: { pessoas: 0, visitas: 0, passaram_do_inicio: 0, geraram: 0, voltaram: 0 },
+        telas: [],
+        primeira_tela: [],
+        passos: [],
+        sequencias: [],
+        ferramentas: [],
+        falhas_ia: [],
+        acoes: [],
+        saidas: [],
+        partes: [],
+        toques: [],
+        ajustes: [],
+        erros: [],
+        jornadas: [],
+      }),
+    );
+    await entrar(page, DONO);
+    await page.goto("/admin/mapa");
+    const aviso = page.locator(".ad-card").filter({ hasText: "Ninguém usou o app" });
+    await expect(aviso).toContainText("Ninguém usou o app neste período.");
+    await expect(aviso).toContainText(
+      "A contagem recomeçou do zero em 01/01/2027. O que veio antes continua guardado e não entra mais nas contas.",
+    );
+    await expect(aviso).not.toContainText("O último uso foi em");
+    await expect(page.locator(".ad-sub")).toContainText("contando desde 01/01/2027");
+  });
+
+  test("painel aberto na hora em que o início chega: a tela se atualiza sozinha e conta do início", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context, DONO, POSTGREST_CONTAGEM);
+    // Até o início chegar, o banco responde que não há início em vigor.
+    let chegou = false;
+    await context.route(/\/rest\/v1\/rpc\/admin_inicio_da_contagem/, (rota) =>
+      chegou || rota.request().method() === "OPTIONS"
+        ? rota.fallback()
+        : rota.fulfill({
+            status: 200,
+            headers: { ...CORS, "content-type": "application/json" },
+            body: "null",
+          }),
+    );
+    await page.clock.install();
+    await entrar(page, DONO);
+    await page.goto("/admin");
+    await expect(page.locator(".ad-top")).toBeVisible({ timeout: 30_000 });
+    // Sem início em vigor, a Carol (que usou há 4 dias) entra na conta.
+    await expect(numero(page, "Usaram nos últimos 7 dias")).toHaveText("3");
+    await expect(page.locator(".ad-sub")).not.toContainText("contado desde");
+    // O início chega com a tela aberta. Ninguém mexe nela: minutos depois ela
+    // se atualiza e passa a contar do início.
+    chegou = true;
+    await page.clock.fastForward("10:00");
+    await expect(page.locator(".ad-sub")).toContainText(
+      (await notaDaContagem()).replace("contando", "uso contado"),
+      { timeout: 30_000 },
+    );
+    await expect(numero(page, "Usaram nos últimos 7 dias")).toHaveText("2");
+  });
+
+  test("antes de o início chegar, nada muda e o painel não fala em contagem", async ({
+    page,
+    context,
+  }) => {
+    // O banco das outras telas tem um início marcado para daqui a 30 dias.
+    await abrirPainel(page, context, "/admin");
+    await expect(numero(page, "Usaram nos últimos 7 dias")).toHaveText("2");
+    await expect(numero(page, "Documentos criados este mês")).toHaveText("3");
+    await expect(page.locator(".ad-sub")).toContainText(NOTA);
+    await expect(page.locator(".ad-sub")).not.toContainText("contando desde");
+    await expect(page.locator(".ad-sub")).not.toContainText("início da contagem");
+    await page.goto("/admin/mapa");
+    await expect(page.locator(".ad-top")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".ad-sub")).toContainText("Desde o início");
+    await expect(page.locator(".ad-sub")).not.toContainText("contando desde");
   });
 });

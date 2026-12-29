@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { comNota, semInternasEventos, useInternas } from "@/lib/admin/contasInternas";
+import { comContagem, naContagem, useContagem } from "@/lib/admin/contagem";
 import { nomeAcao } from "@/lib/admin/nomesUso";
 
 export const Route = createFileRoute("/admin/atividades")({ component: ActPage });
@@ -16,13 +17,18 @@ function ActPage() {
   const [events, setEvents] = useState<Ev[]>([]);
   // O que as contas internas e de teste fazem não entra nesta tela.
   const internas = useInternas();
+  // Só entram as ações do início da contagem em diante.
+  const contagem = useContagem();
 
   useEffect(() => {
-    if (!internas) return;
+    if (!internas || !contagem) return;
     const load = async () => {
-      const { data } = await semInternasEventos(
-        supabase.from("activity_events").select("id,user_id,event_type,route,created_at"),
-        internas.ids,
+      const { data } = await naContagem(
+        semInternasEventos(
+          supabase.from("activity_events").select("id,user_id,event_type,route,created_at"),
+          internas.ids,
+        ),
+        contagem,
       )
         .order("created_at", { ascending: false })
         .limit(150);
@@ -31,7 +37,7 @@ function ActPage() {
     load();
     const ch = supabase.channel("act-watch").on("postgres_changes",{event:"INSERT",schema:"public",table:"activity_events"}, load).subscribe();
     return () => { supabase.removeChannel(ch); };
-  }, [internas]);
+  }, [internas, contagem]);
 
   const counts: Record<string, number> = {};
   events.forEach(e => { counts[e.event_type] = (counts[e.event_type] ?? 0) + 1; });
@@ -41,9 +47,9 @@ function ActPage() {
   return (
     <AdminLayout
       title="O que está acontecendo agora"
-      subtitle={comNota(
-        "Lista em tempo real das ações que as pessoas estão fazendo no app",
-        internas,
+      subtitle={comContagem(
+        comNota("Lista em tempo real das ações que as pessoas estão fazendo no app", internas),
+        contagem,
       )}
     >
       <div className="ad-card">
