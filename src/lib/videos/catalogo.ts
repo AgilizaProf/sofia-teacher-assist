@@ -128,7 +128,13 @@ export function listarVideos(): Promise<Video[]> {
  */
 export function videosDoConteudo(
   videos: Video[],
-  filtro: { texto?: string; ano?: string; disciplina?: string },
+  filtro: {
+    texto?: string;
+    ano?: string;
+    disciplina?: string;
+    /** Só pelo assunto (no chat): "3º ano" sozinho não traz vídeos. */
+    estrito?: boolean;
+  },
   max = 6,
 ): Video[] {
   const base = videos.filter(
@@ -140,7 +146,7 @@ export function videosDoConteudo(
   const texto = (filtro.texto ?? "").trim();
   if (texto) {
     const achados = buscarVideos(base, texto, max);
-    if (achados.length) return achados;
+    if (achados.length || filtro.estrito) return achados;
     // "Matemática 3º ano": nenhum título, mas o texto diz o ano e a disciplina.
     const ano = anoDoTexto(texto);
     const palavras = palavrasDaBusca(texto);
