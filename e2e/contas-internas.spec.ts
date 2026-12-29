@@ -15,6 +15,10 @@ import { test, expect, type BrowserContext, type Page } from "@playwright/test";
  * e2e/apoio/contas-internas/dados.sql: quatro contas internas ou de teste e
  * três professoras de verdade. Sem E2E_POSTGREST o teste é pulado. Nada aqui fala
  * com o banco de produção: toda chamada ao Supabase é respondida aqui mesmo.
+ *
+ * O mesmo banco local serve ao teste da amostra grátis da página de vendas, no
+ * fim do arquivo: o vídeo de apresentação conta só ele e a amostra (o PDF e o
+ * documentário) aparece à parte.
  */
 
 const POSTGREST = process.env.E2E_POSTGREST;
@@ -297,5 +301,45 @@ test.describe("Contas internas e de teste fora das métricas", () => {
     const saida = gravados.find((g) => g.linha.event_type === "auth_logout");
     expect(saida?.tabela).toBe("activity_events");
     expect(saida?.linha.metadata).toEqual({ user_id: DONO });
+  });
+});
+
+test.describe("Página de vendas: a amostra grátis aparece à parte", () => {
+  test("o vídeo de apresentação conta só ele; a amostra tem o seu quadro e o seu clique", async ({
+    page,
+    context,
+  }) => {
+    await abrirPainel(page, context, "/admin/landing");
+    // A visitante viu o vídeo de apresentação até 25% e o documentário até a metade.
+    await expect(numero(page, "Deram play no vídeo de apresentação")).toHaveText("1");
+    const apresentacao = cartao(page, "Vídeo de apresentação: quanto assistiram");
+    await expect(apresentacao).toContainText("Deram play");
+    await expect(apresentacao).toContainText("Assistiram 25%");
+    await expect(apresentacao).not.toContainText("Assistiram 50%");
+
+    const amostra = cartao(page, "Amostra grátis: o PDF e o documentário");
+    for (const linha of [
+      "Usaram a amostra (PDF ou documentário)",
+      "Baixaram o PDF",
+      "Deram play no documentário",
+      "Assistiram 25% do documentário",
+      "Assistiram 50% do documentário",
+    ]) {
+      await expect(amostra).toContainText(linha);
+    }
+    await expect(amostra).toContainText(
+      "Das visitas que usaram a amostra, 100% clicaram para criar conta (1 de 1).",
+    );
+
+    // O clique no PDF aparece com nome, no lugar da amostra, sem o navegador do dono.
+    const clique = cartao(page, "Onde clicaram")
+      .getByRole("row")
+      .filter({ hasText: "Baixar a amostra (PDF)" });
+    await expect(clique.getByRole("cell")).toHaveText([
+      "Baixar a amostra (PDF)",
+      "Amostra grátis",
+      "1",
+      "1",
+    ]);
   });
 });

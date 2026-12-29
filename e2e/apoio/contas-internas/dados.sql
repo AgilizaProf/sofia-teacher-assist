@@ -104,3 +104,16 @@ insert into public.landing_eventos (visitante, sessao, evento, detalhe, local, v
   ('navegador-do-dono', 'd1', 'secao', 'topo', null, null, '/', null, 'computador', 'Edge'),
   ('navegador-do-dono', 'd1', 'video', 'play', null, 0, '/', null, 'computador', 'Edge'),
   ('navegador-do-dono', 'd2', 'visita', '/', null, 0, '/', null, 'computador', 'Edge');
+
+-- A mesma visitante usou a amostra grátis da página: viu o vídeo de
+-- apresentação até 25%, baixou o PDF e assistiu ao documentário até a metade.
+-- O navegador do dono também baixou e deu play, e não conta.
+insert into public.landing_eventos (visitante, sessao, evento, detalhe, local, valor, pagina, utm_source, dispositivo, navegador) values
+  ('visitante-de-verdade', 'v1', 'video', 'play', 'video', 0, '/', 'instagram', 'celular', 'Chrome'),
+  ('visitante-de-verdade', 'v1', 'video', 'assistiu', 'video', 25, '/', 'instagram', 'celular', 'Chrome'),
+  ('visitante-de-verdade', 'v1', 'clique', 'amostra-pdf', 'amostra', null, '/', 'instagram', 'celular', 'Chrome'),
+  ('visitante-de-verdade', 'v1', 'video', 'play', 'amostra', 0, '/', 'instagram', 'celular', 'Chrome'),
+  ('visitante-de-verdade', 'v1', 'video', 'assistiu', 'amostra', 25, '/', 'instagram', 'celular', 'Chrome'),
+  ('visitante-de-verdade', 'v1', 'video', 'assistiu', 'amostra', 50, '/', 'instagram', 'celular', 'Chrome'),
+  ('navegador-do-dono', 'd1', 'clique', 'amostra-pdf', 'amostra', null, '/', null, 'computador', 'Edge'),
+  ('navegador-do-dono', 'd1', 'video', 'play', 'amostra', 0, '/', null, 'computador', 'Edge');
