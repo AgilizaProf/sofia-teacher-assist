@@ -1,5 +1,24 @@
 # Changelog da Constituição da Sofia
 
+## Chat — 2026-12-29 (Constituição continua v1.3)
+
+### Medição da leva de 28/12 no ar (29/12, 6h08)
+
+- Cinco perguntas na conta de teste, com o app oficial. Tamanho antes das mudanças, depois da primeira leva e agora: atividade pronta do primeiro acesso 1.186, 252 e 1.981 caracteres (antes devolvia uma pergunta; agora entrega a atividade); cadastro de aluno 394, 233 e 219 (caminho certo: Pareceres, "Cadastrar aluno"); plano de aula 3.337, 1.570 e 1.730 (com o bloco final); rubrica 4.411, 3.739 e 2.469 (tabela compacta, códigos reais); atividade de frações 5.714, não medida e 2.150.
+- Tokens reais: as cinco mensagens foram gravadas em `ai_usage` com o modelo `gemini-2.5-flash-lite`, sem "(estimado)". Entrada de 6.905 a 9.592 tokens e saída de 67 a 629; custo de R$ 0,0038 a R$ 0,0064, ou seja, 2 ou 3 créditos por mensagem. A estimativa antiga ficava de 7% a 13% abaixo do real na entrada.
+- A entrada é de 80% a 96% do custo: o texto fixo (regras, mapa do app e Constituição) tem cerca de 6,9 mil tokens e vai em toda mensagem. Nenhum token veio com desconto de texto repetido.
+- O que a medição mostrou que ainda não saía como as regras pediam: a atividade de frações veio como roteiro de aula (objetivo, materiais, passo a passo), sem as 5 questões com gabarito; plano e atividades listaram adaptações para deficiência visual e intelectual sem aluno PCD cadastrado; o plano abriu com "Olá, Ana! Que tal um plano de aula...?"; o bloco final veio com o emoji 📎 sozinho, sem "Fontes" e sem "Base legal"; a rubrica listou quatro habilidades com o texto inteiro depois da tabela; e, na dúvida de cadastro, a Sofia ofereceu "ajudar a cadastrar um aluno agora", o que ela não faz pelo chat.
+
+### Ajustes pelo que a medição mostrou (terceira leva)
+
+- Atividade ou lista de exercícios é a folha do(a) estudante, não um plano de aula: título, habilidade BNCC em uma linha, questões numeradas, "Gabarito", uma linha de adaptação e o bloco final. Educação Infantil e atividade prática (acolhimento, dinâmica, jogo, experimento) saem como proposta prática em até 5 passos.
+- Adaptações dentro de plano e de atividade: uma linha por aluno PCD cadastrado; sem aluno PCD cadastrado, uma linha geral, sem lista por tipo de deficiência. A regra saiu de dentro do plano de aula e vale para os dois documentos.
+- Documento começa pelo título, sem saudação nem frase de abertura.
+- Oferta final só do que a Sofia faz na conversa (criar, ajustar ou explicar um material); ela não cadastra nem altera nada no app.
+- Bloco final com as quatro linhas (Fontes, Habilidades BNCC, Apoio teórico e Base legal), curtas, e com um nome só nas regras ("bloco final").
+- Rubrica: uma linha com a habilidade antes da tabela e nada depois dela.
+- A tarefa do chat lembra, no fim do prompt, de usar o formato do tipo de documento. O bloco "PEDIDO ATUAL" que o app manda deixou de pedir "o material completo", que puxava seções a mais (`src/lib/sofia/contextoDoPedido.ts`).
+
 ## Chat — 2026-12-28 (Constituição continua v1.3)
 
 - Tamanho padrão dos documentos, para a resposta gastar menos sem perder o que importa: atividade com 5 questões quando o pedido não diz a quantidade (gabarito de uma linha por questão), plano de aula de uma página, no máximo 3 ideias, adaptação com a atividade pronta e até 4 ajustes de uma linha, habilidade BNCC descrita uma única vez. Quem pede outra quantidade recebe a quantidade pedida.
