@@ -118,3 +118,16 @@ describe("vídeos do conteúdo em Atividades prontas", () => {
     expect(videosDoConteudo(vs, { texto: "Cadernos" })).toEqual([]);
   });
 });
+
+describe("vídeos no chat (estrito)", () => {
+  const vs = [
+    "3º ano/Matemática/Aulas no quadro/Adição com vai um.mp4",
+    "4º ano/Matemática/Aulas no quadro/Frações – ler, escrever e comparar.mp4",
+  ].map((c) => lerChave(c));
+  it("só o ano ou a disciplina não traz vídeos; o assunto traz", () => {
+    expect(
+      videosDoConteudo(vs, { texto: "planejamento do 3º ano de matemática", estrito: true }),
+    ).toEqual([]);
+    expect(videosDoConteudo(vs, { texto: "aula de frações", estrito: true })).toHaveLength(1);
+  });
+});

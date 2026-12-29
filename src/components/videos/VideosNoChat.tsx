@@ -49,7 +49,11 @@ export function VideosNoChat({
   naPagina?: boolean;
 }) {
   const acesso = useAcessoPro();
-  const achados = videosDoConteudo(videos, { texto: pedido, ano, disciplina }, 6);
+  const achados = videosDoConteudo(
+    videos,
+    { texto: pedido, ano, disciplina, estrito: !naPagina },
+    6,
+  );
   const [aberto, setAberto] = useState<{ video: Video; url: string | null } | null>(null);
   const trancado = acesso.ready && !acesso.aberto;
 

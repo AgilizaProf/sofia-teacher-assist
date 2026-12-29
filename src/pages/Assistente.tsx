@@ -49,7 +49,7 @@ import { SofiaMarkdown } from "@/components/sofia/SofiaMarkdown";
 import { limparPedidoPendente, verPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { AtividadesProntasChat } from "@/components/cadernos/AtividadesProntasChat";
 import { VideosNoChat } from "@/components/videos/VideosNoChat";
-import { buscarVideos, listarVideos, type Video } from "@/lib/videos/catalogo";
+import { listarVideos, videosDoConteudo, type Video } from "@/lib/videos/catalogo";
 import { carregarCatalogo, sugerirParaConversa, type Catalogo } from "@/lib/cadernos/catalogo";
 import { useAcessoPro } from "@/lib/plano/useAcessoPro";
 import { useDashClasses, useDashStudents, type LegacyDashStudent } from "@/hooks/useDashLegacyData";
@@ -298,12 +298,14 @@ export function Assistente() {
     if (!videosChat.length || !texto) return false;
     let r = cacheVideos.current.get(texto);
     if (r === undefined) {
-      r = buscarVideos(videosChat, texto, 1).length > 0;
+      r = videosDoConteudo(videosChat, { texto, estrito: true }, 1).length > 0;
       cacheVideos.current.set(texto, r);
     }
     return r;
   };
-  const [videosAbertos, setVideosAbertos] = useState<number[]>([]);
+  // Os vídeos do assunto aparecem sozinhos embaixo da resposta; a professora
+  // pode fechar (e reabrir pelo botão "Vídeos").
+  const [videosFechados, setVideosFechados] = useState<number[]>([]);
   const cacheProntas = useRef(new Map<string, boolean>());
   const temProntas = (texto: string): boolean => {
     if (!catCadernos || !texto) return false;
@@ -1062,10 +1064,10 @@ export function Assistente() {
                                         <button
                                           type="button"
                                           className={
-                                            "as-tool" + (videosAbertos.includes(i) ? " ok" : "")
+                                            "as-tool" + (!videosFechados.includes(i) ? " ok" : "")
                                           }
                                           onClick={() =>
-                                            setVideosAbertos((xs) =>
+                                            setVideosFechados((xs) =>
                                               xs.includes(i)
                                                 ? xs.filter((x) => x !== i)
                                                 : [...xs, i],
@@ -1088,13 +1090,16 @@ export function Assistente() {
                             onFechar={() => setProntasAbertas((xs) => xs.filter((x) => x !== i))}
                           />
                         )}
-                        {videosAbertos.includes(i) && messages[i - 1]?.role === "user" && (
-                          <VideosNoChat
-                            pedido={semBlocoContexto(messages[i - 1].content)}
-                            videos={videosChat}
-                            onFechar={() => setVideosAbertos((xs) => xs.filter((x) => x !== i))}
-                          />
-                        )}
+                        {!videosFechados.includes(i) &&
+                          !(isLast && sofia.busy) &&
+                          messages[i - 1]?.role === "user" &&
+                          temVideos(semBlocoContexto(messages[i - 1].content)) && (
+                            <VideosNoChat
+                              pedido={semBlocoContexto(messages[i - 1].content)}
+                              videos={videosChat}
+                              onFechar={() => setVideosFechados((xs) => [...xs, i])}
+                            />
+                          )}
                         {isLast && !sofia.busy && !m.error && parsed.options.length > 0 && (
                           <div className="as-quick" role="group" aria-label="Respostas rápidas">
                             {parsed.options.map((opt) => (
