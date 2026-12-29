@@ -2579,8 +2579,8 @@ const pct=p=>Math.round(p*100)+"%";
 function versaoDe(sim,r){if(!sim)return null;if(r.tipo&&sim.tipos){const t=sim.tipos.find(x=>x.t===r.tipo);if(t)return t;}return sim.versoes.find(x=>x.n===r.versao)||null;}
 /* Reforço conforme as notas: nota de 0 a 10 de cada aluno, situação e as
    habilidades das questões que ele errou. As fichas de reforço são dos
-   Cadernos prontos, trancados até 12/03. */
-const REFORCO_LIBERA="12/03";
+   Cadernos prontos, que abrem com o plano PRO (a página /cadernos mostra o
+   cadeado e os botões de assinar para quem não tem). */
 function situacaoNota(n){return n<6?["Reforço","ruim"]:n<7?["Atenção","alerta"]:["No esperado","bom"];}
 function habsErradas(r){const v=[];(r.ordem||[]).forEach((qi,k)=>{if(qi==null||r.respostas[k]===r.gab[k])return;const q=getQ(refDe(qi));if(!q)return;const d=q.desc||q.hab||q.tema;if(d&&!v.includes(d))v.push(d);});return v;}
 function reforcoHtml(rs){
@@ -2589,7 +2589,7 @@ function reforcoHtml(rs){
   const nRef=linhas.filter(x=>x.nota<6).length,nAt=linhas.filter(x=>x.nota>=6&&x.nota<7).length;
   return `<div class="painel pilha"><h2>Reforço conforme as notas</h2><p class="fonte" style="margin:0">Nota abaixo de 6,0 pede reforço. De 6,0 a 6,9, atenção. A partir de 7,0, no esperado. ${nRef} ${nRef===1?"aluno precisa":"alunos precisam"} de reforço e ${nAt===0?"nenhum pede":nAt===1?"1 pede":nAt+" pedem"} atenção.</p>
    <div class="tabela-wrap"><table><thead><tr><th>Aluno(a)</th><th>Nota</th><th>Situação</th><th>Habilidades a reforçar</th><th>Fichas de reforço</th></tr></thead><tbody>${linhas.map(({r,nota})=>{const [t,c]=situacaoNota(nota);const h=nota<7?habsErradas(r):[];
-     return `<tr><td>${esc(r.aluno)}</td><td class="num"><b>${nota.toFixed(1).replace(".",",")}</b></td><td><span class="chip ${c}">${t}</span></td><td style="white-space:normal;min-width:200px">${h.length?h.slice(0,4).map(x=>`<span class="chip">${esc(x)}</span>`).join(" ")+(h.length>4?` <span class="fonte">e mais ${h.length-4}</span>`:""):nota<7?'<span class="fonte">Sem habilidade identificada</span>':"—"}</td><td>${nota<7?`<span class="chip" title="As fichas de reforço ficam disponíveis nessa data">🔒 a partir de ${REFORCO_LIBERA}</span>`:"—"}</td></tr>`;}).join("")}</tbody></table></div></div>`;
+     return `<tr><td>${esc(r.aluno)}</td><td class="num"><b>${nota.toFixed(1).replace(".",",")}</b></td><td><span class="chip ${c}">${t}</span></td><td style="white-space:normal;min-width:200px">${h.length?h.slice(0,4).map(x=>`<span class="chip">${esc(x)}</span>`).join(" ")+(h.length>4?` <span class="fonte">e mais ${h.length-4}</span>`:""):nota<7?'<span class="fonte">Sem habilidade identificada</span>':"—"}</td><td>${nota<7?`<a class="chip" href="/cadernos" target="_top" title="Fichas prontas para imprimir, no plano PRO">Ver fichas nos Cadernos (PRO)</a>`:"—"}</td></tr>`;}).join("")}</tbody></table></div></div>`;
 }
 function analisar(rs,sim){
   const porQ={};

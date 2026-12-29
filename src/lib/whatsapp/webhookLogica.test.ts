@@ -589,3 +589,58 @@ describe("pedido vago: pergunta antes de mandar o PDF", () => {
     expect(respostaDaRecusa("Ana Lima", 0)).toContain("AgilizaProf");
   });
 });
+
+import {
+  pedeVideo,
+  respostaDosVideos,
+  respostaVideoSemPro,
+  videoDaChave,
+  videosDoPedido,
+} from "../../../supabase/functions/whatsapp-webhook/logica";
+
+describe("WhatsApp: vídeos com link que expira", () => {
+  const chaves = [
+    "4º ano/Matemática/Aulas no quadro/Frações – ler, escrever e comparar.mp4",
+    "4º ano/Matemática/matematica_4ano_fracoes.mp4",
+    "5º ano/Matemática/Aulas no quadro/Comparar frações.mp4",
+    "5º ano/Ciências/ciencias_5ano_caminho_agua.mp4",
+    "Apresentação/Cadernos e simulados AgilizaProf.mp4",
+  ];
+
+  it("reconhece o pedido de vídeo", () => {
+    expect(pedeVideo("me manda o vídeo de frações")).toBe(true);
+    expect(pedeVideo("tem documentário sobre a água?")).toBe(true);
+    expect(pedeVideo("quero a aula no quadro de frações")).toBe(true);
+    expect(pedeVideo("quero uma atividade de frações")).toBe(false);
+    expect(pedeVideo("o Bento faltou hoje")).toBe(false);
+  });
+
+  it("lê título, ano e disciplina do caminho", () => {
+    expect(videoDaChave(chaves[1])).toMatchObject({
+      titulo: "Fracoes",
+      ano: "4º ano",
+      disciplina: "Matemática",
+    });
+  });
+
+  it("acha pelo assunto, o ano citado vem primeiro, sem a apresentação", () => {
+    const r = videosDoPedido(chaves, "me manda o vídeo de frações do 5º ano");
+    expect(r[0].ano).toBe("5º ano");
+    expect(r).toHaveLength(3);
+    expect(videosDoPedido(chaves, "vídeo do caminho da água")[0].disciplina).toBe("Ciências");
+    expect(videosDoPedido(chaves, "vídeo dos cadernos")).toEqual([]);
+    expect(videosDoPedido(chaves, "manda um vídeo")).toEqual([]);
+  });
+
+  it("a resposta leva os links e diz por quantas horas valem", () => {
+    const t = respostaDosVideos(
+      [{ titulo: "Comparar frações", ano: "5º ano", url: "https://x/y" }],
+      24,
+      "Ana Souza",
+    );
+    expect(t).toContain("Comparar frações (5º ano)");
+    expect(t).toContain("https://x/y");
+    expect(t).toContain("24 horas");
+    expect(respostaVideoSemPro("Ana")).toContain("plano PRO");
+  });
+});

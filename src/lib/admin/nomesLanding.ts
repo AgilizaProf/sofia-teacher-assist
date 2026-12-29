@@ -9,6 +9,8 @@ const ORDEM_SECOES = [
   "dor",
   "video",
   "o-que-faz",
+  "material-pronto",
+  "whatsapp",
   "recursos",
   "sofia",
   "depoimentos",
@@ -29,6 +31,8 @@ const NOME_SECAO: Record<string, string> = {
   dor: "Domingo à noite",
   video: "Vídeo",
   "o-que-faz": "O que faz",
+  "material-pronto": "Material pronto",
+  whatsapp: "WhatsApp da Sofia",
   recursos: "Recursos",
   sofia: "A Sofia",
   depoimentos: "Depoimentos",
@@ -49,6 +53,8 @@ const NOME_SECAO: Record<string, string> = {
   "faixa-topo": "Faixa do topo",
   atalhos: "Atalhos",
   "aviso-cookies": "Aviso de cookies",
+  // A amostra grátis (o PDF e o documentário) fica dentro de "Material pronto".
+  amostra: "Amostra grátis",
 };
 
 const NOME_DESTINO: Record<string, string> = {
@@ -60,6 +66,7 @@ const NOME_DESTINO: Record<string, string> = {
   "whatsapp-canal": "WhatsApp: seguir o canal",
   "whatsapp-compartilhar": "WhatsApp: mandar para colega",
   "copiar-link": "Copiar o link",
+  "amostra-pdf": "Baixar a amostra (PDF)",
   "materia-uol": "Matéria no UOL",
   privacidade: "Privacidade",
   termos: "Termos",
@@ -72,12 +79,24 @@ const NOME_DESTINO: Record<string, string> = {
 const NOME_ANCORA: Record<string, string> = {
   "como-funciona": "Vídeo",
   "o-que-faz": "O que faz",
+  "material-pronto": "Material pronto",
   sofia: "A Sofia",
   depoimentos: "Depoimentos",
   gratis: "Quanto custa",
   "plano-pro": "Plano PRO",
   duvidas: "Dúvidas",
   inicio: "Topo",
+  amostra: "Amostra grátis",
+};
+
+/** Origens da visita que pedem explicação. As outras aparecem como vêm (instagram, google...). */
+const NOME_ORIGEM: Record<string, string> = {
+  direto: "Direto (digitou o endereço ou link sem etiqueta)",
+  "direto no app": "Direto no app (não passou pela página)",
+  colega: "Indicação de colega (botões de compartilhar)",
+  "facebook ou instagram": "Anúncio do Meta (Facebook ou Instagram)",
+  // A última página do PDF da amostra traz um QR code e links de volta para a página.
+  amostra_pdf: "PDF da amostra grátis (link ou QR code do PDF)",
 };
 
 /** Seções na ordem da página. As que o painel ainda não conhece vão para o fim. */
@@ -91,6 +110,41 @@ export function ordenarSecoes<T extends { secao: string }>(secoes: T[]): T[] {
 
 export const nomeSecao = (s: string | null): string => (s ? (NOME_SECAO[s] ?? s) : "—");
 
+export const nomeOrigem = (o: string): string => NOME_ORIGEM[o] ?? o;
+
 export const nomeDestino = (d: string): string =>
   NOME_DESTINO[d] ??
   (d.startsWith("ancora:") ? `Pular para: ${NOME_ANCORA[d.slice(7)] ?? d.slice(7)}` : d);
+
+/**
+ * O que o painel recebe sobre a amostra grátis, em visitas: quantas usaram a
+ * amostra (baixaram o PDF ou deram play no documentário), quantas baixaram o
+ * PDF, quantas das que usaram clicaram para criar conta, e até onde assistiram.
+ */
+export type AmostraDoPainel = {
+  usaram: number;
+  baixaram_pdf: number;
+  clicaram_cadastro: number;
+  video: { etapa: string; sessoes: number }[];
+};
+
+/** Linhas do quadro "Amostra grátis". Vazio quando ninguém usou a amostra no período. */
+export function linhasDaAmostra(a: AmostraDoPainel | undefined): { k: string; v: number }[] {
+  if (!a || a.usaram === 0) return [];
+  return [
+    { k: "Usaram a amostra (PDF ou documentário)", v: a.usaram },
+    { k: "Baixaram o PDF", v: a.baixaram_pdf },
+    ...a.video.map((v) => ({
+      k:
+        v.etapa === "play" ? "Deram play no documentário" : `Assistiram ${v.etapa} do documentário`,
+      v: v.sessoes,
+    })),
+  ];
+}
+
+/** Frase do quadro: das visitas que usaram a amostra, quantas clicaram para criar conta. */
+export function notaDaAmostra(a: AmostraDoPainel | undefined): string | null {
+  if (!a || a.usaram === 0) return null;
+  const parte = Math.round((a.clicaram_cadastro / a.usaram) * 100);
+  return `Das visitas que usaram a amostra, ${parte}% clicaram para criar conta (${a.clicaram_cadastro} de ${a.usaram}).`;
+}

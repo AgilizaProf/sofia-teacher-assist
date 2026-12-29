@@ -1,1 +1,1 @@
-publicar-22 abrir-video: diagnostico dos segredos do R2
+publicar-23 whatsapp-webhook e abrir-video: regra do PRO e videos com link curto que expira

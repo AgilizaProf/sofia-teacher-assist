@@ -44,10 +44,35 @@ import {
   respostaSoTexto,
   situacaoDoAluno,
   tipoDaMensagem,
+  pedeVideo,
+  videosDoPedido,
+  respostaDosVideos,
+  respostaVideoSemPro,
+  respostaVideoNaoAchei,
   type AtividadePronta,
   type MensagemRecebida,
 } from "./logica.ts";
 import { ATIVIDADES } from "./_gerado/atividades.ts";
+import {
+  listarChavesDeVideo,
+  videosConfigurados,
+} from "../_shared/videos-r2.ts";
+
+// Por quantas horas o link do vídeo mandado no WhatsApp abre. Dá para mudar
+// sem publicar código: segredo WHATSAPP_VIDEO_HORAS (1 a 168).
+const SITE_DOS_VIDEOS = "https://agilizaprof.app.br";
+
+/** Código curto e difícil de adivinhar para o link do vídeo (8 letras e números). */
+function codigoDoLink(): string {
+  const letras = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => letras[b % letras.length]).join("");
+}
+
+const HORAS_DO_LINK_DE_VIDEO = Math.min(
+  168,
+  Math.max(1, Math.round(Number(Deno.env.get("WHATSAPP_VIDEO_HORAS") ?? "") || 24)),
+);
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 const MODELO_AUDIO = "gemini-2.5-flash-lite";
@@ -118,22 +143,24 @@ async function professoraDoTelefone(
     : null;
 }
 
-// A mesma regra do app para abrir os cadernos (função abrir-ficha): admin
-// sempre; professora com plano Pro ativo a partir da data de liberação.
-const LIBERA_EM = new Date("2027-03-13T00:00:00-03:00").getTime();
-
+// A mesma regra do app para abrir os cadernos (src/lib/plano/acessoPro.ts,
+// função SQL tem_pro_pago e abrir-ficha): admin sempre; professora só com o
+// plano PRO pago (Mercado Pago ativo, ou cancelado dentro do período pago).
+// O período grátis, inclusive o PRO concedido, não abre.
 async function temPlanoAtivo(userId: string): Promise<boolean> {
   const { data: ehAdmin } = await admin.rpc("has_role", { _user_id: userId, _role: "admin" });
   if (ehAdmin === true) return true;
-  if (Date.now() < LIBERA_EM) return false;
   const { data } = await admin
     .from("subscriptions")
-    .select("current_period_end")
+    .select("plano, source, status, current_period_end")
     .eq("user_id", userId)
     .eq("plano", "pro")
-    .eq("status", "active");
+    .eq("source", "mercadopago");
+  const agora = Date.now();
   return (data ?? []).some(
-    (s) => !s.current_period_end || new Date(s.current_period_end).getTime() > Date.now(),
+    (s) =>
+      (s.status === "active" || s.status === "canceled") &&
+      (!s.current_period_end || new Date(s.current_period_end).getTime() > agora),
   );
 }
 
@@ -328,6 +355,57 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         `Não consegui mandar o PDF agora. A atividade "${titulo}" está te esperando no AgilizaProf.`,
       );
       return;
+    }
+  }
+
+  // Pedido de vídeo: manda o link para assistir, que expira em algumas horas.
+  if (pedeVideo(conteudo) && videosConfigurados()) {
+    const registrar = (extra: Record<string, unknown>) =>
+      admin.from("whatsapp_entradas").insert({
+        user_id: userId,
+        tipo: m.tipo,
+        texto: conteudo,
+        destino_sugerido: "planejamento",
+        status: "confirmado",
+        destino_final: "planejamento",
+        confirmado_em: new Date().toISOString(),
+        payload: { wa_id: m.id, origem: "whatsapp", pedido: "video", auto: true, ...extra },
+      });
+    if (!(await temPlanoAtivo(userId))) {
+      await registrar({ video: "sem_pro" });
+      await responder(m.numeroId, m.de, respostaVideoSemPro(nome, vez));
+      return;
+    }
+    try {
+      const achados = videosDoPedido(await listarChavesDeVideo(), conteudo, 3);
+      if (!achados.length) {
+        await registrar({ video: "nao_achou" });
+        await responder(m.numeroId, m.de, respostaVideoNaoAchei(nome, vez));
+        return;
+      }
+      // Link curto do app (agilizaprof.app.br/v/abc123), que para de abrir no prazo.
+      const expiraEm = new Date(Date.now() + HORAS_DO_LINK_DE_VIDEO * 3600 * 1000).toISOString();
+      const comLink = achados.map((v) => ({ ...v, codigo: codigoDoLink() }));
+      const { error: erroLink } = await admin.from("video_links").insert(
+        comLink.map((v) => ({ codigo: v.codigo, chave: v.chave, user_id: userId, expira_em: expiraEm })),
+      );
+      if (erroLink) throw erroLink;
+      await registrar({ video: "enviado", videos: achados.map((v) => v.chave) });
+      await responder(
+        m.numeroId,
+        m.de,
+        respostaDosVideos(
+          comLink.map((v) => ({ ...v, url: `${SITE_DOS_VIDEOS}/v/${v.codigo}` })),
+          HORAS_DO_LINK_DE_VIDEO,
+          nome,
+          vez,
+          primeira,
+        ),
+      );
+      return;
+    } catch (e) {
+      console.error("[whatsapp] vídeo:", e);
+      // Segue como um pedido comum: fica guardado para ela abrir no app.
     }
   }
 

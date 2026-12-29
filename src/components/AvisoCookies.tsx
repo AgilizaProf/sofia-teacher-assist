@@ -10,7 +10,9 @@ import { trackPageView } from "@/lib/tracking";
  *
  * Pergunta nas telas de entrada a quem ainda não escolheu. Enquanto a pessoa
  * não aceitar, o Pixel do Meta não é carregado (a trava fica em tracking.ts).
- * As respostas "Prefiro não" e "Tudo bem" têm o mesmo destaque, como pede a ANPD.
+ * As respostas "Prefiro não" e "Tudo bem" ficam lado a lado, do mesmo tamanho,
+ * com a mesma borda e a mesma letra. "Tudo bem" é verde (o verde da marca) e
+ * "Prefiro não" é branco.
  */
 
 const CAMPO_DE_TEXTO =
@@ -32,6 +34,8 @@ const ESTILO = `
 .agp-ck-b button{width:128px;min-height:44px;margin:0;padding:0 12px;box-sizing:border-box;background:#fff;color:#14161F;
   border:2px solid #14161F;border-radius:12px;box-shadow:none;font:inherit;font-weight:700;font-size:15.5px;line-height:1.2;cursor:pointer}
 .agp-ck-b button:hover{background:#EDF0F5}
+.agp-ck-b button.agp-ck-sim{background:#0B7A55;color:#fff}
+.agp-ck-b button.agp-ck-sim:hover{background:#096647}
 .agp-ck a:focus-visible,.agp-ck-b button:focus-visible{outline:3px solid #3D8BFD;outline-offset:2px}
 html.agp-ck-aberto body{padding-bottom:var(--agp-ck-h,0px)}
 @media (max-width:640px){
@@ -164,7 +168,7 @@ export function AvisoCookies() {
           <button type="button" onClick={() => escolher(false)}>
             Prefiro não
           </button>
-          <button type="button" onClick={() => escolher(true)}>
+          <button type="button" className="agp-ck-sim" onClick={() => escolher(true)}>
             Tudo bem
           </button>
         </div>

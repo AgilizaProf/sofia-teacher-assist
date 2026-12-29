@@ -11,6 +11,10 @@
 //       Qualquer conta logada: quem não é PRO vê os títulos com cadeado.
 //   { acao: "abrir", chave }    -> { ok, url }
 //       Só PRO pago e admin. O link expira em 1 hora.
+//   { acao: "curto", codigo }   -> { ok, url, chave }
+//       Link curto mandado pelo WhatsApp (agilizaprof.app.br/v/<codigo>). Não
+//       pede login: o código é a chave, e para de valer no prazo gravado em
+//       public.video_links (o WhatsApp só manda para quem é PRO).
 //
 // Segredos (Supabase > Edge Functions > Secrets):
 //   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
@@ -108,27 +112,51 @@ async function listar(): Promise<Array<{ chave: string; tamanho: number }>> {
   return videos;
 }
 
-async function linkTemporario(chave: string): Promise<string> {
+async function linkTemporario(chave: string, segundos = VALIDADE_S): Promise<string> {
   const caminho = chave.split("/").map(encodeURIComponent).join("/");
   const url = new URL(`${BASE}/${caminho}`);
-  url.searchParams.set("X-Amz-Expires", String(VALIDADE_S));
+  url.searchParams.set("X-Amz-Expires", String(Math.max(60, Math.min(7 * 24 * 3600, Math.round(segundos)))));
   const assinado = await r2!.sign(url.toString(), { method: "GET", aws: { signQuery: true } });
   return assinado.url;
+}
+
+const EXPIROU = "Esse link expirou. Peça de novo à Sofia no WhatsApp ou assista no app, em Vídeos.";
+
+async function abrirLinkCurto(codigo: unknown): Promise<Response> {
+  if (typeof codigo !== "string" || !/^[A-Za-z0-9]{6,16}$/.test(codigo)) return erro(404, EXPIROU);
+  if (!r2) return erro(503, "Os vídeos ainda estão sendo preparados.");
+  try {
+    const { data } = await admin
+      .from("video_links")
+      .select("chave, expira_em")
+      .eq("codigo", codigo)
+      .maybeSingle();
+    const restam = data ? new Date(data.expira_em).getTime() - Date.now() : 0;
+    if (!data || restam <= 0) return erro(410, EXPIROU);
+    // O link do R2 vale o tempo que falta mais 1 hora (para terminar o vídeo), até 3 horas.
+    const url = await linkTemporario(data.chave, Math.min(restam / 1000 + VALIDADE_S, 3 * VALIDADE_S));
+    return json(200, { ok: true, url, chave: data.chave });
+  } catch (e) {
+    console.error("[abrir-video] curto", e);
+    return erro(500, "Não consegui abrir o vídeo agora.");
+  }
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return erro(405, "Pedido inválido.");
 
-  const userId = await userIdFromAuthHeader(req.headers.get("Authorization"));
-  if (!userId) return erro(401, "Sua sessão expirou. Entre de novo para ver os vídeos.");
-
-  let corpo: { acao?: unknown; chave?: unknown };
+  let corpo: { acao?: unknown; chave?: unknown; codigo?: unknown };
   try {
     corpo = await req.json();
   } catch {
     return erro(400, "Pedido inválido.");
   }
+
+  if (corpo.acao === "curto") return abrirLinkCurto(corpo.codigo);
+
+  const userId = await userIdFromAuthHeader(req.headers.get("Authorization"));
+  if (!userId) return erro(401, "Sua sessão expirou. Entre de novo para ver os vídeos.");
 
   if (!r2) {
     // Diz só o tamanho de cada segredo (nunca o valor), para achar o que veio errado.

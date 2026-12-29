@@ -78,6 +78,19 @@ async function preparar(
   return anotado;
 }
 
+/** Contraste entre duas cores "rgb(r, g, b)", como o WCAG calcula (de 1 a 21). */
+function contraste(cor1: string, cor2: string): number {
+  const luz = (cor: string) => {
+    const [r, g, b] = (cor.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((texto) => {
+      const v = Number(texto) / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const a = luz(cor1);
+  const b = luz(cor2);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
 const aviso = (page: Page) => page.getByRole("region", { name: "Aviso de cookies" });
 const guardado = (page: Page) => page.evaluate(() => localStorage.getItem("agp_cookies"));
 /** O que o app pediu ao Pixel, na ordem. null = o Pixel não existe na página. */
@@ -212,30 +225,44 @@ test.describe("Aviso de cookies — quem ainda não escolheu", () => {
     expect(await guardado(page)).toBeNull();
   });
 
-  test("Prefiro não e Tudo bem têm o mesmo destaque; Saiba mais abre a política em outra aba", async ({
+  test("Tudo bem é verde e Prefiro não é branco, do mesmo tamanho; Saiba mais abre a política em outra aba", async ({
     page,
     context,
   }) => {
     await preparar(context);
     await abrir(page, CADASTRO);
+    const botao = (nome: string) => aviso(page).getByRole("button", { name: nome, exact: true });
     const aparencia = (nome: string) =>
-      aviso(page)
-        .getByRole("button", { name: nome, exact: true })
-        .evaluate((b) => {
-          const c = getComputedStyle(b);
-          const r = b.getBoundingClientRect();
-          return {
+      botao(nome).evaluate((b) => {
+        const c = getComputedStyle(b);
+        const r = b.getBoundingClientRect();
+        return {
+          forma: {
             largura: Math.round(r.width),
             altura: Math.round(r.height),
-            fundo: c.backgroundColor,
-            cor: c.color,
             borda: c.border,
+            canto: c.borderRadius,
             letra: `${c.fontWeight} ${c.fontSize}`,
-          };
-        });
+          },
+          cores: { fundo: c.backgroundColor, letra: c.color },
+        };
+      });
     const recusar = await aparencia("Prefiro não");
-    expect(await aparencia("Tudo bem")).toEqual(recusar);
-    expect(recusar.altura).toBeGreaterThanOrEqual(44);
+    const aceitar = await aparencia("Tudo bem");
+    // Os dois têm a mesma forma: mesmo tamanho, mesma borda e mesma letra.
+    expect(aceitar.forma).toEqual(recusar.forma);
+    expect(recusar.forma.altura).toBeGreaterThanOrEqual(44);
+    // "Tudo bem" é verde (o verde da marca), com letra branca. "Prefiro não" continua branco.
+    expect(aceitar.cores).toEqual({ fundo: "rgb(11, 122, 85)", letra: "rgb(255, 255, 255)" });
+    expect(recusar.cores).toEqual({ fundo: "rgb(255, 255, 255)", letra: "rgb(20, 22, 31)" });
+    // A letra dos dois é legível: contraste de 4,5 para 1 ou mais.
+    expect(contraste(aceitar.cores.letra, aceitar.cores.fundo)).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(recusar.cores.letra, recusar.cores.fundo)).toBeGreaterThanOrEqual(4.5);
+    // Com o mouse em cima, "Tudo bem" escurece e a letra continua legível.
+    await botao("Tudo bem").hover();
+    const comMouse = (await aparencia("Tudo bem")).cores;
+    expect(comMouse).toEqual({ fundo: "rgb(9, 102, 71)", letra: "rgb(255, 255, 255)" });
+    expect(contraste(comMouse.letra, comMouse.fundo)).toBeGreaterThanOrEqual(4.5);
     const saibaMais = aviso(page).getByRole("link", { name: "Saiba mais" });
     await expect(saibaMais).toHaveAttribute("href", "/privacidade#cookies");
     await expect(saibaMais).toHaveAttribute("target", "_blank");
@@ -461,6 +488,11 @@ test.describe("Aviso de cookies — mudar de ideia", () => {
     await expect(page.locator("#cookies")).toBeInViewport();
     await expect(page.locator("#cookies")).toContainText("Cookies");
     await expect(page.getByRole("button", { name: "Preferências de cookies" })).toBeVisible();
+    // A lista do que é avisado ao Meta acompanha o que a página de vendas manda:
+    // metade de um vídeo (o de apresentação ou o da amostra) e a amostra baixada.
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "Cookies de anúncio (Pixel do Meta)" }),
+    ).toContainText("assistiu a um vídeo, baixou a amostra grátis, clicou para criar conta");
   });
 
   test("na própria política, Saiba mais leva ao item dos cookies sem abrir outra aba", async ({

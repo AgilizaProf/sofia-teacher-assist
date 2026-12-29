@@ -952,3 +952,133 @@ export function respostaSoTexto(nomeCompleto: string | null | undefined, vez = 0
     1,
   );
 }
+
+// ---------------------------------------------------------------------------
+// Vídeos pelo WhatsApp: a professora pede ("me manda o vídeo de frações") e
+// recebe um link para assistir que expira em algumas horas. O arquivo não vai
+// para o celular: depois do prazo o link para de abrir. Só para o PRO pago.
+// A leitura do caminho no R2 segue src/lib/videos/catalogo.ts (lerChave).
+
+const PEDE_VIDEO = /\b(videos?|documentarios?|videoaulas?|video aulas?|aulas? no quadro)\b/;
+
+/** A mensagem pede vídeo? ("tem vídeo de frações?", "me manda o documentário do ciclo da água") */
+export function pedeVideo(texto: string): boolean {
+  return PEDE_VIDEO.test(semAcento(texto));
+}
+
+export type VideoDoWhatsapp = { chave: string; titulo: string; ano: string; disciplina: string };
+
+function tituloDoArquivo(arquivo: string): string {
+  const t = arquivo
+    .replace(/\.[a-z0-9]+$/i, "")
+    .replace(/^[a-z]+_\d{1,2}ano_/i, "")
+    .replace(/^\s*\d{1,3}\s*[-.–)_]\s*/, "")
+    .replace(/_+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** "4º ano/Matemática/Aulas no quadro/Frações.mp4" -> título, ano e disciplina. */
+export function videoDaChave(chave: string): VideoDoWhatsapp {
+  const partes = chave.split("/").filter(Boolean);
+  const arquivo = partes[partes.length - 1] ?? chave;
+  const pastas = partes.slice(0, -1);
+  const iAno = pastas.findIndex((p) => /\bano\b|infantil/i.test(p));
+  const ano = iAno >= 0 ? pastas[iAno] : (pastas[0] ?? "");
+  const resto = pastas.filter((_, i) => i !== (iAno >= 0 ? iAno : 0));
+  const disciplina = resto.find((p) => !/document|aula|quadro|lousa|v[ií]deos?$/i.test(p)) ?? "";
+  return {
+    chave,
+    titulo: tituloDoArquivo(arquivo),
+    ano: ano.trim(),
+    disciplina: disciplina.trim(),
+  };
+}
+
+const VAZIAS_VIDEO = new Set(
+  (
+    "a o as os um uma uns umas de da do das dos e em no na nos nas para pra por com sem sobre que " +
+    "quero queria preciso gostaria faz faca fazer me manda mande envia envie mandar enviar tem " +
+    "minha meu turma alunos aluno aula aulas quadro video videos videoaula documentario documentarios " +
+    "sofia ola oi bom dia tarde noite ano anos serie como qual quais ser sua seu mais algum alguma voce " +
+    "pode poderia link assistir passar"
+  ).split(" "),
+);
+
+function palavrasDoVideo(texto: string): string[] {
+  return [
+    ...new Set(
+      semAcento(texto)
+        .split(/[^a-z0-9]+/)
+        .filter((p) => p.length > 2 && !VAZIAS_VIDEO.has(p) && !/^\d+$/.test(p))
+        .map((p) => (p.length > 4 ? p.replace(/(oes|aes|ais|eis|es|s)$/, "") : p)),
+    ),
+  ];
+}
+
+/**
+ * Os vídeos que combinam com o pedido (pelo assunto no título), os melhores
+ * primeiro. O ano citado ("do 4º ano") desempata. O vídeo de apresentação
+ * do app fica de fora.
+ */
+export function videosDoPedido(chaves: string[], texto: string, max = 3): VideoDoWhatsapp[] {
+  const ps = palavrasDoVideo(texto);
+  if (!ps.length) return [];
+  const n = /\b([1-5])\s*[ºo°]?\s*ano\b/.exec(semAcento(texto))?.[1] ?? null;
+  const achados: Array<{ v: VideoDoWhatsapp; nota: number }> = [];
+  for (const chave of chaves) {
+    if (/^apresenta/i.test(chave)) continue;
+    const v = videoDaChave(chave);
+    const tit = palavrasDoVideo(v.titulo);
+    let nota = 0;
+    for (const p of ps)
+      if (tit.some((t) => t === p || (p.length >= 5 && (t.startsWith(p) || p.startsWith(t)))))
+        nota += 3;
+    if (!nota) continue;
+    if (n && v.ano.startsWith(n)) nota += 2;
+    achados.push({ v, nota });
+  }
+  return achados
+    .sort((a, b) => b.nota - a.nota || a.v.titulo.localeCompare(b.v.titulo, "pt-BR"))
+    .slice(0, max)
+    .map((x) => x.v);
+}
+
+/** Resposta com os links (que expiram em `horas`). */
+export function respostaDosVideos(
+  videos: Array<{ titulo: string; ano: string; url: string }>,
+  horas: number,
+  nome?: string | null,
+  vez = 0,
+  primeiraDoDia = true,
+): string {
+  const ok = saudacao(nome, vez);
+  const abre =
+    videos.length === 1
+      ? [
+          "Aqui está o vídeo:",
+          "Separei o vídeo para você:",
+          "Segue o vídeo:",
+          "Prontinho, aqui vai o vídeo:",
+        ][forma(vez)]
+      : [
+          "Aqui estão os vídeos:",
+          "Separei estes vídeos para você:",
+          "Seguem os vídeos:",
+          "Prontinho, aqui vão os vídeos:",
+        ][forma(vez)];
+  const lista = videos.map((v) => `▶️ ${v.titulo} (${v.ano})\n${v.url}`).join("\n\n");
+  const prazo = `O link funciona por ${horas} ${horas === 1 ? "hora" : "horas"}. Depois disso, é só me pedir de novo ou assistir no app, em Vídeos.`;
+  return `${ok}${abre}\n\n${lista}\n\n${prazo}${fecho(vez, primeiraDoDia)}`;
+}
+
+/** Pediu vídeo, mas não tem o PRO pago. */
+export function respostaVideoSemPro(nome?: string | null, vez = 0): string {
+  return `${saudacao(nome, vez)}Os vídeos (documentários e aulas no quadro) fazem parte do plano PRO. Quando você assinar, é só me pedir aqui que eu mando o link para assistir. Para assinar, abra o AgilizaProf e toque em "Assine o PRO", na página inicial.`;
+}
+
+/** Pediu vídeo, mas nenhum título combina. */
+export function respostaVideoNaoAchei(nome?: string | null, vez = 0): string {
+  return `${saudacao(nome, vez)}Não achei um vídeo sobre esse assunto. Me diga o tema com outras palavras (por exemplo: "vídeo de frações" ou "vídeo do ciclo da água") ou veja todos no app, em Vídeos, por ano e disciplina.`;
+}

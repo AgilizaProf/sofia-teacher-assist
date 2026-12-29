@@ -60,6 +60,7 @@ import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as InclusaoPeiRouteImport } from './routes/inclusao.pei'
 import { Route as PlanejamentoAtividadeRouteImport } from './routes/planejamento.atividade'
 import { Route as PlanejamentoEiRouteImport } from './routes/planejamento.ei'
+import { Route as VCodigoRouteImport } from './routes/v.$codigo'
 import { Route as ApiSofiaChatRouteImport } from './routes/api/sofia.chat'
 import { Route as ApiSofiaSuggestionsRouteImport } from './routes/api/sofia.suggestions'
 import { Route as ApiPublicWebhooksMercadopagoRouteImport } from './routes/api/public/webhooks/mercadopago'
@@ -322,6 +323,11 @@ const PlanejamentoEiRoute = PlanejamentoEiRouteImport.update({
   path: '/ei',
   getParentRoute: () => PlanejamentoRoute,
 } as any)
+const VCodigoRoute = VCodigoRouteImport.update({
+  id: '/v/$codigo',
+  path: '/v/$codigo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSofiaChatRoute = ApiSofiaChatRouteImport.update({
   id: '/api/sofia/chat',
   path: '/api/sofia/chat',
@@ -396,6 +402,7 @@ export interface FileRoutesByFullPath {
   '/inclusao/pei': typeof InclusaoPeiRoute
   '/planejamento/atividade': typeof PlanejamentoAtividadeRoute
   '/planejamento/ei': typeof PlanejamentoEiRoute
+  '/v/$codigo': typeof VCodigoRoute
   '/admin/': typeof AdminIndexRoute
   '/api/sofia/chat': typeof ApiSofiaChatRoute
   '/api/sofia/suggestions': typeof ApiSofiaSuggestionsRoute
@@ -452,6 +459,7 @@ export interface FileRoutesByTo {
   '/inclusao/pei': typeof InclusaoPeiRoute
   '/planejamento/atividade': typeof PlanejamentoAtividadeRoute
   '/planejamento/ei': typeof PlanejamentoEiRoute
+  '/v/$codigo': typeof VCodigoRoute
   '/admin': typeof AdminIndexRoute
   '/api/sofia/chat': typeof ApiSofiaChatRoute
   '/api/sofia/suggestions': typeof ApiSofiaSuggestionsRoute
@@ -510,6 +518,7 @@ export interface FileRoutesById {
   '/inclusao/pei': typeof InclusaoPeiRoute
   '/planejamento/atividade': typeof PlanejamentoAtividadeRoute
   '/planejamento/ei': typeof PlanejamentoEiRoute
+  '/v/$codigo': typeof VCodigoRoute
   '/admin/': typeof AdminIndexRoute
   '/api/sofia/chat': typeof ApiSofiaChatRoute
   '/api/sofia/suggestions': typeof ApiSofiaSuggestionsRoute
@@ -569,6 +578,7 @@ export interface FileRouteTypes {
     | '/inclusao/pei'
     | '/planejamento/atividade'
     | '/planejamento/ei'
+    | '/v/$codigo'
     | '/admin/'
     | '/api/sofia/chat'
     | '/api/sofia/suggestions'
@@ -625,6 +635,7 @@ export interface FileRouteTypes {
     | '/inclusao/pei'
     | '/planejamento/atividade'
     | '/planejamento/ei'
+    | '/v/$codigo'
     | '/admin'
     | '/api/sofia/chat'
     | '/api/sofia/suggestions'
@@ -682,6 +693,7 @@ export interface FileRouteTypes {
     | '/inclusao/pei'
     | '/planejamento/atividade'
     | '/planejamento/ei'
+    | '/v/$codigo'
     | '/admin/'
     | '/api/sofia/chat'
     | '/api/sofia/suggestions'
@@ -720,6 +732,7 @@ export interface RootRouteChildren {
   SimuladosRoute: typeof SimuladosRoute
   TermosRoute: typeof TermosRoute
   VideosRoute: typeof VideosRoute
+  VCodigoRoute: typeof VCodigoRoute
   ApiSofiaChatRoute: typeof ApiSofiaChatRoute
   ApiSofiaSuggestionsRoute: typeof ApiSofiaSuggestionsRoute
   ApiPublicWebhooksMercadopagoRoute: typeof ApiPublicWebhooksMercadopagoRoute
@@ -1085,6 +1098,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlanejamentoEiRouteImport
       parentRoute: typeof PlanejamentoRoute
     }
+    '/v/$codigo': {
+      id: '/v/$codigo'
+      path: '/v/$codigo'
+      fullPath: '/v/$codigo'
+      preLoaderRoute: typeof VCodigoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/sofia/chat': {
       id: '/api/sofia/chat'
       path: '/api/sofia/chat'
@@ -1225,6 +1245,7 @@ const rootRouteChildren: RootRouteChildren = {
   SimuladosRoute: SimuladosRoute,
   TermosRoute: TermosRoute,
   VideosRoute: VideosRoute,
+  VCodigoRoute: VCodigoRoute,
   ApiSofiaChatRoute: ApiSofiaChatRoute,
   ApiSofiaSuggestionsRoute: ApiSofiaSuggestionsRoute,
   ApiPublicWebhooksMercadopagoRoute: ApiPublicWebhooksMercadopagoRoute,
