@@ -20,12 +20,8 @@ import { useAuthGuard } from "@/hooks/useAuthGuard";
 import { useRealtimeSync } from "@/hooks/useRealtimeSync";
 import { installServerFnAuthFetch } from "@/integrations/supabase/server-fn-fetch";
 import { installGetUserCache } from "@/lib/supabase/cacheGetUser";
-import {
-  installPlatformTelemetry,
-  trackPageVisit,
-  trackEvent as trackInterno,
-} from "@/lib/admin/track";
-import { ligarRegistroDeUso } from "@/lib/admin/registroDeUso";
+import { installPlatformTelemetry, trackPageVisit } from "@/lib/admin/track";
+import { anotarClique, ligarRegistroDeUso } from "@/lib/admin/registroDeUso";
 import { supabase } from "@/integrations/supabase/client";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { syncOnboardingFlagIfPending } from "@/lib/onboarding";
@@ -194,39 +190,15 @@ function RouteTracker() {
   return null;
 }
 
-/** Troca ids (uuid, números longos, prefixo db:) por ":id" antes de gravar. */
-function rotaSemIds(pathname: string): string {
-  return pathname
-    .split("/")
-    .map((seg) =>
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seg) ||
-      /^\d{4,}$/.test(seg) ||
-      /^db:/i.test(seg)
-        ? ":id"
-        : seg,
-    )
-    .join("/");
-}
-
 /**
- * Cliques: telemetria INTERNA (Supabase), nunca Meta. Só elementos marcados
- * com `data-track="nome-fixo"`; nada de texto do botão, aria-label ou href.
+ * Cliques: registro INTERNO (Supabase), nunca Meta. Só elementos marcados com
+ * `data-track` (um nome fixo); nada de texto do botão, aria-label ou href.
  */
 function GlobalClickTracker() {
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const handler = (ev: MouseEvent) => {
-      const target = ev.target as HTMLElement | null;
-      const el = target?.closest?.("[data-track]") as HTMLElement | null;
-      if (!el) return;
-      const nome = (el.getAttribute("data-track") || "").trim();
-      if (!/^[a-z0-9_.-]{1,60}$/i.test(nome)) return;
-      void trackInterno("click", {
-        data_track: nome,
-        tag: el.tagName.toLowerCase(),
-        rota: rotaSemIds(window.location.pathname),
-      });
-    };
+    // Mapa de uso: o toque em botão com nome (`data-track`). Só o nome é anotado.
+    const handler = (ev: MouseEvent) => anotarClique(ev.target as Element | null);
     document.addEventListener("click", handler, true);
     return () => document.removeEventListener("click", handler, true);
   }, []);

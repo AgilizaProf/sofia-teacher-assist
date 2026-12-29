@@ -121,6 +121,7 @@ export function CreditosGateProvider({ children }: { children: ReactNode }) {
             </button>
             <Link
               to="/configuracoes"
+              data-track="planos.ver"
               onClick={() => setState((s) => ({ ...s, open: false }))}
               style={{
                 padding: "8px 14px",

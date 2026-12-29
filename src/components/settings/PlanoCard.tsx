@@ -267,6 +267,7 @@ function PlanoBody({
             href={data.checkout_mensal}
             target="_blank"
             rel="noopener noreferrer"
+            data-track="planos.assinar.mensal"
             onClick={() =>
               trackEvent("click_fazer_plano", {
                 location: "plan_page",
@@ -285,6 +286,7 @@ function PlanoBody({
             href={data.checkout_anual}
             target="_blank"
             rel="noopener noreferrer"
+            data-track="planos.assinar.anual"
             onClick={() =>
               trackEvent("click_fazer_plano", {
                 location: "plan_page",

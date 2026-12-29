@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { anotarSaida } from "@/lib/admin/registroDeUso";
 import {
   carregarCatalogo,
   fichasDasAtividades,
@@ -104,6 +105,7 @@ export function AtividadesProntasChat({ pedido, onCriarDoZero, onFechar }: Props
       await imprimirVariasFichas(fichas, (n, total) =>
         setProgresso(`Preparando ${n} de ${total}…`),
       );
+      anotarSaida("pdf", "ficha_de_caderno");
       toast.success("As fichas abriram juntas numa aba nova. Use o botão de imprimir do PDF.");
     } catch {
       toast.error("Não consegui juntar as fichas agora. Tente de novo em instantes.");

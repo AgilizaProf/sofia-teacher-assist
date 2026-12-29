@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 // Os 1000 cartões de leitura, por nível, para ver e imprimir.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { anotarSaida } from "@/lib/admin/registroDeUso";
 import { QTD_POR_NIVEL, cartaoPorId, cartoesDoNivel } from "@/lib/alfabetizacao/cartoes";
 import { htmlCartoes, imprimirHtml } from "@/lib/alfabetizacao/imprimir";
 import { normalizar } from "@/lib/alfabetizacao/analise";
@@ -42,8 +43,8 @@ export function CartoesLeitura() {
   function imprimir(ids: string[]) {
     const cs = ids.map((i) => cartaoPorId(i)).filter((c): c is Cartao => !!c);
     if (!cs.length) return;
-    if (!imprimirHtml(htmlCartoes(cs)))
-      toast.error("O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.");
+    if (imprimirHtml(htmlCartoes(cs))) anotarSaida("impressao", "cartoes_de_leitura");
+    else toast.error("O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.");
   }
 
   return (
