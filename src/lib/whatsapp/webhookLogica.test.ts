@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { quebrarLinhas, textoParaPdf } from "../../../supabase/functions/_shared/texto-pdf";
 import {
   pedeParecer,
-  registrosUnicos,
   respostaParecerPoucosRegistros,
+  legendaDoParecer,
   MINIMO_DE_REGISTROS,
   alunoCitado,
   assinaturaConfere,
@@ -660,14 +660,10 @@ describe("parecer pelo WhatsApp", () => {
     expect(pedeParecer("O João fez a atividade de frações")).toBe(false);
   });
 
-  it("tira registros repetidos e vazios", () => {
-    const r = registrosUnicos([
-      { when: "2026-12-01", cat: "ped", body: "Leu sozinho a primeira frase." },
-      { when: "2026-12-02", cat: "ped", body: "leu sozinho a primeira  frase." },
-      { when: "2026-12-03", cat: "ped", body: " " },
-      { when: "2026-12-04", cat: "com", body: "Ajudou um colega." },
-    ]);
-    expect(r.map((x) => x.body)).toEqual(["Ajudou um colega.", "leu sozinho a primeira frase."]);
+  it("a legenda do PDF diz que o parecer ficou em Pareceres", () => {
+    expect(legendaDoParecer("João Silva", 6, 16)).toContain("ficou guardado em Pareceres");
+    expect(legendaDoParecer("João Silva", 6, 16, false)).not.toContain("Pareceres");
+    expect(legendaDoParecer("João Silva", 6, 16)).toContain("Usou 16 créditos");
   });
 
   it("com poucos registros, pede mais informações e não promete o parecer", () => {

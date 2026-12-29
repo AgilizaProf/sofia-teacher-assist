@@ -1084,11 +1084,11 @@ export function respostaVideoNaoAchei(nome?: string | null, vez = 0): string {
 }
 
 // ── Parecer pelo WhatsApp ──────────────────────────────────────────────────
-// "Sofia, manda o parecer do João": junta o que a professora registrou sobre o
-// aluno (anotações do WhatsApp, registros da ficha e Diário de bordo), gera o
-// parecer com a mesma função e a mesma cobrança do app e manda em PDF. Com
-// menos de MINIMO_DE_REGISTROS, não gera: pede mais informações (para a Sofia
-// não inventar).
+// "Sofia, manda o parecer do João": o app faz o parecer (a mesma montagem da
+// tela de Pareceres, com os mesmos dados, a mesma função e a mesma cobrança),
+// guarda em Pareceres e o WhatsApp entrega o PDF no modelo do app. Com menos
+// de MINIMO_DE_REGISTROS informações escritas sobre o aluno, não gera: pede
+// mais informações (para a Sofia não inventar).
 
 export const MINIMO_DE_REGISTROS = 5;
 
@@ -1099,22 +1099,6 @@ export function pedeParecer(texto: string): boolean {
   return /\b(mand[ae]r?|me (envia|envie|manda)|envi[ae]r?|ger[ae]r?|faz|faca|fazer|quero|queria|preciso|pode|poderia|prepar[ae]r?|pdf)\b/.test(
     t,
   );
-}
-
-export type RegistroDoAluno = { when: string; cat: string; body: string };
-
-/** Tira repetidos (mesmo texto) e vazios; mais recentes primeiro. */
-export function registrosUnicos(lista: RegistroDoAluno[]): RegistroDoAluno[] {
-  const vistos = new Set<string>();
-  const saida: RegistroDoAluno[] = [];
-  for (const r of [...lista].sort((a, b) => (b.when || "").localeCompare(a.when || ""))) {
-    const corpo = (r.body || "").replace(/\s+/g, " ").trim();
-    const chave = semAcento(corpo);
-    if (chave.length < 3 || vistos.has(chave)) continue;
-    vistos.add(chave);
-    saida.push({ ...r, body: corpo });
-  }
-  return saida;
 }
 
 const doAluno = (nome: string) => primeiroNome(nome) || nome;
@@ -1154,8 +1138,13 @@ export function respostaParecerPreparando(
 }
 
 /** Legenda do PDF. */
-export function legendaDoParecer(alunoNome: string, quantos: number, custo: number): string {
-  return `Parecer de ${alunoNome}, feito com ${quantos} ${quantos === 1 ? "informação registrada" : "informações registradas"}. Usou ${custo} créditos, como no app. Revise antes de entregar à família.`;
+export function legendaDoParecer(
+  alunoNome: string,
+  quantos: number,
+  custo: number,
+  guardado = true,
+): string {
+  return `Parecer de ${alunoNome}, feito com ${quantos} ${quantos === 1 ? "informação registrada" : "informações registradas"}. Usou ${custo} créditos, como no app.${guardado ? " Ele também ficou guardado em Pareceres, no app, para você revisar e editar." : ""} Revise antes de entregar à família.`;
 }
 
 export function respostaParecerSemCredito(nome?: string | null, vez = 0): string {

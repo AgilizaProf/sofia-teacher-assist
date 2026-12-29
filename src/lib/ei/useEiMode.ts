@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { eiDoPerfil } from "./eiDoPerfil";
 
 let cached: boolean | null = null;
 let pending: Promise<boolean> | null = null;
@@ -13,10 +14,7 @@ async function fetchEi(): Promise<boolean> {
     .select("etapa_ensino,nivel_ensino")
     .eq("user_id", u.user.id)
     .maybeSingle();
-  const isEi =
-    data?.etapa_ensino === "ed_infantil" ||
-    (data?.nivel_ensino || "").toLowerCase().includes("infantil");
-  return isEi;
+  return eiDoPerfil(data);
 }
 
 export function refreshEiMode() {
@@ -28,10 +26,12 @@ export function refreshEiMode() {
 function ensureEi(): Promise<boolean> {
   if (cached !== null) return Promise.resolve(cached);
   if (!pending) {
-    pending = fetchEi().then((v) => {
-      cached = v;
-      return v;
-    }).catch(() => false);
+    pending = fetchEi()
+      .then((v) => {
+        cached = v;
+        return v;
+      })
+      .catch(() => false);
   }
   return pending;
 }
@@ -44,10 +44,17 @@ export function useEiMode(): boolean {
   const [isEi, setIsEi] = useState<boolean>(cached ?? false);
   useEffect(() => {
     let alive = true;
-    ensureEi().then((v) => { if (alive) setIsEi(v); });
-    const fn = (v: boolean) => { if (alive) setIsEi(v); };
+    ensureEi().then((v) => {
+      if (alive) setIsEi(v);
+    });
+    const fn = (v: boolean) => {
+      if (alive) setIsEi(v);
+    };
     listeners.add(fn);
-    return () => { alive = false; listeners.delete(fn); };
+    return () => {
+      alive = false;
+      listeners.delete(fn);
+    };
   }, []);
   return isEi;
 }

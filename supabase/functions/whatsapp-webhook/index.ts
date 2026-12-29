@@ -50,7 +50,6 @@ import {
   respostaVideoSemPro,
   respostaVideoNaoAchei,
   pedeParecer,
-  registrosUnicos,
   MINIMO_DE_REGISTROS,
   respostaParecerSemAluno,
   respostaParecerQualAluno,
@@ -59,13 +58,24 @@ import {
   respostaParecerSemCredito,
   respostaParecerFalhou,
   legendaDoParecer,
-  type RegistroDoAluno,
   type AtividadePronta,
   type MensagemRecebida,
 } from "./logica.ts";
 import { ATIVIDADES } from "./_gerado/atividades.ts";
 import { CUSTOS } from "../_shared/cobranca.ts";
 import { pdfDoParecer, type ParecerEstruturado } from "../_shared/parecer-pdf.ts";
+// A montagem do parecer da tela de Pareceres (mesmo código do app).
+import {
+  CHAVES_DO_PARECER,
+  dadosDoParecerGuardados,
+  historicoComParecer,
+  identificacaoParaImprimir,
+  informacoesDoAluno,
+  montarPedidoDoParecer,
+  parecerParaGuardar,
+  parecerTemConteudo,
+  pcdDoAluno,
+} from "../_shared/_gerado/pedido-parecer.js";
 import { listarChavesDeVideo, videosConfigurados } from "../_shared/videos-r2.ts";
 
 // Por quantas horas o link do vídeo mandado no WhatsApp abre. Dá para mudar
@@ -308,70 +318,76 @@ async function enviarDocumento(
   return r.ok;
 }
 
+const FUSO = "America/Sao_Paulo";
+
 /**
- * Tudo o que a professora registrou sobre o aluno e que o app usa no parecer:
- * anotações do WhatsApp já guardadas, registros da ficha (Inclusão) e entradas
- * do Diário de bordo marcadas com o aluno.
+ * Os dados que a tela de Pareceres usa, lidos da conta da professora: as
+ * mesmas tabelas e chaves do app (sem nada a mais e nada a menos).
  */
-async function registrosDoAluno(userId: string, alunoId: string): Promise<RegistroDoAluno[]> {
-  const lista: RegistroDoAluno[] = [];
-  const { data: anotacoes } = await admin
-    .from("whatsapp_entradas")
-    .select("texto, recebido_em, payload")
-    .eq("user_id", userId)
-    .eq("aluno_id", alunoId)
-    .eq("status", "confirmado")
-    .limit(200);
-  for (const a of anotacoes ?? []) {
-    if ((a.payload as { pedido?: string } | null)?.pedido) continue;
-    lista.push({
-      when: String(a.recebido_em ?? "").slice(0, 10),
-      cat: "ped",
-      body: String(a.texto ?? ""),
-    });
+async function dadosDoParecer(userId: string) {
+  const [snaps, alunos, turmas, curriculos, peiPdi, entradas, perfil] = await Promise.all([
+    admin
+      .from("app_snapshots")
+      .select("key, data")
+      .eq("user_id", userId)
+      .in("key", [...CHAVES_DO_PARECER]),
+    admin
+      .from("alunos_inclusao")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1000),
+    admin
+      .from("turmas")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: true })
+      .limit(500),
+    admin
+      .from("user_curriculo_municipal")
+      .select("*")
+      .eq("user_id", userId)
+      .order("ordem", { ascending: true }),
+    admin
+      .from("pei_pdi")
+      .select(
+        "aluno_client_id, aluno_nome, bimestre, objetivos_longo, objetivos_curto, estrategias, avaliacao, gerado_em",
+      )
+      .eq("user_id", userId)
+      .order("gerado_em", { ascending: false })
+      .limit(300),
+    admin
+      .from("whatsapp_entradas")
+      .select("id, recebido_em, texto, aluno_id, aluno_nome, destino_final, payload")
+      .eq("user_id", userId)
+      .eq("status", "confirmado")
+      .order("recebido_em", { ascending: false })
+      .limit(500),
+    admin.from("profiles").select("etapa_ensino, nivel_ensino").eq("user_id", userId).maybeSingle(),
+  ]);
+  if (snaps.error || alunos.error) {
+    throw new Error(`dados do parecer: ${snaps.error?.message ?? alunos.error?.message}`);
   }
-  const { data: snaps } = await admin
-    .from("app_snapshots")
-    .select("key, data")
-    .eq("user_id", userId)
-    .in("key", ["inc_reg", "plan_m6_entries"]);
-  for (const sn of snaps ?? []) {
-    if (sn.key === "inc_reg") {
-      const doAluno = (sn.data as Record<string, unknown> | null)?.[alunoId];
-      if (Array.isArray(doAluno)) {
-        for (const r of doAluno as Array<{ when?: string; cat?: string; body?: string }>) {
-          if (r?.body) lista.push({ when: r.when ?? "", cat: r.cat ?? "ped", body: r.body });
-        }
-      }
-    } else if (Array.isArray(sn.data)) {
-      for (const e of sn.data as Array<{
-        date?: string;
-        title?: string;
-        text?: string;
-        alunoIds?: unknown;
-      }>) {
-        const ids = Array.isArray(e?.alunoIds) ? (e.alunoIds as string[]) : [];
-        if (!ids.some((id) => id === alunoId || id === `db:${alunoId}`)) continue;
-        const corpo = [e.title, e.text].filter(Boolean).join(": ");
-        if (corpo) lista.push({ when: e.date ?? "", cat: "ped", body: corpo });
-      }
-    }
-  }
-  return registrosUnicos(lista);
+  const snapshots: Record<string, unknown> = {};
+  for (const sn of snaps.data ?? []) snapshots[sn.key as string] = sn.data;
+  const dados = dadosDoParecerGuardados({
+    snapshots,
+    alunos: alunos.data ?? [],
+    turmas: turmas.data ?? [],
+    curriculos: curriculos.data ?? [],
+    peiPdi: peiPdi.data ?? [],
+    entradas: entradas.data ?? [],
+    perfil: perfil.data ?? null,
+  });
+  // O período é o de hoje em São Paulo, como no aparelho da professora.
+  dados.hoje = new Date(new Date().toLocaleString("en-US", { timeZone: FUSO }));
+  return { dados, alunos: alunos.data ?? [], dashSchools: snapshots.dash_schools };
 }
 
 /** Pede o parecer à mesma função do app, em nome da professora (mesma cobrança). */
 async function gerarParecer(
   userId: string,
-  aluno: {
-    nome: string;
-    condicao?: string | null;
-    cid?: string | null;
-    turma?: string | null;
-    observacoes?: string | null;
-    nivel?: string | null;
-  },
-  registros: RegistroDoAluno[],
+  body: Record<string, unknown>,
 ): Promise<{ ok: true; parecer: ParecerEstruturado } | { ok: false; semCredito: boolean }> {
   const chave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/gerar-parecer-inclusao`, {
@@ -382,37 +398,58 @@ async function gerarParecer(
       "x-sofia-usuario": userId,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      aluno: aluno.nome,
-      diagnostico: [aluno.condicao, aluno.cid].filter(Boolean).join(" · "),
-      periodo: "Bimestral",
-      intervalo: "registros até hoje",
-      anoEscolar: aluno.turma ?? "",
-      registros,
-      // Tópicos: o mesmo formato padrão do app (seções Pedagógico, Avanços...).
-      formato: "topicos",
-      nivel_ensino: aluno.nivel ?? "",
-      observacoesProfessor: aluno.observacoes ?? "",
-      temPeiReal: false,
-      descricaoCobranca: `Parecer descritivo · ${aluno.nome} (WhatsApp)`,
-    }),
+    body: JSON.stringify(body),
   });
   const corpo = await r.json().catch(() => null);
   if (r.status === 402 || corpo?.blocked) return { ok: false, semCredito: true };
-  const p = corpo?.parecer as ParecerEstruturado | undefined;
-  const corpoDoParecer = [
-    p?.texto,
-    p?.resumo,
-    p?.pedagogico,
-    ...(p?.campos ?? []).map((c) => c.texto),
-  ]
-    .filter(Boolean)
-    .join(" ");
-  if (!r.ok || corpo?.truncated || !p || corpoDoParecer.trim().length < 80) {
+  // Mesmo critério do app: só vale parecer com texto de verdade.
+  if (!r.ok || corpo?.truncated || !parecerTemConteudo(corpo?.parecer)) {
     console.warn("[whatsapp] parecer não veio:", r.status, JSON.stringify(corpo).slice(0, 200));
     return { ok: false, semCredito: false };
   }
-  return { ok: true, parecer: p };
+  return { ok: true, parecer: corpo.parecer as ParecerEstruturado };
+}
+
+/**
+ * Guarda o parecer na tela de Pareceres, como o app faz ao gerar: o parecer
+ * atual do aluno (rel_parecer) e o histórico, um por período (rel_parecer_hist).
+ * Lê de novo antes de gravar, para não apagar o que mudou enquanto gerava.
+ */
+async function guardarParecer(
+  userId: string,
+  alunoId: string,
+  parecer: Record<string, unknown>,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("app_snapshots")
+    .select("key, data")
+    .eq("user_id", userId)
+    .in("key", ["rel_parecer", "rel_parecer_hist"]);
+  if (error) return false;
+  const atual = (k: string) => {
+    const d = (data ?? []).find((x) => x.key === k)?.data;
+    return d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : {};
+  };
+  const agora = new Date().toISOString();
+  const { error: e2 } = await admin.from("app_snapshots").upsert(
+    [
+      {
+        user_id: userId,
+        key: "rel_parecer",
+        data: { ...atual("rel_parecer"), [alunoId]: parecer },
+        updated_at: agora,
+      },
+      {
+        user_id: userId,
+        key: "rel_parecer_hist",
+        data: historicoComParecer(atual("rel_parecer_hist"), alunoId, parecer),
+        updated_at: agora,
+      },
+    ],
+    { onConflict: "user_id,key" },
+  );
+  if (e2) console.error("[whatsapp] não guardou o parecer:", e2.message);
+  return !e2;
 }
 
 /** O parecer em texto simples, para quando o PDF não sobe. */
@@ -534,7 +571,8 @@ async function tratar(m: MensagemRecebida): Promise<void> {
     }
   }
 
-  // Pedido de parecer: gera com o que foi registrado e manda em PDF.
+  // Pedido de parecer: o app faz (mesma montagem, mesmos dados, mesma cobrança
+  // e fica guardado em Pareceres) e o WhatsApp entrega o PDF.
   if (pedeParecer(conteudo)) {
     const registrar = (extra: Record<string, unknown>, alunoId: string | null = null) =>
       admin.from("whatsapp_entradas").insert({
@@ -546,15 +584,30 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         status: "confirmado",
         destino_final: "planejamento",
         confirmado_em: new Date().toISOString(),
-        payload: { wa_id: m.id, origem: "whatsapp", pedido: "parecer", auto: true, ...extra },
+        payload: { wa_id: m.id, origem: "whatsapp", pedido: "parecer", ...extra },
       });
-    const { data: lista } = await admin
-      .from("alunos_inclusao")
-      .select("id, nome, condicao, cid, turma, observacoes, nivel")
-      .eq("user_id", userId)
-      .limit(2000);
-    const achado = alunoCitado(conteudo, lista ?? []);
-    if (!achado.aluno_id) {
+    let carregado: Awaited<ReturnType<typeof dadosDoParecer>>;
+    try {
+      carregado = await dadosDoParecer(userId);
+    } catch (e) {
+      console.error("[whatsapp] parecer:", (e as Error).message);
+      await registrar({ parecer: "falhou" });
+      await responder(m.numeroId, m.de, respostaParecerFalhou("o aluno", nome, vez));
+      return;
+    }
+    const { dados, dashSchools } = carregado;
+    const achado = alunoCitado(
+      conteudo,
+      carregado.alunos.map((a: { id: string; nome: string; turma?: string | null }) => ({
+        id: a.id,
+        nome: a.nome,
+        turma: a.turma,
+      })),
+    );
+    const daLista = achado.aluno_id
+      ? dados.alunos.find((a: { id: string }) => a.id === `db:${achado.aluno_id}`)
+      : null;
+    if (!achado.aluno_id || !daLista) {
       await registrar({ parecer: achado.aluno_nome ? "qual_aluno" : "sem_aluno" });
       await responder(
         m.numeroId,
@@ -565,21 +618,30 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       );
       return;
     }
-    const aluno = (lista ?? []).find((a) => a.id === achado.aluno_id)!;
-    const registros = await registrosDoAluno(userId, aluno.id);
-    if (registros.length < MINIMO_DE_REGISTROS) {
-      await registrar({ parecer: "poucos_registros", registros: registros.length }, aluno.id);
+    // O aluno como a tela de Pareceres abre: id "db:<uuid>", turma, PCD.
+    const aluno = {
+      id: daLista.id as string,
+      nome: daLista.name as string,
+      turma: (daLista.classRef as string) || "",
+      pcd: pcdDoAluno(daLista.pcd),
+    };
+    const quantos: number = informacoesDoAluno(dados, aluno);
+    if (quantos < MINIMO_DE_REGISTROS) {
+      await registrar({ parecer: "poucos_registros", registros: quantos }, achado.aluno_id);
       await responder(
         m.numeroId,
         m.de,
-        respostaParecerPoucosRegistros(aluno.nome, registros.length, nome, vez),
+        respostaParecerPoucosRegistros(aluno.nome, quantos, nome, vez),
       );
       return;
     }
     await responder(m.numeroId, m.de, respostaParecerPreparando(aluno.nome, nome, vez));
-    const feito = await gerarParecer(userId, aluno, registros.slice(0, 80));
+    // Formato padrão do app (estruturado em tópicos).
+    const formato = "topicos";
+    const pedido = montarPedidoDoParecer(dados, aluno, formato);
+    const feito = await gerarParecer(userId, pedido.body);
     if (!feito.ok) {
-      await registrar({ parecer: feito.semCredito ? "sem_credito" : "falhou" }, aluno.id);
+      await registrar({ parecer: feito.semCredito ? "sem_credito" : "falhou" }, achado.aluno_id);
       await responder(
         m.numeroId,
         m.de,
@@ -589,17 +651,15 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       );
       return;
     }
+    const parecer = parecerParaGuardar(feito.parecer, pedido, formato, new Date(), FUSO);
+    const guardado = await guardarParecer(userId, aluno.id, parecer);
     const bytes = await pdfDoParecer(
       {
-        aluno: aluno.nome,
-        turma: aluno.turma,
+        ...identificacaoParaImprimir(dados, aluno, dashSchools, parecer),
         professor: nome,
-        pcd: aluno.condicao,
-        observacoes: aluno.observacoes,
-        infantil: /infantil/i.test(String(aluno.nivel ?? "")),
       },
-      feito.parecer,
-      new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+      parecer,
+      new Date().toLocaleDateString("pt-BR", { timeZone: FUSO }),
     );
     const arquivo = `Parecer ${aluno.nome
       .replace(/[^\p{L}\p{N} ]+/gu, " ")
@@ -610,21 +670,21 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       m,
       bytes,
       arquivo,
-      legendaDoParecer(aluno.nome, registros.length, CUSTOS.parecer_descritivo),
+      legendaDoParecer(aluno.nome, quantos, CUSTOS.parecer_descritivo, guardado),
     );
     await registrar(
       {
         parecer: enviado ? "enviado" : "pdf_falhou",
-        registros: registros.length,
-        parecer_conteudo: feito.parecer,
+        registros: quantos,
+        guardado_em_pareceres: guardado,
       },
-      aluno.id,
+      achado.aluno_id,
     );
     if (!enviado) {
       await responder(
         m.numeroId,
         m.de,
-        `O parecer de ${aluno.nome} ficou pronto, mas o PDF não subiu. Segue o texto:\n\n${parecerEmTexto(feito.parecer)}`.slice(
+        `O parecer de ${aluno.nome} ficou pronto${guardado ? " e está em Pareceres no app" : ""}, mas o PDF não subiu. Segue o texto:\n\n${parecerEmTexto(parecer)}`.slice(
           0,
           4000,
         ),
@@ -644,7 +704,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         status: "confirmado",
         destino_final: "planejamento",
         confirmado_em: new Date().toISOString(),
-        payload: { wa_id: m.id, origem: "whatsapp", pedido: "video", auto: true, ...extra },
+        payload: { wa_id: m.id, origem: "whatsapp", pedido: "video", ...extra },
       });
     if (!(await temPlanoAtivo(userId))) {
       await registrar({ video: "sem_pro" });
