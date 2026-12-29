@@ -201,10 +201,10 @@ a.hm-card:hover,button.hm-card:hover{border-color:var(--pn-ink);box-shadow:4px 4
 .hm-card.soon{opacity:.75;}
 .hm-card-btn{font:inherit;text-align:left;cursor:pointer;width:100%;}
 .hm-assinar{background:var(--pn-green);border:2px solid var(--pn-ink);box-shadow:4px 4px 0 var(--pn-ink);color:#fff;}
-.hm-assinar h3{color:#fff;}
-.hm-assinar p{color:rgba(255,255,255,.92);}
+.hm-card.hm-assinar h3{color:#fff;}
+.hm-card.hm-assinar p{color:rgba(255,255,255,.92);}
 .hm-assinar .hm-badge{background:#fff;color:var(--pn-green);}
-.hm-assinar .hm-tag{background:var(--pn-sun);color:var(--pn-ink);}
+.hm-card.hm-assinar .hm-tag{background:var(--pn-sun);color:var(--pn-ink);}
 .hm-assinar-bts{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;}
 .hm-assinar-bts a{display:inline-flex;align-items:center;height:36px;padding:0 12px;border-radius:10px;border:2px solid var(--pn-ink);background:#fff;color:var(--pn-ink);
   font-size:13.5px;font-weight:800;text-decoration:none;white-space:nowrap;}
