@@ -113,8 +113,8 @@ export const Route = createFileRoute("/api/sofia/chat")({
                   if (!payload || payload === "[DONE]") continue;
                   try {
                     const j = JSON.parse(payload);
-                    // O Gemini manda `usage` nos pedaços (sem precisar de stream_options,
-                    // que ele recusa): fica o último, que é o total.
+                    // Com `stream_options.include_usage` (callGateway), o provedor
+                    // manda `usage` no fim, em um pedaço sem texto: fica o último.
                     uso = lerUso(j) ?? uso;
                     const choice = j?.choices?.[0];
                     const piece: string = choice?.delta?.content ?? "";

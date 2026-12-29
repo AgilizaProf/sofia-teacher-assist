@@ -180,3 +180,31 @@ export function sugestoesDoMes(mes: number, etapa: string): SugestaoDoMes[] {
     return { titulo: v.titulo, tema: v.tema };
   });
 }
+
+/**
+ * Aviso que vai para a Sofia dentro do "[Contexto: …]", que a professora não vê:
+ * ela tocou numa atividade pronta, então a resposta é a atividade, não uma pergunta.
+ */
+export const PEDIDO_PRONTO =
+  "Atividade pronta escolhida no primeiro acesso: entregue agora, sem perguntas";
+
+/**
+ * O pedido de uma sugestão: "texto" aparece na conversa e "envio" vai para a
+ * Sofia. Com a turma do cadastro, o envio leva o ano e o aviso de entregar na
+ * hora; sem turma, a Sofia ainda precisa perguntar o ano.
+ */
+export function pedidoDaSugestao(
+  tema: string,
+  turma: string,
+  ano: string,
+): { texto: string; envio: string } {
+  const texto = `Atividade sobre ${tema}`;
+  // Colchetes no nome da turma fechariam o bloco de contexto antes da hora.
+  const nome = turma.replace(/[[\]]/g, "").trim();
+  if (!nome) return { texto, envio: texto };
+  const serie = ano.replace(/[[\]]/g, "").trim();
+  return {
+    texto,
+    envio: `${texto}\n\n[Contexto: Turma: ${nome}${serie ? ` (${serie})` : ""} · ${PEDIDO_PRONTO}]`,
+  };
+}

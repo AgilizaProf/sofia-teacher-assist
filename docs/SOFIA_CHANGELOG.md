@@ -9,6 +9,16 @@
 - O app parou de repetir a regra do nível de ensino em toda mensagem (ela já está nas regras da Sofia); manda só o dado. A versão antiga mandava perguntar o nível antes de qualquer pedido, mesmo quando a mensagem dizia o ano.
 - Custo real mais fiel (`src/server/usoIA.ts`): o raciocínio do modelo, quando ligado, entra na saída (o Gemini só o informa em `total_tokens`), e a parte da entrada que o Google reaproveita de um pedido recente sai a 10% do preço quando ele informa `cached_tokens`. Preços do Flash-Lite conferidos em 28/12/2026: US$ 0,10 (entrada), US$ 0,40 (saída) e US$ 0,01 (cache) por milhão de tokens.
 
+### Ajustes depois de medir com a IA (28/12, segunda leva)
+
+- Medição na conta de teste, com as mesmas perguntas antes e depois da leva acima. Deu para repetir 7 das 16 (o limite diário do Google acabou no meio): cumprimento de 102 para 28 caracteres, dúvida de uso do app de 394 para 233, pedido vago de 393 para 217, plano de aula de 3.337 para 1.570 e rubrica de 4.411 para 3.739.
+- Atividade com tema e ano informados sai na hora, sem pergunta: a Sofia escolhe o recorte mais comum e diz a escolha em uma linha. Na medição, a atividade pronta do primeiro acesso voltava uma pergunta ("Que tipo de sondagem?"). O pedido do primeiro acesso também leva um aviso escondido no "[Contexto: …]" (`pedidoDaSugestao` em `src/lib/sugestoesDoMes.ts`).
+- Oferta final só quando combina com o que foi entregue (a rubrica terminava com "Quer que eu transforme em atividade para imprimir?").
+- Plano de aula: adaptação só para aluno PCD cadastrado; sem cadastro, uma linha geral (antes vinham adaptações para deficiências que ninguém informou). O plano volta a terminar com o bloco de fontes do princípio 6, que não vinha nem antes nem depois da primeira leva.
+- Rubrica: a habilidade BNCC avaliada em uma linha (princípio 2; a rubrica medida veio sem código), até 5 critérios e 4 níveis, células de até 10 palavras, tabela sem espaços de alinhamento.
+- Mapa do app: aluno é cadastrado em Pareceres ("Cadastrar aluno") ou em Inclusão; Configurações tem "Escolas e turmas". O mapa dizia que o cadastro de alunos ficava em Configurações e a Sofia ensinava um caminho que não existe. Um teste confere que esses botões continuam nas telas.
+- Tokens reais no chat: o Gemini só informa os tokens no streaming quando o pedido leva `stream_options.include_usage`. Sem isso, toda mensagem estava sendo gravada como "(estimado)". Se o provedor recusar o campo (erro 400), o chat repete o pedido sem ele e segue estimando (`callGateway` em `src/server/sofia-chat.server.ts`).
+
 ## Chat — 2026-12-21 (Constituição continua v1.3)
 
 - Respostas curtas: novo bloco "Respostas curtas" no prompt do chat. Conversa em 1 a 3 frases, uma pergunta por vez (com botões), sem introdução, sem listas de "outras ideias" e sem explicar a metodologia. Documento pedido vem enxuto, um por vez; versões alternativas e níveis extras só são oferecidos em uma frase.
