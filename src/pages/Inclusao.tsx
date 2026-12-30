@@ -1,17 +1,30 @@
 import { BotaoDitado, juntarDitado } from "@/components/shared/BotaoDitado";
 import { nomeProprio } from "@/lib/alunos/colarLista";
-import { fraseLegalInclusao, leisCurtoInclusao } from "@/lib/inclusao/leisInclusao";
-import { useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
+import {
+  fraseLegalCurtaInclusao,
+  fraseLegalInclusao,
+  leisCurtoInclusao,
+} from "@/lib/inclusao/leisInclusao";
+import {
+  anamneseDoCartao,
+  eixosPreenchidos as contarEixosPreenchidos,
+  linhaDoAluno,
+  objetivoConcluido,
+  objetivosDoCartao,
+  proximoPasso,
+  type Etapa,
+} from "@/lib/inclusao/fichaDoAluno";
+import { situacaoDoPei, sugestaoDaSofiaParaOAluno } from "@/lib/inclusao/sugestaoDaSofia";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { AlunoCard } from "@/components/inclusao/AlunoCard";
 import { anotarSaida, useParteDaTela } from "@/lib/admin/registroDeUso";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link, useSearch, useNavigate } from "@tanstack/react-router";
 import {
-  HelpCircle, Download, X, Sparkles, BookOpen, FileText, Printer,
-  ChevronRight, ChevronDown, ArrowLeft, Plus, Search, Send, CheckCircle2, Lightbulb,
+  HelpCircle, X, Sparkles, BookOpen, FileText, Printer,
+  ChevronRight, ArrowLeft, Plus, Search, Send, CheckCircle2, Lightbulb,
   Pencil, Save, FileDown,
 } from "lucide-react";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { PainelNav, painelTokensCss } from "@/components/painel/PainelNav";
 import { TempoChip, tempoChipCss } from "@/components/painel/TempoChip";
 import { incPainelCss } from "@/pages/inclusaoPainelCss";
@@ -50,7 +63,7 @@ import {
 import { PlanoInclusaoModal, type PlanoInclusao } from "@/components/inclusao/PlanoInclusaoModal";
 import { PlanoPeriodoModal } from "@/components/inclusao/PlanoPeriodoModal";
 import { PlanoInclusaoVisualizarModal } from "@/components/inclusao/PlanoInclusaoVisualizarModal";
-import { PEIFormModal, buildPEIContext, peiTemConteudo, peiPartesPreenchidas, PEI_TOTAL_PARTES, type PEIData } from "@/components/inclusao/PEIFormModal";
+import { PEIFormModal, resumoDoPeiParaSofia, peiTemConteudo, peiPartesPreenchidas, PEI_TOTAL_PARTES, type PEIData } from "@/components/inclusao/PEIFormModal";
 import { createAgendaEvent } from "@/lib/db/agenda";
 import { supabase } from "@/integrations/supabase/client";
 import { invocarIA, mensagemAmigavel, temTexto } from "@/lib/sofia/invocarIA";
@@ -124,19 +137,8 @@ const css = `
 .sc-stats b{color:var(--text);font-family:'JetBrains Mono',monospace;font-weight:800;font-size:14px;display:block;margin-bottom:2px;}
 
 /* DETAIL VIEW */
-.hero{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end;}
-@media(max-width:1024px){.hero{grid-template-columns:1fr;}}
 .back{font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;margin-bottom:10px;}
 .back:hover{color:var(--accent);}
-.hero-l h1{font-family:'Sora',serif;font-weight:800;font-size:34px;letter-spacing:-.6px;line-height:1.05;margin-bottom:8px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
-.hero-l h1 .age{font-family:'DM Sans',sans-serif;font-weight:500;font-size:15px;color:var(--muted);letter-spacing:0;}
-.diagnostic{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(135deg,#E8F6EF,#E3F5EC);border:1px solid #9FD9C1;color:#096746;padding:7px 13px;border-radius:10px;font-weight:700;font-size:13px;margin-right:8px;}
-.diagnostic .pulse{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 rgba(11,122,85,.6);animation:incPulse 2s infinite;}
-@keyframes incPulse{0%{box-shadow:0 0 0 0 rgba(11,122,85,.6);}70%{box-shadow:0 0 0 8px rgba(11,122,85,0);}100%{box-shadow:0 0 0 0 rgba(11,122,85,0);}}
-.tag{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:#fff;border:1px solid var(--border);font-size:12px;color:var(--muted);font-weight:500;}
-.tag b{color:var(--text);font-weight:600;}
-.tag-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
-.hero-r{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;justify-content:flex-end;}
 .inc-root .btn{padding:10px 16px;border-radius:10px;font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:7px;transition:.15s;white-space:nowrap;border:none;cursor:pointer;}
  .inc-root .btn-primary{border:1px solid var(--border);box-shadow:none;}
 .inc-root .btn-primary:hover{border-color:var(--accent);color:var(--accent)!important;}
@@ -170,60 +172,14 @@ const css = `
 .panel{display:none;flex-direction:column;gap:14px;margin-top:14px;}
 .panel.active{display:flex;}
 
-.action-card{background:linear-gradient(135deg,#14161F 0%,#0F1A36 100%);border:1px solid #0F1A36;border-radius:14px;padding:20px 22px;color:#fff;position:relative;overflow:hidden;box-shadow:0 10px 28px rgba(15,26,54,.22);}
-.action-card::before{display:none;}
-.ac-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;position:relative;z-index:2;}
-.ac-head .sofia{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-warm));display:grid;place-items:center;font-family:'Sora',serif;font-weight:800;color:#fff;font-size:13px;box-shadow:0 0 0 3px rgba(11,122,85,.2);}
-.ac-head-txt{flex:1;}
-.ac-head-txt b{display:block;font-weight:700;font-size:13px;color:#fff;}
-.ac-head-txt span{font-size:11.5px;color:rgba(255,255,255,.7);}
-.ac-tag{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;background:var(--accent);color:#fff;padding:4px 8px;border-radius:6px;}
-.inc-root .ac-title{font-family:'Sora',serif;font-weight:700;font-size:22px;line-height:1.2;letter-spacing:-.3px;margin-bottom:8px;color:#fff;position:relative;z-index:2;}
-.inc-root .ac-title em{color:var(--accent-warm);font-style:normal;font-weight:800;}
-.ac-body{font-size:13px;line-height:1.55;color:rgba(255,255,255,.78);margin-bottom:16px;position:relative;z-index:2;}
-.ac-body .bncc{font-family:'JetBrains Mono',monospace;color:#fff;background:rgba(11,122,85,.3);padding:1px 5px;border-radius:4px;font-size:11.5px;font-weight:700;}
-.ac-strats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:16px;position:relative;z-index:2;}
-@media(max-width:1024px){.ac-strats{grid-template-columns:1fr;}}
-.ac-strat{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:9px;padding:10px;font-size:11.5px;line-height:1.4;}
-.ac-strat b{display:flex;align-items:center;gap:5px;font-weight:700;color:var(--accent-warm);font-size:11px;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;}
-.ac-strat span{color:rgba(255,255,255,.78);}
-.ac-cta{display:flex;gap:8px;position:relative;z-index:2;flex-wrap:wrap;}
-.btn-ghost-dark{background:#fff;border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:10px;font-size:12.5px;font-weight:600;}
-.btn-ghost-dark:hover{border-color:var(--accent);color:var(--accent);}
-
 .section{background:#fff;border:1px solid var(--border);border-radius:13px;padding:18px 20px;}
 .section-head h3{font-family:'Sora',serif;font-weight:700;font-size:18px;letter-spacing:-.2px;flex:1 1 100%;min-width:0;overflow-wrap:break-word;word-break:normal;}
 .section-head h3{font-family:'Sora',serif;font-weight:700;font-size:18px;letter-spacing:-.2px;flex:1;}
 .section-head .legal{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--muted);background:var(--bg);padding:4px 8px;border-radius:6px;font-weight:500;}
-.section-head .more{color:var(--muted);font-size:12px;font-weight:600;}
-.section-head .more:hover{color:var(--accent);}
-.pei-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
-@media(max-width:720px){.pei-grid{grid-template-columns:1fr;}}
-.pei{padding:13px 14px;border:1.5px solid var(--accent);border-radius:11px;background:linear-gradient(180deg,#fff,#FAFBFE);cursor:pointer;transition:.15s;text-align:left;width:100%;}
-.pei:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:0 8px 20px rgba(11,122,85,.18);}
-.pei-icon{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:14px;font-weight:800;margin-bottom:8px;font-family:'Sora',serif;}
-.pei-cog{background:#E8F6EF;color:#096746;}
-.pei-soc{background:#E0F2FE;color:#0C4A6E;}
-.pei-mot{background:#DCFCE7;color:#14532D;}
-.pei-com{background:#FEF3C7;color:#78350F;}
-.pei h4{font-weight:700;font-size:13px;margin-bottom:4px;}
-.pei .pei-status{font-size:11px;color:var(--muted);font-weight:500;margin-bottom:8px;display:flex;align-items:center;gap:5px;}
-.pei-status .ok{color:var(--success);font-weight:700;}
-.pei-status .warn{color:var(--warn);font-weight:700;}
-.pei .meta{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--muted);background:var(--bg);padding:3px 6px;border-radius:5px;display:inline-block;}
-.pei p{font-size:12px;line-height:1.5;color:var(--muted);margin:6px 0 0;}
-.pei p b{color:var(--text);font-weight:600;}
 
 .simple{background:#fff;border:1px solid var(--border);border-radius:13px;padding:18px 20px;}
 .simple h4{font-family:'Sora',serif;font-weight:700;font-size:17px;margin-bottom:6px;}
 .simple p{color:var(--muted);font-size:13px;}
-
-/* Visão de hoje · 2 colunas */
-.hoje-grid{display:grid;grid-template-columns:1fr 320px;gap:24px;align-items:start;}
-@media(max-width:1024px){.hoje-grid{grid-template-columns:1fr;}}
-.col-l{display:flex;flex-direction:column;gap:14px;min-width:0;}
-.col-r{display:flex;flex-direction:column;gap:14px;position:sticky;top:80px;}
-@media(max-width:1024px){.col-r{position:static;}}
 
 /* Sofia card */
 .sofia-card{background:linear-gradient(135deg,#14161F 0%,#0F1A36 100%);border:1px solid #0F1A36;border-radius:14px;padding:18px;color:#fff;position:relative;overflow:hidden;box-shadow:0 10px 28px rgba(15,26,54,.22);}
@@ -240,25 +196,6 @@ const css = `
 .sofia-action .ico{color:var(--accent-warm);flex-shrink:0;}
 .sofia-action .arrow{margin-left:auto;color:rgba(255,255,255,.6);font-size:14px;}
 
-/* Contexto rápido */
-.context-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px 18px;}
-.context-card h4{font-family:'Sora',serif;font-weight:700;font-size:15px;margin-bottom:12px;}
-.ctx-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--border);font-size:12px;}
-.ctx-row:last-child{border-bottom:none;}
-.ctx-row .lbl{color:var(--muted);font-weight:500;}
-.ctx-pill{font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:6px;text-transform:uppercase;letter-spacing:.04em;background:var(--bg);color:var(--text);}
-.ctx-pill.warn{background:#FEF3C7;color:#78350F;}
-.ctx-pill.ok{background:#DCFCE7;color:#14532D;}
-
-/* Skills card */
-.skills-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px 18px;}
-.incl-mcol-btn{flex-shrink:0;background:none;border:none;cursor:pointer;padding:2px;color:var(--muted);display:inline-flex;align-items:center;}
-.section.m-collapsed > :not(.section-head){display:none;}
-.context-card.m-collapsed > :not(h4){display:none;}
-.skills-card.m-collapsed > :not(h4){display:none;}
-@media (max-width:768px){.ac-body{display:none;}}
-.skills-card h4{font-family:'Sora',serif;font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;margin-bottom:14px;}
-.skills-card h4 .badge{margin-left:auto;font-family:'DM Sans',sans-serif;font-size:10.5px;font-weight:700;background:#DCFCE7;color:#14532D;padding:3px 7px;border-radius:6px;}
 .skill{margin-bottom:11px;}
 .skill:last-child{margin-bottom:0;}
 .skill-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;font-size:12px;}
@@ -269,22 +206,6 @@ const css = `
 .skill-fill.green{background:linear-gradient(90deg,#10B981,#34D399);}
 .skill-fill.warn{background:linear-gradient(90deg,#F59E0B,#FBBF24);}
 
-/* Trust */
-.trust-card{background:var(--accent-soft);border:1px dashed #9FD9C1;border-radius:12px;padding:14px;font-size:12px;color:#064E36;line-height:1.5;display:flex;gap:9px;align-items:flex-start;}
-.trust-card .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);flex-shrink:0;margin-top:4px;}
-.trust-card b{font-weight:700;}
-
-/* Timeline */
-.tl{display:flex;flex-direction:column;position:relative;padding-left:6px;}
-.tl::before{content:"";position:absolute;left:15px;top:14px;bottom:14px;width:0;border-left:2px dashed var(--border);}
-.tl-item{display:grid;grid-template-columns:24px 1fr auto;gap:12px;padding:10px 0;align-items:start;position:relative;}
-.tl-dot{width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--accent);margin-top:3px;position:relative;z-index:2;}
-.tl-dot.pulse{box-shadow:0 0 0 0 rgba(11,122,85,.6);animation:incPulse 2s infinite;}
-.tl-dot.done{background:var(--success);border-color:var(--success);}
-.tl-dot.warn{background:#fff;border-color:var(--warn);}
-.tl-content b{display:block;font-size:13px;font-weight:600;color:var(--text);margin-bottom:2px;}
-.tl-content span{font-size:11.5px;color:var(--muted);line-height:1.4;}
-.tl-date{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--muted);font-weight:600;white-space:nowrap;}
 
 /* MODAL */
 .inc-modal-overlay{position:fixed;inset:0;background:rgba(20,22,31,.45);backdrop-filter:blur(2px);display:none;align-items:center;justify-content:center;z-index:200;padding:24px;}
@@ -321,8 +242,6 @@ const css = `
   .inc-modal-body.plain > div > div[style*="display: flex"]{flex-wrap:wrap;}
   .inc-modal-body.plain select,
   .inc-modal-body.plain input{font-size:16px !important;}
-  .hero-r{flex-wrap:wrap;align-items:stretch;}
-  .hero-r .btn{flex:1 1 0;width:auto;min-width:0;justify-content:center;}
 }
 
 .inc-tut-step{display:grid;grid-template-columns:36px 1fr;gap:14px;padding:14px;border:1px solid var(--border);border-radius:11px;background:linear-gradient(180deg,#fff,#FAFBFE);margin-bottom:8px;}
@@ -414,21 +333,6 @@ const css = `
 .rel-feature{background:linear-gradient(135deg,var(--accent-soft),#E3F5EC);border:1px solid #9FD9C1;border-radius:14px;padding:18px 20px;margin-bottom:14px;}
 .rel-feature h4{font-family:'Sora',serif;font-size:18px;color:#064E36;margin-bottom:6px;}
 .rel-feature p{color:#064E36;font-size:12.5px;margin-bottom:12px;}
-.rel-list{display:flex;flex-direction:column;gap:10px;}
-.rel-row{background:#fff;border:1px solid var(--border);border-radius:11px;padding:14px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
-.rel-row .ico{width:36px;height:36px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex-shrink:0;}
-.rel-row .info{flex:1;min-width:200px;}
-.rel-row .info b{display:block;font-size:13.5px;font-weight:700;}
-.rel-row .info span{font-size:11.5px;color:var(--muted);}
-.rel-status{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:6px;text-transform:uppercase;letter-spacing:.04em;}
-.rel-status.ok{background:#DCFCE7;color:#14532D;}
-.rel-status.draft{background:#FEF3C7;color:#78350F;}
-.rel-actions{display:flex;gap:6px;}
-.rel-suggest{margin-top:14px;background:#fff;border:1px dashed var(--accent);border-radius:12px;padding:14px 16px;}
-.rel-suggest h5{font-family:'Sora',serif;font-size:14.5px;margin-bottom:10px;color:var(--text);}
-.rel-suggest ul{list-style:none;display:flex;flex-direction:column;gap:8px;}
-.rel-suggest li{font-size:12.5px;color:var(--text);display:flex;gap:8px;align-items:flex-start;}
-.rel-suggest li::before{content:"•";color:var(--accent);font-weight:900;}
 
 /* DOC tab */
 .doc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;}
@@ -494,7 +398,7 @@ const printCss = `
 }
 `;
 
-type TabKey = "hoje" | "anam" | "plan" | "reg" | "rel";
+type TabKey = "hoje" | "anam" | "pei" | "plan" | "reg" | "rel";
 type ViewKey = "list" | "detail";
 
 type Student = {
@@ -503,20 +407,29 @@ type Student = {
   anamnese: string; registros: string; trend: string; trendTone: "ok" | "warn" | "muted";
 };
 
-const PEI_EIXOS: Array<{ ic: string; cls: string; h: string; status: string; tone: "ok" | "warn"; meta: string; body: ReactNode }> = [];
+// As partes da ficha do aluno, na ordem em que aparecem nas abas.
+const ABAS_DA_FICHA: Array<{ k: TabKey; nome: string }> = [
+  { k: "hoje", nome: "Resumo" },
+  { k: "anam", nome: "Anamnese" },
+  { k: "pei", nome: "PEI" },
+  { k: "plan", nome: "Planejamento" },
+  { k: "reg", nome: "Registros" },
+  { k: "rel", nome: "Relatório" },
+];
+// A aba em que se faz cada etapa do "próximo passo" do Resumo.
+const ABA_DA_ETAPA: Record<Etapa, TabKey> = { anamnese: "anam", pei: "pei", registros: "reg" };
 
 const TUTORIAL_STEPS = [
-  { t: "Selecione o aluno", d: "Na lista de Inclusão, clique no card do aluno para abrir KPIs, eixos do PEI e timeline pedagógica." },
-  { t: "Confira a Visão de hoje", d: "A Sofia destaca a aula do dia que precisa de adaptação e propõe estratégias visual, pacing e mediação." },
-  { t: "Preencha a Anamnese", d: "Use os 14 eixos guiados. Em cada campo há sugestões rápidas contextuais ao ano e ao diagnóstico." },
-  { t: "Gere o Planejamento", d: "Configure período, escolha disciplinas e gere atividades já adaptadas conforme o PEI vigente." },
-  { t: "Faça Registros frequentes", d: "Cada registro alimenta o relatório anual. Use observações rápidas para ganhar velocidade." },
-  { t: "Gere o Relatório IA", d: "Selecione o período e a Sofia consolida registros + PEI + anamnese em um parecer pronto para exportar." },
+  { t: "Escolha o aluno", d: "Na lista da Inclusão, toque no cartão do aluno para abrir a ficha dele." },
+  { t: "Comece pelo Resumo", d: "A aba Resumo mostra o próximo passo do aluno: primeiro a anamnese, depois o PEI e, por fim, os registros das aulas." },
+  { t: "Responda a Anamnese", d: "São 14 eixos guiados. Em cada um, você marca o que o aluno já faz e anota o que observou." },
+  { t: "Monte o PEI", d: "Na aba PEI, você preenche o plano do aluno ou pede para a Sofia escrever com você." },
+  { t: "Adapte as aulas no Planejamento", d: "Use Gerar aula adaptada: a Sofia monta a aula com base na anamnese e no PEI do aluno." },
+  { t: "Anote nos Registros", d: "Cada registro conta o que aconteceu na aula. Eles entram depois no relatório." },
+  { t: "Gere o Relatório", d: "Escolha o período e a Sofia junta os registros, o PEI e a anamnese em um parecer pronto para exportar." },
 ];
 
 const REG_ITEMS: Array<{ when: string; who: string; cat: "ped" | "fam" | "sen" | "com"; catLabel: string; body: string; att: string[] }> = [];
-
-const REL_PAST: Array<{ bim: string; date: string; status: "ok"; statusLabel: string }> = [];
 
 const DOCS: Array<{ ic: string; t: string; who: string; date: string; size: string }> = [];
 
@@ -914,12 +827,6 @@ function objetivosDoPei(peiObj: Record<string, unknown> | null | undefined): Pei
   return [...fromMetas, ...fromLegado];
 }
 
-// "Concluído" cobre os dois vocabulários de status que circulam no app:
-// a_fazer/em_construcao/realizado (painel) e nao_iniciado/em_andamento/atingido (tipo legado).
-function objetivoConcluido(status: string): boolean {
-  return status === "realizado" || status === "atingido";
-}
-
 export function Inclusao() {
   const user = useUser();
   const search = useSearch({ from: "/inclusao" }) as { tab?: TabKey; view?: ViewKey; aluno?: string };
@@ -955,14 +862,10 @@ export function Inclusao() {
   // Observação: o "espelho" dash_students no Dashboard NÃO é sincronizado
   // automaticamente para o banco — para evitar criar alunos sem ação
   // explícita do(a) professor(a). O cadastro em Inclusão é a fonte oficial.
-  const [view, setView] = useState<ViewKey>(students.length === 0 ? "list" : (search.view || "list"));
+  // A tela vem do endereço: ao recarregar a página na ficha de um aluno, a ficha
+  // volta assim que os alunos chegam do banco (antes disso a lista vinha vazia).
+  const [view, setView] = useState<ViewKey>(search.view || "list");
   const [selectedId, setSelectedId] = useState<string | null>(search.aluno || null);
-  const isMobile = useIsMobile();
-  // Recolher no mobile (começam recolhidos). Só têm efeito quando isMobile=true.
-  const [colPei, setColPei] = useState(true);
-  const [colCtx, setColCtx] = useState(true);
-  const [colTimeline, setColTimeline] = useState(true);
-  const [colSkills, setColSkills] = useState(true);
   const [nsName, setNsName] = useState("");
   const [nsTurma, setNsTurma] = useState("");
   const [nsAnoEscolar, setNsAnoEscolar] = useState("");
@@ -971,8 +874,6 @@ export function Inclusao() {
   const [nsAeeDays, setNsAeeDays] = useState<string>("");
   const [nsMediadora, setNsMediadora] = useState<string>("");
   const [tab, setTab] = useState<TabKey>(search.tab || "hoje");
-  // Mapa de uso: a lista de alunos ou, na ficha de um aluno, a aba aberta.
-  useParteDaTela("inclusao", view === "detail" ? tab : "lista");
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [adaptOpen, setAdaptOpen] = useState(false);
   const [periodoOpen, setPeriodoOpen] = useState(false);
@@ -1117,6 +1018,8 @@ export function Inclusao() {
   const [anamOpen, setAnamOpen] = useState<Record<string, boolean>>({});
   const studentKey = selectedId || "_none";
   const selected = students.find((s) => s.id === selectedId) ?? null;
+  // Mapa de uso: a lista de alunos ou, na ficha de um aluno, a aba aberta.
+  useParteDaTela("inclusao", view === "detail" && selected ? tab : "lista");
   const studentRegs = regTodos[studentKey] || [];
   const selectedForAnam = students.find((s) => s.id === selectedId);
   // Tempo economizado neste aluno (escopo Inclusão): soma ações com o nome do
@@ -1700,8 +1603,9 @@ ${blocos}
         : `${relIntervalo.inicio.toLocaleDateString("pt-BR")} a ${relIntervalo.fim.toLocaleDateString("pt-BR")}`;
       // Resumo do PEI real do aluno (não dos planos de aula)
       const pei = (peiByStudent[selected.id] || {}) as Partial<PEIData>;
-      // Apenas campos preenchidos pelo educador são enviados — campos vazios nunca vão ao prompt da Sofia
-      const peiResumo = buildPEIContext(pei);
+      // Apenas campos preenchidos pelo educador são enviados — campos vazios nunca vão ao prompt da Sofia.
+      // Um PEI só com os dados do cadastro (diagnóstico, CID, série) não conta como PEI.
+      const peiResumo = resumoDoPeiParaSofia(pei);
       const peiAtualizadoEm = typeof pei.atualizadoEm === "string" && pei.atualizadoEm
         ? new Date(pei.atualizadoEm).toLocaleString("pt-BR")
         : "";
@@ -1856,6 +1760,13 @@ ${ident}
     setView(safe);
     navigate({ search: (prev: Record<string, unknown>) => ({ ...prev, view: v }) as never, replace: true });
   };
+  // O endereço pede a ficha de um aluno que não existe (ou que saiu da Inclusão):
+  // depois que os alunos chegam, fica na lista.
+  useEffect(() => {
+    if (view !== "detail" || selected || studentsLoading) return;
+    setView("list");
+    navigate({ search: (prev: Record<string, unknown>) => ({ ...prev, view: "list" }) as never, replace: true });
+  }, [view, selected, studentsLoading, navigate]);
   const openStudent = useCallback((id: string) => {
     setSelectedId(id);
     setView("detail");
@@ -1876,10 +1787,12 @@ ${ident}
       (e: { items: Array<{ s: string }>; obs: string }) =>
         e.items.some((i) => i.s !== "naoObservado") || (e.obs && e.obs.trim())
     ).length;
-    const peiObj = (peiByStudent[selected.id] || {}) as Record<string, unknown>;
-    const peiKeys = ["diagnostico", "caracterizacao", "habilidadesDesenvolvidas", "adaptacoesCurriculares", "formasAvaliacao", "familiaParticipacao"];
-    const peiPreenchido = peiKeys.filter((k) => String(peiObj[k] || "").trim().length > 5).length;
-    const peiStatus = peiPreenchido >= 6 ? "completo" : peiPreenchido > 0 ? "rascunho" : "nao_criado";
+    // Mesma conta do topo da ficha: as partes do PEI que a professora escreveu.
+    const peiDele = peiByStudent[selected.id] as PEIData | undefined;
+    const peiStatus = situacaoDoPei(
+      peiTemConteudo(peiDele) ? peiPartesPreenchidas(peiDele) : 0,
+      PEI_TOTAL_PARTES,
+    );
     const totalRegs = (regTodos[selected.id] || []).length;
     setAlunoAtual({
       id: selected.id,
@@ -1926,51 +1839,18 @@ ${ident}
     const key = `aluno:${selected.id}`;
     if (proactiveSeen.current.has(key)) return;
     proactiveSeen.current.add(key);
-    const firstName = selected.name.split(" ")[0];
-    const proxima = sofiaCtx.dataState.proxima_aula;
-    const eixosPreench = (anamByStudent[selected.id] || []).filter(
-      (e) => e.items.some((i) => i.s !== "naoObservado") || (e.obs && e.obs.trim())
-    ).length;
-    const totalEixosAnam = (anamByStudent[selected.id] || []).length;
-    const anamCompletaPro = totalEixosAnam > 0 && eixosPreench >= totalEixosAnam;
-    const peiObj = (peiByStudent[selected.id] || {}) as Record<string, unknown>;
-    const peiKeysPro = [
-      "diagnostico", "caracterizacao", "habilidadesDesenvolvidas",
-      "adaptacoesCurriculares", "formasAvaliacao", "familiaParticipacao",
-    ];
-    let peiFilledPro = 0;
-    peiKeysPro.forEach((k) => { if (String(peiObj[k] || "").trim().length > 5) peiFilledPro++; });
-    if (Array.isArray(peiObj.objetivos) && (peiObj.objetivos as unknown[]).length > 0) peiFilledPro++;
-    if (Array.isArray(peiObj.equipe) && (peiObj.equipe as unknown[]).length > 0) peiFilledPro++;
-    const peiCompletoPro = peiFilledPro >= 8;
-    let message: string;
-    let actionLabel = `Adaptar para ${firstName}`;
-    let actionPrompt = `Adapte uma atividade para ${selected.name}${selected.diag ? ` (${selected.diag})` : ""}.`;
-    if (proxima && proxima.minutos_ate <= 180) {
-      message = `Tô vendo o perfil do(a) ${firstName}. Próxima aula em ${proxima.minutos_ate}min (${proxima.disciplina}). Adapto agora?`;
-      actionPrompt = `Adapte a aula de ${proxima.disciplina} (${proxima.bncc_codigo || "BNCC"}) para ${selected.name}${selected.diag ? ` (${selected.diag})` : ""}. Sugira 3 ajustes práticos com tempo estimado.`;
-    } else if (anamCompletaPro && peiCompletoPro) {
-      message = `Perfil do(a) ${firstName} está completo (Anamnese e PEI 8/8). Quer que eu gere uma adaptação para a próxima aula?`;
-      actionLabel = "Sugerir adaptação";
-    } else if (peiCompletoPro && !anamCompletaPro) {
-      message = `PEI do(a) ${firstName} está pronto. Falta concluir a Anamnese (${eixosPreench}/${totalEixosAnam}) para refinar as adaptações. Continuamos?`;
-      actionLabel = "Continuar Anamnese";
-      actionPrompt = `Vamos continuar a Anamnese de ${selected.name} do ponto onde paramos.`;
-    } else if (anamCompletaPro && !peiCompletoPro) {
-      message = `Anamnese do(a) ${firstName} concluída. Faltam ${8 - peiFilledPro} eixo${8 - peiFilledPro > 1 ? "s" : ""} do PEI — vamos formalizar agora?`;
-      actionLabel = "Abrir PEI";
-      actionPrompt = `Vamos preencher os eixos restantes do PEI de ${selected.name}.`;
-    } else if (eixosPreench >= 4) {
-      message = `Já dá pra eu sugerir uma adaptação simples pra próxima aula do(a) ${firstName}. Continuar Anamnese ou gerar adaptação agora?`;
-      actionLabel = "Sugerir adaptação";
-    } else {
-      const cidTxt = selected.cid && selected.cid !== "nao_informado" ? selected.cid : "";
-      const condTxt = selected.diag || "perfil singular";
-      const med = "apoio AEE/mediadora se houver";
-      message = `Tô vendo o perfil do(a) ${firstName}. ${condTxt}${cidTxt ? ` (${cidTxt})` : ""} e ${med} já é boa base. Pra eu sugerir adaptações reais preciso da Anamnese — 8 minutos guiados. Topa?`;
-      actionLabel = "Começar Anamnese";
-      actionPrompt = `Vamos começar a Anamnese de ${selected.name}, eixo por eixo.`;
-    }
+    const eixosDele = anamByStudent[selected.id] || [];
+    const peiDele = peiByStudent[selected.id] as PEIData | undefined;
+    const { message, actionLabel, actionPrompt } = sugestaoDaSofiaParaOAluno({
+      nome: selected.name,
+      diag: selected.diag,
+      cid: selected.cid,
+      proxima: sofiaCtx.dataState.proxima_aula,
+      eixosFeitos: contarEixosPreenchidos(eixosDele),
+      eixosTotal: eixosDele.length,
+      peiPartes: peiTemConteudo(peiDele) ? peiPartesPreenchidas(peiDele) : 0,
+      peiTotal: PEI_TOTAL_PARTES,
+    });
     const t = setTimeout(() => {
       sofia.pushProactive({
         message,
@@ -2020,7 +1900,7 @@ ${ident}
     let objTotal = 0;
     let objAtingidos = 0;
     for (const st of students) {
-      const m = /(\d+)\s*\/\s*(\d+)/.exec(st.anamnese || "");
+      const m = /(\d+)\s*\/\s*(\d+)/.exec(anamneseDoCartao(anamByStudent[st.id], st.anamnese));
       const feitos = m ? Number(m[1]) : 0;
       const total = m ? Number(m[2]) : 0;
       if (total > 0 && feitos >= total) anamCompletas++;
@@ -2036,7 +1916,7 @@ ${ident}
       registros += (regTodos[st.id] || []).length;
     }
     return { total: students.length, anamCompletas, anamIniciadas, peiAtivos, peiCompletos, registros, objTotal, objAtingidos };
-  }, [students, peiByStudent, regTodos]);
+  }, [students, anamByStudent, peiByStudent, regTodos]);
 
   const filtered = students.filter((s) => {
     if (turmaFilter.length > 0 && !turmaFilter.includes(s.turma)) return false;
@@ -2132,11 +2012,6 @@ ${ident}
       (e) => e.items.some((i) => i.s !== "naoObservado") || (e.obs && e.obs.trim())
     ).length;
     const peiDoAluno = (peiByStudent[selected.id] || {}) as Record<string, unknown>;
-    const peiCheck = ["diagnostico","caracterizacao","habilidadesDesenvolvidas","estrategias","adaptacoesCurriculares","adaptacoesAvaliativas","recursos","comunicacao"];
-    let peiFilled = 0;
-    peiCheck.forEach((k) => { if (String(peiDoAluno[k] || "").trim().length > 5) peiFilled++; });
-   if (objetivosDoPei(peiDoAluno).length > 0) peiFilled++;
-    if (Array.isArray(peiDoAluno.equipe) && (peiDoAluno.equipe as unknown[]).length > 0) peiFilled++;
     const objsArr = objetivosDoPei(peiDoAluno);
     const objsTotal = objsArr.length;
     const objsAtingidos = objsArr.filter((o) => objetivoConcluido(o.status)).length;
@@ -2171,6 +2046,69 @@ ${ident}
 
     toast.success(`${label} salvo`, { description: `Sincronizado para ${selected.name}.` });
   };
+
+  // ---- Ficha do aluno aberto ----
+  const primeiroNome = selected ? selected.name.split(" ")[0] : "";
+  const temDiagnostico = !!selected?.diag && selected.diag.trim() !== "" && selected.diag !== "Não informado";
+  // O PEI é medido de um jeito só em toda a ficha: pelas partes que a
+  // professora escreveu (o que veio sozinho do cadastro do aluno não conta).
+  const peiDoAluno = (selected ? peiByStudent[selected.id] : undefined) as Partial<PEIData> | undefined;
+  const peiComConteudo = peiTemConteudo(peiDoAluno);
+  const peiPartes = peiComConteudo ? peiPartesPreenchidas(peiDoAluno) : 0;
+  const peiCompleto = peiPartes >= PEI_TOTAL_PARTES;
+  const peiAtualizado =
+    typeof peiDoAluno?.atualizadoEm === "string" && peiDoAluno.atualizadoEm
+      ? new Date(peiDoAluno.atualizadoEm).toLocaleDateString("pt-BR")
+      : "";
+  const objetivosDoAluno = objetivosDoPei(peiDoAluno as Record<string, unknown> | undefined);
+  const objetivosFeitos = objetivosDoAluno.filter((o) => objetivoConcluido(o.status)).length;
+  const passo = proximoPasso({
+    nome: primeiroNome,
+    eixosFeitos: eixosPreenchidos,
+    eixosTotal: anamData.length,
+    peiPartes,
+    peiTotal: PEI_TOTAL_PARTES,
+    registros: studentRegs.length,
+  });
+  const seguirProximoPasso = () => {
+    setActiveTab(ABA_DA_ETAPA[passo.etapa]);
+    if (passo.etapa === "registros") setRegModalOpen(true);
+  };
+  // O que a anamnese já mostra do aluno: o nível dos eixos que mais pesam na
+  // sala de aula e os descritores consolidados ou ainda não alcançados.
+  const daAnamnese = (() => {
+    const nivel = (rotulo: string, eixo: string) => {
+      const e = anamData.find((x) => x.l === eixo);
+      if (!e || e.items.every((i) => i.s === "naoObservado")) return null;
+      const p = eixoPct(e.items);
+      return { l: rotulo, v: mostrarComoEI ? nivelEI(p) : `${p}%`, t: p >= 80 ? "ok" : "warn" };
+    };
+    const niveis = (
+      anamUsesEI
+        ? [
+            nivel("Linguagem e expressão", "Escuta, fala, pensamento e imaginação"),
+            nivel("Quantidades e relações", "Espaços, tempos, quantidades e relações"),
+            nivel("Eu, outro e nós", "O eu, o outro e o nós"),
+            nivel("Autonomia e cuidados de si", "Autonomia e cuidados de si"),
+            nivel("Emoção e autorregulação", "Emoção e autorregulação"),
+          ]
+        : [
+            mostrarComoEI ? null : nivel("Desempenho acadêmico", "Desempenho Acadêmico"),
+            nivel("Aspectos pedagógicos", "Aspectos Pedagógicos"),
+            nivel("Interações sociais", "Interações Sociais"),
+            nivel("Autonomia", "Autonomia"),
+            nivel("Emoção / Autorregulação", "Emoção"),
+          ]
+    ).filter((n): n is { l: string; v: string; t: string } => n !== null);
+    const itens = anamData.flatMap((e) => e.items);
+    return {
+      niveis,
+      destaques: itens.filter((i) => i.s === "consolidado").map((i) => i.d).slice(0, 3),
+      naoAlcancados: itens.filter((i) => i.s === "naoAlcancado").map((i) => i.d).slice(0, 3),
+    };
+  })();
+  const temResumoDaAnamnese =
+    daAnamnese.niveis.length > 0 || daAnamnese.destaques.length > 0 || daAnamnese.naoAlcancados.length > 0;
 
   return (
     <div className="pn inc-root">
@@ -2329,593 +2267,266 @@ ${ident}
                       onCta={() => setNewStudentOpen(true)}
                     />
                   )}
-                  {!studentsLoading && filtered.map((s) => (
-                    <AlunoCard
-                      key={s.id}
-                      // Contagem ao vivo: registros do app + anotações do WhatsApp.
-                      student={{ ...s, registros: String((regTodos[s.id] || []).length) }}
-                      onSelect={openStudent}
-                    />
-                  ))}
+                  {!studentsLoading && filtered.map((s) => {
+                    const pei = peiByStudent[s.id];
+                    return (
+                      <AlunoCard
+                        key={s.id}
+                        // Contagens ao vivo, sem depender do botão "Salvar": anamnese,
+                        // registros (do app + anotações do WhatsApp) e objetivos do PEI.
+                        student={{
+                          ...s,
+                          anamnese: anamneseDoCartao(anamByStudent[s.id], s.anamnese),
+                          registros: String((regTodos[s.id] || []).length),
+                          ...objetivosDoCartao(pei ? objetivosDoPei(pei).map((o) => o.status) : null, s),
+                        }}
+                        onSelect={openStudent}
+                      />
+                    );
+                  })}
                 </div>
               </>
             )}
 
+            {view === "detail" && !selected && (
+              <p className="ficha-abrindo" role="status">Abrindo a ficha do aluno…</p>
+            )}
+
             {view === "detail" && selected && (
               <>
-                <div className="hero">
-                  <div className="hero-l">
-                    <button className="back" onClick={() => goView("list")}><ArrowLeft size={13} /> Voltar à lista</button>
-                    <h1>{selected.name} <span className="age">· {[selected.age, selected.anoEscolar, selected.turma].filter((x) => x && x !== "—" && x !== "Sem turma").join(" · ") || "sem turma"}</span></h1>
-                    <div className="tag-row">
-                      <span className="diagnostic"><span className="pulse" />{selected.diag}</span>
-                      {selected.anoEscolar && <span className="tag"><b>Ano escolar:</b> {selected.anoEscolar}</span>}
-                      {selected.anoReferenciaPedagogico && (
-                        <span
-                          className="tag"
-                          style={{ background: "#E8F6EF", borderColor: "#CDEFE2", color: "#064E36" }}
-                          title="Ano usado pela Sofia ao gerar conteúdos pedagógicos"
+                <header className="ficha-topo">
+                  <button type="button" className="back" onClick={() => goView("list")}><ArrowLeft size={13} /> Voltar à lista</button>
+                  <div className="ficha-cab">
+                    <div className="ficha-quem">
+                      <h1>{selected.name}</h1>
+                      <p className="ficha-info">
+                        {temDiagnostico && <span className="ficha-diag">{selected.diag}</span>}
+                        <span>{linhaDoAluno(selected)}</span>
+                        <button
+                          type="button"
+                          className="ficha-editar"
+                          onClick={() => abrirEditarAluno(selected)}
+                          title="Editar nome, turma, ano escolar, CIDs e AEE"
                         >
-                          📚 <b>Ano de referência:</b> {selected.anoReferenciaPedagogico}
-                          {isAnoReferenciaDivergente(selected.anoEscolar, selected.anoReferenciaPedagogico) && (
-                            <span style={{ marginLeft: 6 }}>⚠️</span>
+                          Editar
+                        </button>
+                      </p>
+                      {(selected.anoReferenciaPedagogico || peiComConteudo) && (
+                        <p className="ficha-avisos">
+                          {selected.anoReferenciaPedagogico && (
+                            <span className="ficha-aviso" title="Ano usado pela Sofia ao gerar conteúdos pedagógicos">
+                              Ano de referência: <b>{selected.anoReferenciaPedagogico}</b>
+                              {isAnoReferenciaDivergente(selected.anoEscolar, selected.anoReferenciaPedagogico) && " ⚠️"}
+                            </span>
                           )}
-                        </span>
+                          {peiComConteudo && (
+                            <span
+                              className={"ficha-aviso " + (peiCompleto ? "ok" : "andamento")}
+                              title="Plano Educacional Individualizado salvo. A Sofia usa este PEI ao gerar relatórios."
+                            >
+                              <b>{peiCompleto ? "PEI completo" : `PEI em construção (${peiPartes} de ${PEI_TOTAL_PARTES})`}</b>
+                              {peiAtualizado ? ` · atualizado em ${peiAtualizado}` : ""}
+                            </span>
+                          )}
+                        </p>
                       )}
-                      <span className="tag"><b>Turma:</b> {selected.turma}</span>
-                      <span className="tag"><b>{selected.cid}</b></span>
-                      <span className="tag"><b>{selected.aee}</b></span>
-                      {(() => {
-                        const peiSel = (peiByStudent[selected.id] || {}) as Record<string, unknown>;
-                        const temPEI = peiTemConteudo(peiSel as Partial<PEIData>);
-                        if (!temPEI) return null;
-                        const at = typeof peiSel.atualizadoEm === "string" && peiSel.atualizadoEm
-                          ? new Date(peiSel.atualizadoEm).toLocaleDateString("pt-BR")
-                          : "";
-                        const partes = peiPartesPreenchidas(peiSel as Partial<PEIData>);
-                        const completo = partes >= PEI_TOTAL_PARTES;
-                        return (
-                          <span
-                            className="tag"
-                            style={completo
-                              ? { background: "#ECFDF5", borderColor: "#A7F3D0", color: "#065F46" }
-                              : { background: "#FFFBEB", borderColor: "#FDE68A", color: "#92400E" }}
-                            title="Plano Educacional Individualizado salvo — será usado pela Sofia ao gerar relatórios"
-                          >
-                            📋 <b>{completo ? "PEI completo" : `PEI em construção (${partes} de ${PEI_TOTAL_PARTES})`}</b>{at ? ` — atualizado em ${at}` : ""}
-                          </span>
-                        );
-                      })()}
                     </div>
-                  </div>
-                  <div className="hero-r">
-                    <button className="btn btn-secondary" onClick={() => setPeiOpen(true)}><FileText size={14} /> {isMobile ? "PEI" : "Ver PEI completo"}</button>
-                    <button className="btn btn-secondary" onClick={() => abrirEditarAluno(selected)} title="Editar nome, turma, ano escolar, CIDs e AEE"><Pencil size={14} /> {isMobile ? "Dados" : "Editar dados"}</button>
-                    <button className="btn btn-secondary" onClick={() => setObjetivosModalOpen(true)} title="Ver e atualizar os objetivos do PEI"><CheckCircle2 size={14} /> {isMobile ? "Objetivos" : "Objetivos do PEI"}</button>
-                     <button className="btn btn-primary bg-emerald-400 text-emerald-400" onClick={() => openSofiaForSelected({ prompt: `Adapte a aula de hoje para ${selected.name}`, context: `Aluno PCD: ${selected.name} · Inclusão` })}><Sparkles size={14} /> {isMobile ? "Adaptar" : "Adaptar aula de hoje"}</button>
-                  </div>
-                </div>
-
-                <h2 className="inc-block-title">O que você quer ver de {selected.name.split(" ")[0]}?</h2>
-                <div className="inc-sections" role="tablist">
-                  {([
-                    { k: "hoje", label: "Visão de hoje", desc: "Próximo passo e resumo do aluno.", icon: <CheckCircle2 size={20} />, cor: "green" },
-                    { k: "anam", label: "Anamnese", desc: "Perfil, histórico e necessidades.", icon: <FileText size={20} />, cor: "sky" },
-                    { k: "plan", label: "Planejamento", desc: "Aulas adaptadas para este aluno.", icon: <Sparkles size={20} />, cor: "sun" },
-                    { k: "reg", label: "Registros", desc: "O que aconteceu em cada aula.", icon: <Pencil size={20} />, cor: "coral" },
-                    { k: "rel", label: "Relatório IA", desc: "Relatório escrito pela Sofia.", icon: <Download size={20} />, cor: "lilac" },
-                  ] as Array<{ k: TabKey; label: string; desc: string; icon: React.ReactNode; cor: string }>).map((t) => (
                     <button
-                      key={t.k}
                       type="button"
-                      className={"inc-section" + (tab === t.k ? " active" : "")}
-                      onClick={() => {
-                        setActiveTab(t.k);
-                        // Leva direto até a seção que abriu, logo abaixo dos botões.
-                        requestAnimationFrame(() => {
-                          const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-                          document.getElementById("inc-secao-aberta")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-                        });
-                      }}
-                      role="tab"
-                      aria-selected={tab === t.k}
+                      className="btn btn-primary ficha-acao"
+                      onClick={() => openSofiaForSelected({ prompt: `Adapte a aula de hoje para ${selected.name}`, context: `Aluno PCD: ${selected.name} · Inclusão` })}
                     >
-                      <span className={"ic " + t.cor} aria-hidden>{t.icon}</span>
-                      <span className="tx"><b>{t.label}</b><small>{t.desc}</small></span>
+                      <Sparkles size={15} /> Adaptar aula de hoje
+                    </button>
+                  </div>
+                </header>
+
+                <div className="inc-abas" role="tablist" aria-label={`Partes da ficha de ${primeiroNome}`}>
+                  {ABAS_DA_FICHA.map((a) => (
+                    <button
+                      key={a.k}
+                      type="button"
+                      role="tab"
+                      id={`ficha-aba-${a.k}`}
+                      aria-selected={tab === a.k}
+                      aria-controls={`ficha-painel-${a.k}`}
+                      onClick={() => setActiveTab(a.k)}
+                    >
+                      {a.nome}
                     </button>
                   ))}
                 </div>
-                <div id="inc-secao-aberta" style={{ scrollMarginTop: 80 }} aria-hidden />
 
-                {/* PANEL: HOJE */}
-                <div className={"panel" + (tab === "hoje" ? " active" : "")}>
-                  <div className="section-head" style={{ marginBottom: 10 }}>
-                    <h3>Visão de hoje · {selected.name}</h3>
-                    <span className="legal">{selected.anoEscolar || "Ano escolar não informado"}</span>
-                    <button className="btn btn-primary bg-emerald-400 text-emerald-400" onClick={() => saveTab("Visão de hoje")}><CheckCircle2 size={14} /> Salvar</button>
-                  </div>
-                  <div className="hoje-grid">
-                    <div className="col-l">
-                  <div className="action-card">
-                    {(() => {
-                      const firstName = selected.name.split(" ")[0];
-                      const totalEixos = anamData.length;
-                      const totalRegs = (regTodos[selected.id] || []).length;
-                      const pei = (peiByStudent[selected.id] || {}) as Record<string, unknown>;
-                      const peiCheck: string[] = [
-                        "diagnostico", "caracterizacao", "habilidadesDesenvolvidas",
-                        "adaptacoesCurriculares", "formasAvaliacao", "familiaParticipacao",
-                      ];
-                      let peiFilled = 0;
-                      peiCheck.forEach((k) => { if (String(pei[k] || "").trim().length > 5) peiFilled++; });
-                      if (Array.isArray(pei.objetivos) && (pei.objetivos as unknown[]).length > 0) peiFilled++;
-                      if (Array.isArray(pei.equipe) && (pei.equipe as unknown[]).length > 0) peiFilled++;
-                      const peiPct = Math.round((peiFilled / 8) * 100);
-                      const anamPct = Math.round((eixosPreenchidos / Math.max(totalEixos, 1)) * 100);
-                      const ultimoReg = (regTodos[selected.id] || [])[0];
-                      const anamCompleta = eixosPreenchidos >= totalEixos && totalEixos > 0;
-                      const peiCompleto = peiFilled >= 8;
-
-                      // Estágio 0 — sem nada
-                      if (eixosPreenchidos === 0 && peiFilled === 0 && totalRegs === 0) {
-                        return (
-                          <>
-                            <div className="ac-head">
-                              <div className="sofia">S</div>
-                              <div className="ac-head-txt">
-                                <b>Sofia ainda está conhecendo {firstName}</b>
-                                <span>Preencha a Anamnese e o PEI para receber sugestões personalizadas</span>
-                              </div>
-                              <span className="ac-tag">Novo</span>
-                            </div>
-                            <h2 className="ac-title">Vamos começar pela <em>Anamnese</em> de {firstName}</h2>
-                            <p className="ac-body">Sem registros ainda. Preencha os eixos da Anamnese e cadastre o PEI para que a Sofia possa sugerir adaptações de aula alinhadas ao perfil e à BNCC.</p>
-                            <div className="ac-cta">
-                              <button className="btn btn-primary bg-emerald-400 text-emerald-400" onClick={() => setActiveTab("anam")}>Preencher Anamnese <ChevronRight size={14} /></button>
-                              <button className="btn-ghost-dark" onClick={() => setPeiOpen(true)}>Abrir PEI</button>
-                            </div>
-                          </>
-                        );
-                      }
-
-                      // Estágio 1 — Anamnese em andamento (ainda incompleta) e PEI ainda fraco
-                      if (!anamCompleta && peiFilled < 4) {
-                        const restantes = totalEixos - eixosPreenchidos;
-                        return (
-                          <>
-                            <div className="ac-head">
-                              <div className="sofia">S</div>
-                              <div className="ac-head-txt">
-                                <b>Anamnese em andamento</b>
-                                <span>{eixosPreenchidos} de {totalEixos} eixos preenchidos · {anamPct}%</span>
-                              </div>
-                              <span className="ac-tag" style={{ background: "#FEF3C7", color: "#92400E" }}>Em progresso</span>
-                            </div>
-                            <h2 className="ac-title">Faltam <em>{restantes} eixo{restantes > 1 ? "s" : ""}</em> para liberar adaptações personalizadas</h2>
-                            <p className="ac-body">
-                              Já estou conhecendo {firstName}{ultimoReg ? `. Último registro: "${ultimoReg.body.slice(0, 90)}${ultimoReg.body.length > 90 ? "…" : ""}"` : ""}. Continue preenchendo a Anamnese ou já adiante o PEI.
-                            </p>
-                            <div className="ac-cta">
-                              <button className="btn btn-primary bg-emerald-400 text-emerald-400" onClick={() => setActiveTab("anam")}>Continuar Anamnese <ChevronRight size={14} /></button>
-                              <button className="btn-ghost-dark" onClick={() => setPeiOpen(true)}>Abrir PEI ({peiFilled}/8)</button>
-                            </div>
-                          </>
-                        );
-                      }
-
-                      // Estágio 1b — PEI completo mas Anamnese ainda incompleta
-                      if (!anamCompleta && peiCompleto) {
-                        const restantes = totalEixos - eixosPreenchidos;
-                        return (
-                          <>
-                            <div className="ac-head">
-                              <div className="sofia">S</div>
-                              <div className="ac-head-txt">
-                                <b>PEI 8/8 · falta concluir a Anamnese</b>
-                                <span>Anamnese {anamPct}% · PEI 100% · {totalRegs} registro{totalRegs !== 1 ? "s" : ""}</span>
-                              </div>
-                              <span className="ac-tag" style={{ background: "#FEF3C7", color: "#92400E" }}>Quase lá</span>
-                            </div>
-                            <h2 className="ac-title">Falta{restantes > 1 ? "m" : ""} <em>{restantes} eixo{restantes > 1 ? "s" : ""}</em> da Anamnese para refinar as adaptações</h2>
-                            <p className="ac-body">O PEI de {firstName} está completo. Concluir a Anamnese me dá a linha de base para sugerir adaptações ainda mais precisas.</p>
-                            <div className="ac-cta">
-                              <button className="btn btn-primary bg-emerald-400 text-emerald-400" onClick={() => setActiveTab("anam")}>Concluir Anamnese <ChevronRight size={14} /></button>
-                              <button className="btn-ghost-dark" onClick={() => setActiveTab("plan")}>Adaptar atividade</button>
-                            </div>
-                          </>
-                        );
-                      }
-
-                      // Estágio 2 — Anamnese completa, PEI ainda fraco (<4)
-                      if (anamCompleta && peiFilled < 4) {
-                        return (
-                          <>
-                            <div className="ac-head">
-                              <div className="sofia">S</div>
-                              <div className="ac-head-txt">
-                                <b>Anamnese pronta · agora o PEI</b>
-                                <span>{peiFilled} de 8 eixos do PEI preenchidos</span>
-                              </div>
-                              <span className="ac-tag" style={{ background: "#DBEAFE", color: "#1E40AF" }}>Próximo passo</span>
-                            </div>
-                            <h2 className="ac-title">Hora de cadastrar o <em>PEI</em> de {firstName}</h2>
-                            <p className="ac-body">Já tenho o perfil pedagógico de {firstName}. Vamos formalizar o Plano Educacional Individualizado para alinhar metas, adaptações e equipe responsável.</p>
-                            <div className="ac-cta">
-                              <button className="btn btn-primary bg-emerald-400 text-emerald-400" onClick={() => setPeiOpen(true)}>Preencher PEI <ChevronRight size={14} /></button>
-                              <button className="btn-ghost-dark" onClick={() => setActiveTab("anam")}>Revisar Anamnese</button>
-                            </div>
-                          </>
-                        );
-                      }
-
-                      // Estágio 3 — PEI parcial (4-7/8), independente da Anamnese
-                      if (!peiCompleto) {
-                        return (
-                          <>
-                            <div className="ac-head">
-                              <div className="sofia">S</div>
-                              <div className="ac-head-txt">
-                                <b>PEI quase completo · {peiPct}%</b>
-                                <span>{peiFilled} de 8 eixos · Anamnese {anamPct}% · {totalRegs} registro{totalRegs !== 1 ? "s" : ""}</span>
-                              </div>
-                              <span className="ac-tag" style={{ background: "#DBEAFE", color: "#1E40AF" }}>Avançando</span>
-                            </div>
-                            <h2 className="ac-title">Já consigo sugerir <em>adaptações</em> para {firstName}</h2>
-                            <p className="ac-body">
-                              Faltam <b>{8 - peiFilled} eixo{8 - peiFilled > 1 ? "s" : ""}</b> do PEI para um plano completo.
-                              {ultimoReg ? ` Último registro: "${ultimoReg.body.slice(0, 80)}${ultimoReg.body.length > 80 ? "…" : ""}"` : ""}
-                            </p>
-                            <div className="ac-cta">
-                              <button className="btn btn-primary bg-emerald-400 text-emerald-400" onClick={() => setPeiOpen(true)}>Concluir PEI <ChevronRight size={14} /></button>
-                              <button className="btn-ghost-dark" onClick={() => setActiveTab("plan")}>Adaptar atividade</button>
-                            </div>
-                          </>
-                        );
-                      }
-
-                      // Estágio 4 — Anamnese 100% e PEI 8/8: foco em evolução + adaptações
-                      return (
-                        <>
-                          <div className="ac-head">
-                            <div className="sofia">S</div>
-                            <div className="ac-head-txt">
-                              <b>Perfil completo · acompanhando evolução</b>
-                              <span>Anamnese 100% · PEI 8/8 · {totalRegs} registro{totalRegs !== 1 ? "s" : ""} pedagógico{totalRegs !== 1 ? "s" : ""}</span>
-                            </div>
-                            <span className="ac-tag" style={{ background: "#DCFCE7", color: "#166534" }}>Pronto</span>
-                          </div>
-                          <h2 className="ac-title">Sigo acompanhando a evolução de <em>{firstName}</em></h2>
-                          <p className="ac-body">
-                            {ultimoReg
-                              ? <>Último registro ({ultimoReg.when}): "{ultimoReg.body.slice(0, 110)}{ultimoReg.body.length > 110 ? "…" : ""}". Posso adaptar a próxima aula com base nesse contexto.</>
-                              : <>Cadastre registros pedagógicos para que eu acompanhe a evolução e refine as adaptações automaticamente.</>}
-                          </p>
-                          <div className="ac-cta">
-                            <button className="btn btn-primary bg-emerald-400 text-emerald-400" onClick={() => setActiveTab("plan")}>Adaptar próxima aula <ChevronRight size={14} /></button>
-                            <button className="btn-ghost-dark" onClick={() => setActiveTab("reg")}>Novo registro</button>
-                            <button className="btn-ghost-dark" onClick={() => setPeiOpen(true)}>Revisar PEI</button>
-                          </div>
-                        </>
-                      );
-                    })()}
-                  </div>
-
-                  <div className={`section${isMobile && colPei ? " m-collapsed" : ""}`}>
-                    <div className="section-head">
-                      <h3>Plano Educacional Individualizado · Eixos ativos</h3>
-                      <span className="legal">{leisCurtoInclusao(selected)} · BNCC</span>
-                      <button className="more" onClick={() => setPeiOpen(true)}>Ver completo →</button>
-                      {isMobile && (
-                        <button type="button" className="incl-mcol-btn" aria-label={colPei ? "Expandir" : "Recolher"} onClick={() => setColPei((v) => !v)}>
-                          <ChevronDown size={18} style={{ transform: colPei ? "rotate(0deg)" : "rotate(180deg)", transition: "transform .15s" }} />
-                        </button>
-                      )}
-                    </div>
-                    <div className="pei-grid">
-                      {PEI_EIXOS.map((e) => (
-                        <button key={e.h} className="pei" onClick={() => setActiveTab("anam")}>
-                          <div className={"pei-icon " + e.cls}>{e.ic}</div>
-                          <h4>{e.h}</h4>
-                          <div className="pei-status">
-                            <span className={e.tone === "ok" ? "ok" : "warn"}>●</span> {e.status}
-                          </div>
-                          <span className="meta">{e.meta}</span>
-                          <p>{e.body}</p>
-                        </button>
+                {/* Resumo: um próximo passo só e o que já se sabe do aluno */}
+                <div className={"panel ficha-resumo" + (tab === "hoje" ? " active" : "")} role="tabpanel" id="ficha-painel-hoje" aria-labelledby="ficha-aba-hoje">
+                  <section className="ficha-card" aria-labelledby="ficha-proximo-passo">
+                    <h2 id="ficha-proximo-passo">{passo.titulo}</h2>
+                    <p className="ficha-mu">{passo.texto}</p>
+                    <ol className="ficha-passos">
+                      {passo.passos.map((p, i) => (
+                        <li key={p.etapa}>
+                          <button
+                            type="button"
+                            className={"ficha-passo " + p.estado}
+                            aria-current={p.estado === "agora" ? "step" : undefined}
+                            onClick={() => setActiveTab(ABA_DA_ETAPA[p.etapa])}
+                          >
+                            <span className="n" aria-hidden>{p.estado === "feito" ? "✓" : i + 1}</span>
+                            <span className="tx"><b>{p.nome}</b><small>{p.detalhe}</small></span>
+                          </button>
+                        </li>
                       ))}
+                    </ol>
+                    <div className="ficha-acoes">
+                      <button type="button" className="btn btn-primary" onClick={seguirProximoPasso}>
+                        {passo.botao} <ChevronRight size={15} />
+                      </button>
                     </div>
-                  </div>
+                  </section>
 
-                  <div className={`section${isMobile && colTimeline ? " m-collapsed" : ""}`}>
-                    <div className="section-head">
-                      <h3>Linha do tempo pedagógica</h3>
-                      <button className="more" onClick={() => setActiveTab("reg")}>Todos os {studentRegs.length} registros →</button>
-                      {isMobile && (
-                        <button type="button" className="incl-mcol-btn" aria-label={colTimeline ? "Expandir" : "Recolher"} onClick={() => setColTimeline((v) => !v)}>
-                          <ChevronDown size={18} style={{ transform: colTimeline ? "rotate(0deg)" : "rotate(180deg)", transition: "transform .15s" }} />
+                  {objetivosDoAluno.length > 0 && (
+                    <section className="ficha-card ficha-card-linha" aria-labelledby="ficha-objetivos">
+                      <div>
+                        <h2 id="ficha-objetivos">Objetivos do PEI</h2>
+                        <p className="ficha-mu">
+                          {objetivosFeitos} de {objetivosDoAluno.length} realizado{objetivosDoAluno.length === 1 ? "" : "s"}
+                        </p>
+                      </div>
+                      <button type="button" className="btn btn-secondary" onClick={() => setObjetivosModalOpen(true)}>
+                        Ver objetivos
+                      </button>
+                    </section>
+                  )}
+
+                  <section className="ficha-card" aria-labelledby="ficha-ultimos-registros">
+                    <div className="ficha-card-topo">
+                      <h2 id="ficha-ultimos-registros">Últimos registros</h2>
+                      {studentRegs.length > 3 && (
+                        <button type="button" className="ficha-link" onClick={() => setActiveTab("reg")}>
+                          Ver todos os {studentRegs.length} registros
                         </button>
                       )}
                     </div>
-                    <div className="tl">
-                      {studentRegs.length === 0 ? (
-                        <p style={{ color: "var(--muted)", fontSize: 12.5 }}>Nenhum registro ainda. Os eventos pedagógicos de {selected.name.split(" ")[0]} aparecerão aqui.</p>
-                      ) : (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                          {studentRegs.slice(0, 5).map((r) => (
-                            <div key={r.id} className="reg-item">
-                              <div className="reg-item-head">
-                                <span className="reg-when">{r.when}</span>
-                                <span className="reg-author">· {r.who}</span>
-                                <span className={"reg-cat " + r.cat}>{REG_CAT_LABEL[r.cat]}</span>
-                              </div>
-                              <div className="reg-body">{r.body}</div>
+                    {studentRegs.length === 0 ? (
+                      <p className="ficha-vazio">Nenhum registro ainda. O que você anotar nas aulas aparece aqui.</p>
+                    ) : (
+                      <div className="ficha-registros">
+                        {studentRegs.slice(0, 3).map((r) => (
+                          <div key={r.id} className="reg-item">
+                            <div className="reg-item-head">
+                              <span className="reg-when">{r.when}</span>
+                              <span className="reg-author">· {r.who}</span>
+                              <span className={"reg-cat " + r.cat}>{REG_CAT_LABEL[r.cat]}</span>
+                            </div>
+                            <div className="reg-body">{r.body}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  {eixosPreenchidos > 0 && temResumoDaAnamnese && (
+                    <section className="ficha-card" aria-labelledby="ficha-da-anamnese">
+                      <div className="ficha-card-topo">
+                        <h2 id="ficha-da-anamnese">O que a anamnese mostra</h2>
+                        <button type="button" className="ficha-link" onClick={() => setActiveTab("anam")}>
+                          Abrir a anamnese
+                        </button>
+                      </div>
+                      {daAnamnese.niveis.length > 0 && (
+                        <div className="ficha-niveis">
+                          {daAnamnese.niveis.map((n) => (
+                            <div className="ficha-nivel" key={n.l}>
+                              <span>{n.l}</span>
+                              <b className={n.t}>{n.v}</b>
                             </div>
                           ))}
-                          {studentRegs.length > 5 && (
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              style={{ alignSelf: "flex-start", fontSize: 12 }}
-                              onClick={() => setActiveTab("reg")}
-                            >
-                              Ver todos os {studentRegs.length} registros
-                            </button>
+                        </div>
+                      )}
+                      {(daAnamnese.destaques.length > 0 || daAnamnese.naoAlcancados.length > 0) && (
+                        <div className="ficha-listas">
+                          {daAnamnese.destaques.length > 0 && (
+                            <div>
+                              <b>{mostrarComoEI ? "Conquistas" : "Destaques"}</b>
+                              <ul>{daAnamnese.destaques.map((d) => <li key={d}>{d}</li>)}</ul>
+                            </div>
+                          )}
+                          {daAnamnese.naoAlcancados.length > 0 && (
+                            <div>
+                              <b>Ainda não alcançado</b>
+                              <ul>{daAnamnese.naoAlcancados.map((d) => <li key={d}>{d}</li>)}</ul>
+                            </div>
                           )}
                         </div>
                       )}
-                    </div>
-                  </div>
-                    </div>
+                    </section>
+                  )}
 
-                    <aside className="col-r">
-                       <InclusaoSuggestions
-                         entityId={selected.id ? String(selected.id) : selected.name}
-                         onAction={(s) => {
-                           if (s.id === "inc-adapt" || s.id.startsWith("rule-adapt-")) {
-                             setActiveTab("plan");
-                             openSofiaForSelected({
-                               prompt: s.prompt.replace(/este aluno/gi, selected.name),
-                               context: s.context,
-                             });
-                             return;
-                           }
-                           if (s.id === "inc-parecer") {
-                             setActiveTab("rel");
-                             const temRegs = (regTodos[selected.id] || []).length > 0;
-                             if (!temRegs) {
-                               toast.info("Cadastre ao menos um registro para gerar o parecer.");
-                               return;
-                             }
-                             handleGerarParecer();
-                             return;
-                           }
-                           openSofiaForSelected({ prompt: s.prompt, context: s.context });
-                         }}
-                       />
-
-                      <div className={`context-card${isMobile && colCtx ? " m-collapsed" : ""}`}>
-                        <h4 style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                          Contexto rápido
-                          {isMobile && (
-                            <button type="button" className="incl-mcol-btn" style={{ marginLeft: "auto" }} aria-label={colCtx ? "Expandir" : "Recolher"} onClick={() => setColCtx((v) => !v)}>
-                              <ChevronDown size={18} style={{ transform: colCtx ? "rotate(0deg)" : "rotate(180deg)", transition: "transform .15s" }} />
-                            </button>
-                          )}
-                        </h4>
-                        {eixosPreenchidos === 0 ? (
-                          <>
-                            {([
-                              { l: "Ano escolar", v: selected.anoEscolar || "Não informado" },
-                              { l: "Turma", v: selected.turma },
-                              { l: "Diagnóstico", v: selected.diag },
-                              { l: "CID", v: selected.cid },
-                              { l: "AEE / Mediação", v: selected.aee },
-                            ] as Array<{ l: string; v: string }>).map((r) => (
-                              <div className="ctx-row" key={r.l}>
-                                <span className="lbl">{r.l}</span>
-                                <span className="ctx-pill">{r.v || "—"}</span>
-                              </div>
-                            ))}
-                            <div style={{
-                              marginTop: 12, padding: 12, borderRadius: 10,
-                              background: "var(--accent-soft)", border: "1px dashed var(--accent)",
-                              display: "flex", flexDirection: "column", gap: 8,
-                            }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 700, color: "var(--accent)" }}>
-                                <Lightbulb size={14} /> Anamnese ainda não preenchida
-                              </div>
-                              <p style={{ margin: 0, fontSize: 12, color: "var(--text)" }}>
-                                Sem a Anamnese, o contexto rápido fica limitado. Preencha os eixos para que a Sofia traga aqui o desempenho, destaques e pontos de atenção de {selected.name.split(" ")[0]}.
-                              </p>
-                              <button
-                                className="btn btn-primary bg-emerald-400 text-emerald-400"
-                                style={{ alignSelf: "flex-start" }}
-                                onClick={() => setActiveTab("anam")}
-                              >
-                                <Plus size={14} /> Preencher Anamnese
-                              </button>
-                            </div>
-                          </>
-                        ) : (() => {
-                          const findEixo = (label: string) => anamData.find((e) => e.l === label);
-                          const pillFor = (label: string): { v: string; t: "" | "warn" | "ok" } => {
-                            const e = findEixo(label);
-                            if (!e) return { v: "Sem dados", t: "" };
-                            const obs = e.items.filter((i) => i.s !== "naoObservado");
-                            if (obs.length === 0) return { v: "Sem dados", t: "" };
-                            const p = eixoPct(e.items);
-                            return { v: mostrarComoEI ? nivelEI(p) : `${p}%`, t: p >= 80 ? "ok" : p >= 40 ? "warn" : "warn" };
-                          };
-                          const baseLinhas: Array<{ l: string; v: string; t: "" | "warn" | "ok" }> = [
-                            { l: "Ano escolar", v: selected.anoEscolar || "Não informado", t: "" },
-                            { l: "Turma", v: selected.turma, t: "" },
-                            { l: "Diagnóstico", v: selected.diag, t: "" },
-                            { l: "CID", v: selected.cid, t: "" },
-                            { l: "AEE / Mediação", v: selected.aee, t: "" },
-                            { l: "Anamnese", v: `${eixosPreenchidos}/${anamData.length} eixos`, t: eixosPreenchidos === 0 ? "warn" : eixosPreenchidos >= anamData.length / 2 ? "ok" : "warn" },
-                          ];
-                          const linhas: Array<{ l: string; v: string; t: "" | "warn" | "ok" }> = anamUsesEI
-                            ? [
-                                ...baseLinhas,
-                                { l: "Linguagem e expressão", ...pillFor("Escuta, fala, pensamento e imaginação") },
-                                { l: "Quantidades e relações", ...pillFor("Espaços, tempos, quantidades e relações") },
-                                { l: "Eu, outro e nós", ...pillFor("O eu, o outro e o nós") },
-                                { l: "Autonomia e cuidados de si", ...pillFor("Autonomia e cuidados de si") },
-                                { l: "Emoção e autorregulação", ...pillFor("Emoção e autorregulação") },
-                              ]
-                            : [
-                                ...baseLinhas,
-                                ...(mostrarComoEI ? [] : [{ l: "Desempenho acadêmico", ...pillFor("Desempenho Acadêmico") }]),
-                                { l: "Aspectos pedagógicos", ...pillFor("Aspectos Pedagógicos") },
-                                { l: "Interações sociais", ...pillFor("Interações Sociais") },
-                                { l: "Autonomia", ...pillFor("Autonomia") },
-                                { l: "Emoção / Autorregulação", ...pillFor("Emoção") },
-                              ];
-                          return linhas.map((r) => (
-                            <div className="ctx-row" key={r.l}>
-                              <span className="lbl">{r.l}</span>
-                              <span className={"ctx-pill" + (r.t ? " " + r.t : "")}>{r.v}</span>
-                            </div>
-                          ));
-                        })()}
-                        {eixosPreenchidos > 0 && (() => {
-                          const consolidados: string[] = [];
-                          const naoAlcancados: string[] = [];
-                          anamData.forEach((e) => {
-                            e.items.forEach((i) => {
-                              if (i.s === "consolidado") consolidados.push(i.d);
-                              else if (i.s === "naoAlcancado") naoAlcancados.push(i.d);
-                            });
-                          });
-                          if (consolidados.length === 0 && naoAlcancados.length === 0) {
-                            return (
-                              <p style={{ marginTop: 10, fontSize: 12, color: "var(--muted)" }}>
-                                Preencha a Anamnese para ver as conquistas e o que ainda não foi alcançado aqui.
-                              </p>
-                            );
-                          }
+                  {eixosPreenchidos > 0 && studentRegs.length >= 3 && (
+                    <section className="ficha-card" aria-labelledby="ficha-evolucao">
+                      <h2 id="ficha-evolucao">Evolução das habilidades</h2>
+                      <p className="ficha-mu">Pela anamnese e pelos {studentRegs.length} registros de aula.</p>
+                      <div className="ficha-skills">
+                        {skillsEvolucao.map((s) => {
+                          const arrow = s.trend === "up" ? "↑" : s.trend === "down" ? "↓" : "→";
+                          const arrowColor = s.trend === "up" ? "var(--success)" : s.trend === "down" ? "var(--danger)" : "var(--muted)";
+                          const visible = s.observed || s.count > 0;
                           return (
-                            <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-                              {consolidados.length > 0 && (
-                                <div>
-                                  <b style={{ fontSize: 11, color: "var(--success)" }}>{mostrarComoEI ? "Conquistas" : "Destaques"}</b>
-                                  <ul style={{ margin: "4px 0 0 16px", padding: 0, fontSize: 12 }}>
-                                    {consolidados.slice(0, 3).map((c) => <li key={c}>{c}</li>)}
-                                  </ul>
-                                </div>
-                              )}
-                              {naoAlcancados.length > 0 && (
-                                <div>
-                                  <b style={{ fontSize: 11, color: "var(--warn)" }}>Ainda não alcançado</b>
-                                  <ul style={{ margin: "4px 0 0 16px", padding: 0, fontSize: 12 }}>
-                                    {naoAlcancados.slice(0, 3).map((c) => <li key={c}>{c}</li>)}
-                                  </ul>
-                                </div>
-                              )}
+                            <div className="skill" key={s.l}>
+                              <div className="skill-head">
+                                <b>{s.l}</b>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                  {visible && s.delta !== 0 && !mostrarComoEI && (
+                                    <span style={{ color: arrowColor, fontSize: 11, fontWeight: 700 }} title={`Anamnese ${s.baseline}% · ${s.pos > 0 ? `+${s.pos}` : ""}${s.pos > 0 && s.neg > 0 ? " / " : ""}${s.neg > 0 ? `-${s.neg}` : ""} registros`}>
+                                      {arrow} {s.delta > 0 ? `+${s.delta}` : s.delta}
+                                    </span>
+                                  )}
+                                  <span>{visible ? (mostrarComoEI ? nivelEI(s.p) : `${s.p}%`) : "—"}</span>
+                                </span>
+                              </div>
+                              <div className="skill-bar"><div className={"skill-fill" + (s.c ? " " + s.c : "")} style={{ width: s.p + "%" }} /></div>
                             </div>
                           );
-                        })()}
+                        })}
                       </div>
+                    </section>
+                  )}
 
-                      <div className={`skills-card${isMobile && colSkills ? " m-collapsed" : ""}`}>
-                        <h4 style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                          <Sparkles size={14} style={{ color: "var(--accent)" }} />
-                          Habilidades · evolução
-                          <span style={{ fontSize: 10, fontWeight: 500, color: "var(--muted)", marginLeft: "auto" }}>
-                            base Anamnese + {studentRegs.length} registro{studentRegs.length === 1 ? "" : "s"}
-                          </span>
-                          {isMobile && (
-                            <button type="button" className="incl-mcol-btn" aria-label={colSkills ? "Expandir" : "Recolher"} onClick={() => setColSkills((v) => !v)}>
-                              <ChevronDown size={18} style={{ transform: colSkills ? "rotate(0deg)" : "rotate(180deg)", transition: "transform .15s" }} />
-                            </button>
-                          )}
-                        </h4>
-                        {(() => {
-                          const MIN_REGS = 3;
-                          const totalRegs = studentRegs.length;
-                          const catsPresentes = new Set(studentRegs.map((r) => r.cat));
-                          const catsFaltantes = (["ped","com","sen","fam"] as RegCat[]).filter((c) => !catsPresentes.has(c));
-                          const eixosFaltantes = anamData.length - eixosPreenchidos;
-                          if (eixosPreenchidos === 0) {
-                            return (
-                              <div style={{ marginTop: 8, padding: 10, borderRadius: 8, background: "color-mix(in oklab, var(--warn) 12%, transparent)", border: "1px solid color-mix(in oklab, var(--warn) 35%, transparent)" }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: "var(--warn)" }}>
-                                  <Lightbulb size={14} /> Sem dados para calcular evolução
-                                </div>
-                                <p style={{ fontSize: 12, color: "var(--muted)", margin: "4px 0 8px" }}>
-                                  Preencha a <b>Anamnese</b> do aluno para definir a linha de base das habilidades.
-                                </p>
-                                <button className="btn btn-secondary" style={{ fontSize: 11, padding: "4px 8px" }} onClick={() => setActiveTab("anam")}>
-                                  Preencher Anamnese
-                                </button>
-                              </div>
-                            );
-                          }
-                          if (totalRegs < MIN_REGS) {
-                            return (
-                              <div style={{ marginTop: 8, padding: 10, borderRadius: 8, background: "color-mix(in oklab, var(--warn) 12%, transparent)", border: "1px solid color-mix(in oklab, var(--warn) 35%, transparent)" }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: "var(--warn)" }}>
-                                  <Lightbulb size={14} /> Poucos registros para calcular evolução
-                                </div>
-                                <p style={{ fontSize: 12, color: "var(--muted)", margin: "4px 0 6px" }}>
-                                  Você tem <b>{totalRegs}</b> de <b>{MIN_REGS}</b> registros mínimos. Adicione novos registros do aluno para que a Sofia possa identificar tendências.
-                                </p>
-                                {catsFaltantes.length > 0 && (
-                                  <p style={{ fontSize: 11, color: "var(--muted)", margin: "0 0 6px" }}>
-                                    Sugestão: registrar nas áreas {catsFaltantes.map((c) => <b key={c} style={{ color: "var(--text)" }}>{REG_CAT_LABEL[c]}</b>).reduce<React.ReactNode[]>((acc, el, i) => acc.length ? [...acc, ", ", el] : [el], [])}.
-                                  </p>
-                                )}
-                                {eixosFaltantes > 0 && (
-                                  <p style={{ fontSize: 11, color: "var(--muted)", margin: "0 0 8px" }}>
-                                    Faltam ainda <b>{eixosFaltantes}</b> eixo{eixosFaltantes === 1 ? "" : "s"} da Anamnese para uma linha de base completa.
-                                  </p>
-                                )}
-                                <button className="btn btn-secondary" style={{ fontSize: 11, padding: "4px 8px" }} onClick={() => { setActiveTab("reg"); setRegModalOpen(true); }}>
-                                  Novo registro
-                                </button>
-                              </div>
-                            );
-                          }
-                          return (
-                            <>
-                            {
-                          skillsEvolucao.map((s) => {
-                            const arrow = s.trend === "up" ? "↑" : s.trend === "down" ? "↓" : "→";
-                            const arrowColor = s.trend === "up" ? "var(--success)" : s.trend === "down" ? "var(--danger)" : "var(--muted)";
-                            const visible = s.observed || s.count > 0;
-                            return (
-                              <div className="skill" key={s.l}>
-                                <div className="skill-head">
-                                  <b>{s.l}</b>
-                                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                                    {visible && s.delta !== 0 && !mostrarComoEI && (
-                                      <span style={{ color: arrowColor, fontSize: 11, fontWeight: 700 }} title={`Anamnese ${s.baseline}% · ${s.pos > 0 ? `+${s.pos}` : ""}${s.pos > 0 && s.neg > 0 ? " / " : ""}${s.neg > 0 ? `-${s.neg}` : ""} registros`}>
-                                        {arrow} {s.delta > 0 ? `+${s.delta}` : s.delta}
-                                      </span>
-                                    )}
-                                    <span>{visible ? (mostrarComoEI ? nivelEI(s.p) : `${s.p}%`) : "—"}</span>
-                                  </span>
-                                </div>
-                                <div className="skill-bar"><div className={"skill-fill" + (s.c ? " " + s.c : "")} style={{ width: s.p + "%" }} /></div>
-                              </div>
-                            );
-                          })
-                            }
-                            </>
-                          );
-                        })()}
-                      </div>
-
-                      <div className="trust-card">
-                        <span className="dot" />
-                        <span><b>PEI com base na {leisCurtoInclusao(selected)}.</b> Modelo pronto para você revisar e entregar conforme as regras da sua rede.</span>
-                      </div>
-                    </aside>
-                  </div>
+                  <p className="ficha-lei">{fraseLegalCurtaInclusao(selected)}</p>
                 </div>
 
-                {/* PANEL: ANAMNESE (placeholder retains existing content) */}
-                <div className={"panel" + (tab === "anam" ? " active" : "")}>
+                {/* PEI: o plano do aluno, os objetivos e a escrita com a Sofia */}
+                <div className={"panel" + (tab === "pei" ? " active" : "")} role="tabpanel" id="ficha-painel-pei" aria-labelledby="ficha-aba-pei">
+                  <section className="ficha-card" aria-labelledby="ficha-pei">
+                    <h2 id="ficha-pei">PEI de {primeiroNome}</h2>
+                    <p className="ficha-mu">
+                      {peiCompleto
+                        ? "Completo"
+                        : peiComConteudo
+                          ? `Em construção: ${peiPartes} de ${PEI_TOTAL_PARTES} partes preenchidas`
+                          : "Ainda não começado"}
+                      {peiComConteudo && peiAtualizado ? ` · atualizado em ${peiAtualizado}` : ""}
+                    </p>
+                    <p className="ficha-texto">
+                      O PEI (Plano Educacional Individualizado) reúne os objetivos, as adaptações e os apoios de {primeiroNome}.
+                      Você pode preencher aqui ou pedir para a Sofia escrever com você.
+                    </p>
+                    <div className="ficha-acoes">
+                      <button type="button" className="btn btn-primary" onClick={() => setPeiOpen(true)}>
+                        <FileText size={15} /> {peiComConteudo ? "Abrir o PEI" : "Começar o PEI"}
+                      </button>
+                      <button type="button" className="btn btn-secondary" onClick={() => setObjetivosModalOpen(true)}>
+                        <CheckCircle2 size={15} /> Objetivos do PEI
+                      </button>
+                      <Link to="/inclusao/pei" search={{ aluno: selected.id } as never} className="btn btn-secondary">
+                        <Sparkles size={15} /> Escrever o PEI com a Sofia
+                      </Link>
+                    </div>
+                  </section>
+                </div>
+
+                {/* Anamnese */}
+                <div className={"panel" + (tab === "anam" ? " active" : "")} role="tabpanel" id="ficha-painel-anam" aria-labelledby="ficha-aba-anam">
                   <div className="section">
                     <div className="section-head">
                       <h3>Anamnese · {eixosPreenchidos} de {anamData.length} eixos preenchidos</h3>
@@ -3139,7 +2750,7 @@ ${ident}
                   </div>
                 </div>
 
-                <div className={"panel" + (tab === "plan" ? " active" : "")}>
+                <div className={"panel" + (tab === "plan" ? " active" : "")} role="tabpanel" id="ficha-painel-plan" aria-labelledby="ficha-aba-plan">
                   <div className="section">
                     <div className="section-head">
                       <h3>Planejamento adaptado · {selected?.name || ""}</h3>
@@ -3245,7 +2856,7 @@ ${ident}
                         {studentPlans.length === 0 ? (
                           <div style={{ background: "#fff", border: "1px dashed var(--border)", borderRadius: 11, padding: 22, textAlign: "center", color: "var(--muted)", fontSize: 13 }}>
                             Nenhum plano de aula registrado para <b>{selected?.name || "este aluno"}</b> ainda.<br />
-                            Use <b>Gerar novo plano adaptado</b> para começar.
+                            Use <b>Gerar aula adaptada</b> para começar.
                           </div>
                         ) : studentPlans.map((p) => (
                           planViewMode === "topicos" ? (
@@ -3321,7 +2932,7 @@ ${ident}
                   </div>
                 </div>
 
-                <div className={"panel" + (tab === "reg" ? " active" : "")}>
+                <div className={"panel" + (tab === "reg" ? " active" : "")} role="tabpanel" id="ficha-painel-reg" aria-labelledby="ficha-aba-reg">
                   <div className="section">
                     <div className="section-head">
                       <h3>Registros pedagógicos · {studentRegs.length}</h3>
@@ -3361,7 +2972,7 @@ ${ident}
                   </div>
                 </div>
 
-                <div className={"panel" + (tab === "rel" ? " active" : "")}>
+                <div className={"panel" + (tab === "rel" ? " active" : "")} role="tabpanel" id="ficha-painel-rel" aria-labelledby="ficha-aba-rel">
                   <div className="section">
                     <div className="section-head">
                       <h3>Relatórios · Pareceres descritivos</h3>
@@ -3413,7 +3024,6 @@ ${ident}
                       </div>
                       <p>
                         A Sofia consolida <b>{regsDoPeriodo.length} registro(s)</b> do período
-                        {studentPlans.length ? `, ${studentPlans.length} plano(s) PEI` : ""}
                         {anamneseResumo ? " e a anamnese" : ""} de {selected.name.split(" ")[0]} em um parecer pronto para exportar e assinar.
                       </p>
                       {(() => {
@@ -3565,31 +3175,6 @@ ${ident}
                         </div>
                       )}
                     </div>
-                    <h4 style={{ fontFamily: "'Sora',serif", fontSize: 15, margin: "16px 0 10px" }}>Pareceres anteriores · 2025</h4>
-                    <div className="rel-list">
-                      {REL_PAST.map((r) => (
-                        <div className="rel-row" key={r.bim}>
-                          <div className="ico"><FileText size={16} /></div>
-                          <div className="info">
-                            <b>{r.bim}</b>
-                            <span>Emitido em {r.date}</span>
-                          </div>
-                          <span className={"rel-status " + r.status}>{r.statusLabel}</span>
-                          <div className="rel-actions">
-                            <button className="inc-btn-ghost"><Download size={12} /> PDF</button>
-                            <button className="inc-btn-ghost">Reabrir</button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="rel-suggest">
-                      <h5>Próximos pareceres sugeridos pela Sofia</h5>
-                      <ul>
-                        <li>Relatório intermediário de progresso · objetivo PEI #1 (Leitura silábica) — sugerido para 20/05.</li>
-                        <li>Comunicado à família · avanços em Matemática concreta — pronto para enviar.</li>
-                        <li>Anexo BNCC Inclusão para conselho de classe de junho — base já consolidada.</li>
-                      </ul>
-                    </div>
                   </div>
                 </div>
 
@@ -3617,7 +3202,7 @@ ${ident}
             ))}
           </div>
           <div className="inc-modal-foot">
-            <span className="legal">Pode chamar a Sofia a qualquer momento clicando em "Assistente IA"</span>
+            <span className="legal">Pode chamar a Sofia a qualquer momento pelo botão verde com a estrela.</span>
             <button className="btn btn-primary bg-emerald-400 text-emerald-400" onClick={() => setTutorialOpen(false)}>Entendi, começar</button>
           </div>
         </div>
@@ -3629,7 +3214,7 @@ ${ident}
         onClose={() => setAdaptOpen(false)}
         aluno={selected ? { id: selected.id, name: selected.name, diag: selected.diag, cid: selected.cid, anoEscolar: selected.anoEscolar, anoReferenciaPedagogico: selected.anoReferenciaPedagogico, turma: selected.turma } : null}
         anamneseResumo={anamneseResumo}
-        peiResumo={selectedId ? buildPEIContext(peiByStudent[selectedId] as PEIData || {}) : ""}
+        peiResumo={selectedId ? resumoDoPeiParaSofia(peiByStudent[selectedId] as PEIData | undefined) : ""}
         historico={studentPlans.slice(0, 6).map((p) => {
           const habs = (p.habilidades ?? []).map((h) => h.codigo).filter(Boolean).join(", ");
           return `${p.data ?? ""} — "${p.tema || p.disciplina || "atividade"}"${habs ? ` [${habs}]` : ""}`;
@@ -3649,7 +3234,7 @@ ${ident}
         onClose={() => setPeriodoOpen(false)}
        aluno={selected ? { id: selected.id, name: selected.name, diag: selected.diag, cid: selected.cid, anoEscolar: selected.anoEscolar, anoReferenciaPedagogico: selected.anoReferenciaPedagogico, turma: selected.turma } : null}
         anamneseResumo={anamneseResumo}
-        peiResumo={selectedId ? buildPEIContext(peiByStudent[selectedId] as PEIData || {}) : ""}
+        peiResumo={selectedId ? resumoDoPeiParaSofia(peiByStudent[selectedId] as PEIData | undefined) : ""}
         onSavedMany={(novos) => {
           if (!novos.length) return;
           const aid = novos[0].alunoId;
@@ -3792,38 +3377,31 @@ ${ident}
                 </div>
                 {editandoParecer && parecerDraft ? (
                   (() => {
-                    const taStyle: React.CSSProperties = { width: "100%", border: "1px solid var(--border)", borderRadius: 6, padding: 8, fontFamily: "inherit", fontSize: 13, lineHeight: 1.5, color: "#14161F", resize: "vertical" };
                     const upd = (patch: Partial<Parecer>) => setParecerDraft((d) => d ? { ...d, ...patch } : d);
                     const updList = (key: "avancos" | "desafios" | "encaminhamentos") => (v: string) =>
                       upd({ [key]: v.split("\n").map((s) => s.trim()).filter(Boolean) } as Partial<Parecer>);
-                    const Section = ({ title, value, onChange, rows = 3 }: { title: string; value: string; onChange: (v: string) => void; rows?: number }) => (
-                      <div style={{ marginTop: 12 }}>
-                        <h3 style={{ fontSize: 12.5, margin: "0 0 4px", color: "#0B7A55", textTransform: "uppercase", letterSpacing: ".05em" }}>{title}</h3>
-                        <textarea value={value} onChange={(e) => onChange(e.target.value)} rows={rows} style={taStyle} />
-                      </div>
-                    );
                     if (parecerDraft.formato === "texto") {
                       return (
                         <textarea
                           value={parecerDraft.texto || ""}
                           onChange={(e) => upd({ texto: e.target.value })}
                           rows={18}
-                          style={taStyle}
+                          style={estiloDoCampoDoParecer}
                           placeholder="Texto corrido do parecer…"
                         />
                       );
                     }
                     return (
                       <>
-                        <Section title="Resumo" value={parecerDraft.resumo || ""} onChange={(v) => upd({ resumo: v })} rows={2} />
-                        <Section title="Pedagógico" value={parecerDraft.pedagogico || ""} onChange={(v) => upd({ pedagogico: v })} />
-                        <Section title="Comportamental" value={parecerDraft.comportamental || ""} onChange={(v) => upd({ comportamental: v })} />
-                        <Section title="Sensorial" value={parecerDraft.sensorial || ""} onChange={(v) => upd({ sensorial: v })} />
-                        <Section title="Família" value={parecerDraft.familia || ""} onChange={(v) => upd({ familia: v })} />
-                        <Section title="Avanços (1 por linha)" value={(parecerDraft.avancos || []).join("\n")} onChange={updList("avancos")} rows={4} />
-                        <Section title="Desafios (1 por linha)" value={(parecerDraft.desafios || []).join("\n")} onChange={updList("desafios")} rows={3} />
-                        <Section title="Encaminhamentos (1 por linha)" value={(parecerDraft.encaminhamentos || []).join("\n")} onChange={updList("encaminhamentos")} rows={4} />
-                        <Section title="Comunicação à família" value={parecerDraft.comunicacao_familias || ""} onChange={(v) => upd({ comunicacao_familias: v })} rows={3} />
+                        <CampoDoParecer title="Resumo" value={parecerDraft.resumo || ""} onChange={(v) => upd({ resumo: v })} rows={2} />
+                        <CampoDoParecer title="Pedagógico" value={parecerDraft.pedagogico || ""} onChange={(v) => upd({ pedagogico: v })} />
+                        <CampoDoParecer title="Comportamental" value={parecerDraft.comportamental || ""} onChange={(v) => upd({ comportamental: v })} />
+                        <CampoDoParecer title="Sensorial" value={parecerDraft.sensorial || ""} onChange={(v) => upd({ sensorial: v })} />
+                        <CampoDoParecer title="Família" value={parecerDraft.familia || ""} onChange={(v) => upd({ familia: v })} />
+                        <CampoDoParecer title="Avanços (1 por linha)" value={(parecerDraft.avancos || []).join("\n")} onChange={updList("avancos")} rows={4} />
+                        <CampoDoParecer title="Desafios (1 por linha)" value={(parecerDraft.desafios || []).join("\n")} onChange={updList("desafios")} rows={3} />
+                        <CampoDoParecer title="Encaminhamentos (1 por linha)" value={(parecerDraft.encaminhamentos || []).join("\n")} onChange={updList("encaminhamentos")} rows={4} />
+                        <CampoDoParecer title="Comunicação à família" value={parecerDraft.comunicacao_familias || ""} onChange={(v) => upd({ comunicacao_familias: v })} rows={3} />
                       </>
                     );
                   })()
@@ -4314,16 +3892,20 @@ ${ident}
   );
 }
 
-function InclusaoSuggestions({
-  entityId,
-  onAction,
-}: {
-  entityId: string;
-  onAction?: (s: import("@/components/sofia/SofiaSuggestionCard").SofiaSuggestion) => void;
-}) {
-  void entityId;
-  void onAction;
-  return null;
+const estiloDoCampoDoParecer: React.CSSProperties = { width: "100%", border: "1px solid var(--border)", borderRadius: 6, padding: 8, fontFamily: "inherit", fontSize: 13, lineHeight: 1.5, color: "#14161F", resize: "vertical" };
+
+/**
+ * Uma parte do parecer em tópicos, para editar. Fica fora da página de
+ * propósito: definida lá dentro, ela era recriada a cada letra digitada e o
+ * cursor saía da caixa.
+ */
+function CampoDoParecer({ title, value, onChange, rows = 3 }: { title: string; value: string; onChange: (v: string) => void; rows?: number }) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      <h3 style={{ fontSize: 12.5, margin: "0 0 4px", color: "#0B7A55", textTransform: "uppercase", letterSpacing: ".05em" }}>{title}</h3>
+      <textarea value={value} onChange={(e) => onChange(e.target.value)} rows={rows} style={estiloDoCampoDoParecer} />
+    </div>
+  );
 }
 
 function FilterPopover({

@@ -37,3 +37,13 @@ export function fraseLegalInclusao(a: AlunoLei): string {
   const inicio = leis.slice(0, -1).join(", ");
   return `Documento elaborado com base na ${inicio} e na ${leis[leis.length - 1]}. Revise e entregue conforme as orientações da sua rede.`;
 }
+
+/**
+ * Rodapé curto da ficha do aluno: "PEI com base na LBI (Lei 13.146/2015), na
+ * Lei 12.764/2012 e na BNCC." Só a Lei 13.146/2015 é chamada de LBI.
+ */
+export function fraseLegalCurtaInclusao(a: AlunoLei): string {
+  const [lbi, ...especificas] = leisInclusao(a);
+  const leis = [lbi, ...especificas.map((l) => l.replace(/\s*\(.*\)$/, "")), "BNCC"];
+  return `PEI com base na ${leis.slice(0, -1).join(", na ")} e na ${leis[leis.length - 1]}.`;
+}

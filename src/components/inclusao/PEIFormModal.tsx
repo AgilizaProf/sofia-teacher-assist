@@ -477,6 +477,16 @@ export function peiTemConteudo(d: Partial<PEIData> | null | undefined): boolean 
   );
 }
 
+/**
+ * PEI em texto para os pedidos à Sofia (relatório e aulas adaptadas).
+ * Fica vazio enquanto o PEI só tem o que veio do cadastro do aluno
+ * (diagnóstico, CID e série): isso sozinho não é um PEI, e a Sofia não deve
+ * dizer que considerou um.
+ */
+export function resumoDoPeiParaSofia(pei: Partial<PEIData> | null | undefined): string {
+  return peiTemConteudo(pei) ? buildPEIContext(pei) : "";
+}
+
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -501,6 +511,12 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
   const [tab, setTab] = useState<TabKey>("ident");
   const [savedAt, setSavedAt] = useState<string>("");
   const autosaveTimer = useRef<number | null>(null);
+  // O PEI como foi aberto ou guardado pela última vez. Enquanto a professora
+  // não muda nada, não há o que guardar: abrir e fechar não cria um PEI nem
+  // muda a data de "atualizado em".
+  const guardado = useRef("");
+  // O que a professora mudou e ainda espera os 800 ms para ser guardado.
+  const pendente = useRef<{ alunoId: string; pei: PEIData } | null>(null);
 
  // hidratação ao abrir
   useEffect(() => {
@@ -512,41 +528,56 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
       const seedCid = limpaCid(aluno.cid);
       const seedSerie = (aluno.anoEscolar || "").trim();
       const existing = peiByStudent[aluno.id];
-      if (existing) {
-        setDraft({
-          ...blankPEI(),
-          ...existing,
-          // Mostra o diagnóstico/CID/série do cadastro quando o PEI salvo não os tem.
-          diagnostico: (existing.diagnostico || "").trim() ? existing.diagnostico : seedDiag,
-          cid: (existing.cid || "").trim() ? existing.cid : seedCid,
-          serie: (existing.serie || "").trim() ? existing.serie : seedSerie,
-        });
-        setSavedAt(existing.atualizadoEm || "");
-      } else {
-        const seed = blankPEI();
-        seed.diagnostico = seedDiag;
-        seed.cid = seedCid;
-        seed.serie = seedSerie;
-        setDraft(seed);
-        setSavedAt("");
-      }
+      const inicial: PEIData = existing
+        ? {
+            ...blankPEI(),
+            ...existing,
+            // Mostra o diagnóstico/CID/série do cadastro quando o PEI salvo não os tem.
+            diagnostico: (existing.diagnostico || "").trim() ? existing.diagnostico : seedDiag,
+            cid: (existing.cid || "").trim() ? existing.cid : seedCid,
+            serie: (existing.serie || "").trim() ? existing.serie : seedSerie,
+          }
+        : { ...blankPEI(), diagnostico: seedDiag, cid: seedCid, serie: seedSerie };
+      guardado.current = JSON.stringify(inicial);
+      setDraft(inicial);
+      setSavedAt(existing?.atualizadoEm || "");
       setTab("ident");
     }
      
   }, [open, aluno?.id]);
 
-  // autosave (debounced)
+  const guardar = (alunoId: string, pei: PEIData) => {
+    const upd = { ...pei, atualizadoEm: new Date().toISOString() };
+    guardado.current = JSON.stringify(pei);
+    pendente.current = null;
+    setPeiByStudent((prev) => ({ ...prev, [alunoId]: upd }));
+    setSavedAt(upd.atualizadoEm);
+  };
+
+  // autosave (debounced): só quando a professora mudou alguma coisa
   useEffect(() => {
     if (!open || !aluno) return;
+    if (JSON.stringify(draft) === guardado.current) {
+      pendente.current = null;
+      return;
+    }
+    pendente.current = { alunoId: aluno.id, pei: draft };
     if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
-    autosaveTimer.current = window.setTimeout(() => {
-      const upd = { ...draft, atualizadoEm: new Date().toISOString() };
-      setPeiByStudent((prev) => ({ ...prev, [aluno.id]: upd }));
-      setSavedAt(upd.atualizadoEm);
-    }, 800);
+    autosaveTimer.current = window.setTimeout(() => guardar(aluno.id, draft), 800);
     return () => { if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current); };
      
   }, [draft, open, aluno?.id]);
+
+  // Ao fechar, guarda na hora o que ainda estava esperando: fechar logo depois
+  // de digitar não perde o que foi escrito.
+  useEffect(() => {
+    if (!open) return;
+    return () => {
+      const p = pendente.current;
+      if (p) guardar(p.alunoId, p.pei);
+    };
+     
+  }, [open, aluno?.id]);
 
   const set = <K extends keyof PEIData>(k: K, v: PEIData[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
@@ -603,9 +634,7 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
 
   const salvar = () => {
     if (!aluno) return;
-    const upd = { ...draft, atualizadoEm: new Date().toISOString() };
-    setPeiByStudent((prev) => ({ ...prev, [aluno.id]: upd }));
-    setSavedAt(upd.atualizadoEm);
+    guardar(aluno.id, draft);
     toast.success("PEI salvo");
   };
 
