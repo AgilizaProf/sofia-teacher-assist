@@ -16,6 +16,7 @@ import {
   type Etapa,
 } from "@/lib/inclusao/fichaDoAluno";
 import { peiMaisNovoPorAluno } from "@/lib/inclusao/peiSalvos";
+import { paraTrazerParaAInclusao, quemJaExiste } from "@/lib/inclusao/cadastroDoAluno";
 import { lerPeiDaSofia, listarPeisDaSofia } from "@/lib/db/peiDaSofia";
 import { resumoPeiPdi } from "@/lib/pei/resumoPeiPdi";
 import { useQuery } from "@tanstack/react-query";
@@ -919,6 +920,13 @@ export function Inclusao() {
     setNewStudentOpen(true);
   };
 
+  // No cadastro novo: o aluno da turma (fora da Inclusão) que tem o nome e a
+  // turma digitados. A janela avisa e o botão passa a trazê-lo para a Inclusão.
+  const alunoDaTurma = useMemo(() => {
+    if (!newStudentOpen) return null;
+    const ja = quemJaExiste(allStudents, nomeProprio(nsName), nsTurma, editingStudentId);
+    return ja.tipo === "na_turma" ? ja.aluno : null;
+  }, [newStudentOpen, allStudents, nsName, nsTurma, editingStudentId]);
   const fecharModalAluno = () => {
     setNewStudentOpen(false);
     setEditingStudentId(null);
@@ -1981,12 +1989,10 @@ ${ident}
     if (savingStudent) return;
     const name = nomeProprio(nsName);
     if (!name) return;
-    const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
-    const turmaNorm = norm(nsTurma.trim() || "Sem turma");
-    const dup = allStudents.find(
-      (s) => norm(s.name) === norm(name) && norm(s.turma || "Sem turma") === turmaNorm && s.id !== editingStudentId,
-    );
-    if (dup) {
+    // Quem já existe com esse nome e essa turma: o aluno que está só na lista
+    // da turma é trazido para a Inclusão (não vira um aluno repetido).
+    const jaExiste = quemJaExiste(allStudents, name, nsTurma, editingStudentId);
+    if (jaExiste.tipo === "repetido") {
       toast.error("Já existe um aluno cadastrado com esses dados.");
       return;
     }
@@ -2033,6 +2039,22 @@ ${ident}
           aee: baseStudent.aee,
         });
         toast.success("Dados do(a) aluno(a) atualizados", { description: name });
+      } else if (jaExiste.tipo === "na_turma") {
+        const daTurma = jaExiste.aluno;
+        await updateStudent(
+          daTurma.id,
+          paraTrazerParaAInclusao({
+            anoEscolar: baseStudent.anoEscolar,
+            diag: baseStudent.diag,
+            cid: baseStudent.cid,
+            cids: cidCodes,
+            aee: baseStudent.aee,
+          }),
+        );
+        toast.success(`${daTurma.name} agora está na Inclusão`, {
+          description:
+            daTurma.turma && daTurma.turma !== "Sem turma" ? `Continua na turma ${daTurma.turma}.` : undefined,
+        });
       } else {
         await createStudent(baseStudent);
         toast.success("Aluno(a) cadastrado(a)", { description: name });
@@ -3875,10 +3897,16 @@ ${ident}
                 style={{ width: "100%", padding: "10px 12px", border: "1px solid var(--border)", borderRadius: 8, marginTop: 4 }}
               />
             </label>
+            {alunoDaTurma && (
+              <p role="status" style={{ margin: 0, padding: "10px 12px", borderRadius: 8, background: "var(--cream, #F2FAF6)", border: "1px solid var(--border)", fontSize: 12.5, lineHeight: 1.45 }}>
+                <b>{alunoDaTurma.name}</b> já está na {alunoDaTurma.turma && alunoDaTurma.turma !== "Sem turma" ? `turma ${alunoDaTurma.turma}` : "sua lista de alunos"}, fora da Inclusão.
+                {" "}Ao salvar, {alunoDaTurma.name.split(" ")[0]} entra na Inclusão{alunoDaTurma.turma && alunoDaTurma.turma !== "Sem turma" ? " e continua nessa turma" : ""}, sem virar um aluno repetido.
+              </p>
+            )}
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 6 }}>
               <button type="button" className="inc-btn-ghost" onClick={fecharModalAluno}>Cancelar</button>
               <button type="submit" className="btn btn-primary bg-emerald-400 text-emerald-400" disabled={savingStudent} aria-busy={savingStudent}>
-                {savingStudent ? "Salvando…" : (editingStudentId ? "Salvar alterações" : "Salvar aluno")}
+                {savingStudent ? "Salvando…" : (editingStudentId ? "Salvar alterações" : alunoDaTurma ? "Trazer para a Inclusão" : "Salvar aluno")}
               </button>
             </div>
           </form>

@@ -1,12 +1,15 @@
 import { test, expect, type Page } from "@playwright/test";
 import {
   CONTA,
+  JOAO,
   LUCAS,
   MARIA,
   bancoInicial,
   entrar,
+  larguras,
   ligar,
   type Linha,
+  type Servidor,
 } from "./apoio/inclusao/servidorDeMentira";
 
 /**
@@ -15,6 +18,9 @@ import {
  * 1. O PEI que a Sofia escreveu (página PEI / PDI) vale na ficha: aparece no
  *    topo, na aba PEI, no próximo passo, no quadro da lista, no relatório, na
  *    aula adaptada e na conversa com a Sofia.
+ *
+ * 2. O aluno que já está na lista da turma entra na Inclusão pelo próprio
+ *    cadastro da Inclusão, sem virar um aluno repetido.
  *
  * O banco e a Sofia são de mentira (ver apoio/inclusao/servidorDeMentira.ts).
  */
@@ -369,5 +375,121 @@ test.describe("Inclusão · o PEI escrito com a Sofia vale na ficha do aluno", (
     await expect(topo(page)).toContainText("PEI escrito com a Sofia");
     const avisoDaTela = await perguntarParaASofia(page);
     await expect.poll(avisoDaTela).toContain("PEI: completo.");
+  });
+});
+
+/** A linha de um aluno no banco de mentira. */
+const noBanco = (servidor: Servidor, id: string) =>
+  servidor.banco.alunos_inclusao.find((l) => l.id === id) as Linha;
+
+/** Abre a janela "Cadastrar novo aluno" e preenche o nome e a turma. */
+async function abrirCadastro(page: Page, nome: string, turma = "") {
+  await page.getByRole("button", { name: /Cadastrar aluno PCD/ }).click();
+  await expect(janela(page).getByRole("heading", { name: "Cadastrar novo aluno" })).toBeVisible();
+  await janela(page).getByLabel("Nome completo").fill(nome);
+  if (turma) await janela(page).getByLabel("Turma", { exact: true }).fill(turma);
+}
+
+/** No cadastro aberto: escolhe o TEA como diagnóstico. */
+async function escolherTea(page: Page) {
+  await janela(page).locator("select").nth(1).selectOption("tea");
+  await janela(page)
+    .getByRole("button", { name: /Adicionar/ })
+    .click();
+}
+
+test.describe("Inclusão · o aluno que já está na turma entra pelo cadastro", () => {
+  test("o cadastro reconhece o aluno da turma e traz para a Inclusão, sem criar outro", async ({
+    page,
+    context,
+  }) => {
+    const servidor = await ligar(context);
+    await entrar(page, "/inclusao");
+    await expect(cartao(page, "João Pedro Lima")).toHaveCount(0);
+    await abrirCadastro(page, "joão pedro lima", "3º ano A");
+    await escolherTea(page);
+    await expect(janela(page).getByRole("status")).toContainText(
+      "João Pedro Lima já está na turma 3º ano A, fora da Inclusão.",
+    );
+    await janela(page).getByRole("button", { name: "Trazer para a Inclusão" }).click();
+    await expect(
+      avisos(page).filter({ hasText: "João Pedro Lima agora está na Inclusão" }),
+    ).toBeVisible();
+    await expect(avisos(page).filter({ hasText: "Já existe um aluno" })).toHaveCount(0);
+    await expect(cartao(page, "João Pedro Lima")).toBeVisible();
+    await expect(cartao(page, "João Pedro Lima")).toContainText("TEA");
+    await expect(quadro(page, "Alunos PCD").locator("b")).toHaveText("3");
+    expect(servidor.banco.alunos_inclusao).toHaveLength(3);
+    const joao = noBanco(servidor, JOAO);
+    expect(joao).toMatchObject({ nome: "João Pedro Lima", turma: "3º ano A", condicao: "TEA" });
+    expect(joao.cids).toEqual(["F84.0"]);
+    expect((joao.data as Linha).pcd).toBe("");
+  });
+
+  test("sem informar a turma, o aluno da turma também é reconhecido e continua na turma dele", async ({
+    page,
+    context,
+  }) => {
+    const servidor = await ligar(context);
+    await entrar(page, "/inclusao");
+    await abrirCadastro(page, "João Pedro Lima");
+    await expect(janela(page).getByRole("status")).toContainText(
+      "João Pedro Lima já está na turma 3º ano A, fora da Inclusão.",
+    );
+    await janela(page).getByRole("button", { name: "Trazer para a Inclusão" }).click();
+    await expect(cartao(page, "João Pedro Lima")).toBeVisible();
+    expect(servidor.banco.alunos_inclusao).toHaveLength(3);
+    expect(noBanco(servidor, JOAO)).toMatchObject({ turma: "3º ano A" });
+    expect((noBanco(servidor, JOAO).data as Linha).anoEscolar).toBe("3º Ano EF");
+  });
+
+  test("com o mesmo nome em outra turma, é outro aluno e o cadastro cria um novo", async ({
+    page,
+    context,
+  }) => {
+    const servidor = await ligar(context);
+    await entrar(page, "/inclusao");
+    await abrirCadastro(page, "João Pedro Lima", "5º ano C");
+    await expect(janela(page).getByRole("status")).toHaveCount(0);
+    await janela(page).getByRole("button", { name: "Salvar aluno" }).click();
+    await expect(cartao(page, "João Pedro Lima")).toBeVisible();
+    expect(servidor.banco.alunos_inclusao).toHaveLength(4);
+    expect((noBanco(servidor, JOAO).data as Linha).pcd).toBe("nao");
+  });
+
+  test("quem já está na Inclusão continua sem poder ser cadastrado de novo", async ({
+    page,
+    context,
+  }) => {
+    const servidor = await ligar(context);
+    await entrar(page, "/inclusao");
+    await abrirCadastro(page, "Lucas Andrade", "3º ano A");
+    await expect(janela(page).getByRole("status")).toHaveCount(0);
+    await janela(page).getByRole("button", { name: "Salvar aluno" }).click();
+    await expect(
+      avisos(page).filter({ hasText: "Já existe um aluno cadastrado com esses dados." }),
+    ).toBeVisible();
+    expect(servidor.banco.alunos_inclusao).toHaveLength(3);
+  });
+
+  test("no celular, o aviso do aluno da turma cabe na janela, sem rolagem para o lado", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ligar(context);
+    await entrar(page, "/inclusao");
+    await abrirCadastro(page, "João Pedro Lima", "3º ano A");
+    const aviso = janela(page).getByRole("status");
+    await expect(aviso).toBeVisible();
+    await aviso.scrollIntoViewIfNeeded();
+    const caixa = await aviso.boundingBox();
+    expect(caixa!.x).toBeGreaterThanOrEqual(0);
+    expect(caixa!.x + caixa!.width).toBeLessThanOrEqual(390);
+    const { conteudo, janela: daJanela } = await larguras(page);
+    expect(conteudo).toBeLessThanOrEqual(daJanela);
+    await expect(
+      janela(page).getByRole("button", { name: "Trazer para a Inclusão" }),
+    ).toBeVisible();
   });
 });
