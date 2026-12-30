@@ -8,6 +8,8 @@ import {
   entrar,
   larguras,
   ligar,
+  naNuvem,
+  noAparelho,
   type Linha,
   type Servidor,
 } from "./apoio/inclusao/servidorDeMentira";
@@ -21,6 +23,10 @@ import {
  *
  * 2. O aluno que já está na lista da turma entra na Inclusão pelo próprio
  *    cadastro da Inclusão, sem virar um aluno repetido.
+ *
+ * 3. Um registro salvo pode ser corrigido e excluído.
+ * 4. O aluno pode sair da Inclusão (continua na turma, a ficha fica guardada)
+ *    ou ser apagado de vez, com uma segunda confirmação.
  *
  * O banco e a Sofia são de mentira (ver apoio/inclusao/servidorDeMentira.ts).
  */
@@ -491,5 +497,417 @@ test.describe("Inclusão · o aluno que já está na turma entra pelo cadastro",
     await expect(
       janela(page).getByRole("button", { name: "Trazer para a Inclusão" }),
     ).toBeVisible();
+  });
+});
+
+type Registros = Record<string, Array<{ id: string; body: string; cat: string; who: string }>>;
+
+/** Dois registros do Lucas, escritos no app. */
+const doisRegistros = {
+  inc_reg: {
+    [LUCAS]: [registro(2, "Leu tres palavras sozinho."), registro(1, "Chegou agitado.", "com")],
+  },
+};
+
+/** Uma anotação sobre o Lucas que a professora mandou pelo WhatsApp. */
+const anotacaoDoWhatsapp = (): Linha => ({
+  id: "b1111111-1111-4111-8111-111111111111",
+  user_id: CONTA,
+  status: "confirmado",
+  recebido_em: new Date().toISOString(),
+  texto: "Lucas pediu ajuda para amarrar o tênis.",
+  aluno_id: LUCAS,
+  aluno_nome: "Lucas Andrade",
+  destino_final: null,
+  payload: {},
+});
+
+const itemDoRegistro = (page: Page, texto: string) =>
+  painel(page).locator(".reg-item", { hasText: texto });
+
+async function abrirRegistros(page: Page) {
+  await entrar(page, "/inclusao");
+  await abrirFicha(page);
+  await aba(page, "Registros").click();
+}
+
+test.describe("Inclusão · corrigir e excluir um registro", () => {
+  test("corrigir um registro troca só o texto, e a correção fica guardada", async ({
+    page,
+    context,
+  }) => {
+    const servidor = await ligar(context, { noAparelho: doisRegistros });
+    await abrirRegistros(page);
+    await itemDoRegistro(page, "Leu tres palavras sozinho.")
+      .getByRole("button", { name: "Corrigir" })
+      .click();
+    const campo = painel(page).getByLabel("Texto do registro");
+    await expect(campo).toHaveValue("Leu tres palavras sozinho.");
+    await campo.fill("Leu três palavras sozinho.");
+    await painel(page).getByRole("button", { name: "Salvar correção" }).click();
+    await expect(itemDoRegistro(page, "Leu três palavras sozinho.")).toBeVisible();
+    await expect(painel(page)).not.toContainText("Leu tres palavras");
+    await expect(
+      painel(page).getByRole("heading", { name: "Registros pedagógicos · 2" }),
+    ).toBeVisible();
+    const guardado = (await noAparelho(page, "inc_reg")) as Registros;
+    expect(guardado[LUCAS].map((r) => r.body)).toEqual([
+      "Leu três palavras sozinho.",
+      "Chegou agitado.",
+    ]);
+    expect(guardado[LUCAS][0]).toMatchObject({ id: "r_teste_2", cat: "ped", who: "Você" });
+    await expect
+      .poll(() => (naNuvem(servidor, "inc_reg") as Registros | undefined)?.[LUCAS]?.[0]?.body)
+      .toBe("Leu três palavras sozinho.");
+    await page.reload();
+    await expect(itemDoRegistro(page, "Leu três palavras sozinho.")).toBeVisible();
+  });
+
+  test("cancelar a correção deixa o registro como estava", async ({ page, context }) => {
+    await ligar(context, { noAparelho: doisRegistros });
+    await abrirRegistros(page);
+    await itemDoRegistro(page, "Chegou agitado.").getByRole("button", { name: "Corrigir" }).click();
+    await painel(page).getByLabel("Texto do registro").fill("Outro texto.");
+    await painel(page).getByRole("button", { name: "Cancelar" }).click();
+    await expect(itemDoRegistro(page, "Chegou agitado.")).toBeVisible();
+    await expect(painel(page)).not.toContainText("Outro texto.");
+    await expect(painel(page).getByLabel("Texto do registro")).toHaveCount(0);
+    const guardado = (await noAparelho(page, "inc_reg")) as Registros;
+    expect(guardado[LUCAS].map((r) => r.body)).toEqual([
+      "Leu tres palavras sozinho.",
+      "Chegou agitado.",
+    ]);
+  });
+
+  test("não dá para salvar uma correção sem texto", async ({ page, context }) => {
+    await ligar(context, { noAparelho: doisRegistros });
+    await abrirRegistros(page);
+    await itemDoRegistro(page, "Chegou agitado.").getByRole("button", { name: "Corrigir" }).click();
+    await painel(page).getByLabel("Texto do registro").fill("   ");
+    await expect(painel(page).getByRole("button", { name: "Salvar correção" })).toBeDisabled();
+  });
+
+  test("excluir um registro pede confirmação e tira só aquele", async ({ page, context }) => {
+    const servidor = await ligar(context, { noAparelho: doisRegistros });
+    await abrirRegistros(page);
+    let pergunta = "";
+    page.once("dialog", (d) => {
+      pergunta = d.message();
+      void d.accept();
+    });
+    await itemDoRegistro(page, "Chegou agitado.").getByRole("button", { name: "Excluir" }).click();
+    await expect(itemDoRegistro(page, "Chegou agitado.")).toHaveCount(0);
+    expect(pergunta).toContain("Excluir este registro?");
+    expect(pergunta).toContain("Chegou agitado.");
+    await expect(avisos(page).filter({ hasText: "Registro excluído" })).toBeVisible();
+    await expect(itemDoRegistro(page, "Leu tres palavras sozinho.")).toBeVisible();
+    await expect(
+      painel(page).getByRole("heading", { name: "Registros pedagógicos · 1" }),
+    ).toBeVisible();
+    const guardado = (await noAparelho(page, "inc_reg")) as Registros;
+    expect(guardado[LUCAS].map((r) => r.id)).toEqual(["r_teste_2"]);
+    await expect
+      .poll(() => (naNuvem(servidor, "inc_reg") as Registros | undefined)?.[LUCAS]?.length)
+      .toBe(1);
+  });
+
+  test("se a professora desiste na confirmação, o registro fica", async ({ page, context }) => {
+    await ligar(context, { noAparelho: doisRegistros });
+    await abrirRegistros(page);
+    page.once("dialog", (d) => void d.dismiss());
+    await itemDoRegistro(page, "Chegou agitado.").getByRole("button", { name: "Excluir" }).click();
+    await expect(itemDoRegistro(page, "Chegou agitado.")).toBeVisible();
+    await expect(
+      painel(page).getByRole("heading", { name: "Registros pedagógicos · 2" }),
+    ).toBeVisible();
+  });
+
+  test("anotação que veio pelo WhatsApp pode ser excluída, mas não é corrigida aqui", async ({
+    page,
+    context,
+  }) => {
+    const servidor = await ligar(context, {
+      banco: { ...bancoInicial(), whatsapp_entradas: [anotacaoDoWhatsapp()] },
+      noAparelho: doisRegistros,
+    });
+    await abrirRegistros(page);
+    const doWhatsapp = itemDoRegistro(page, "Lucas pediu ajuda para amarrar o tênis.");
+    await expect(doWhatsapp).toContainText("Pelo WhatsApp");
+    await expect(doWhatsapp.getByRole("button", { name: "Corrigir" })).toHaveCount(0);
+    page.once("dialog", (d) => void d.accept());
+    await doWhatsapp.getByRole("button", { name: "Excluir" }).click();
+    await expect(doWhatsapp).toHaveCount(0);
+    await expect(avisos(page).filter({ hasText: "Registro excluído" })).toBeVisible();
+    expect(servidor.banco.whatsapp_entradas[0]).toMatchObject({ status: "descartado" });
+    await expect(
+      painel(page).getByRole("heading", { name: "Registros pedagógicos · 2" }),
+    ).toBeVisible();
+  });
+
+  test("no celular, os botões do registro e a caixa de correção cabem na tela", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ligar(context, { noAparelho: doisRegistros });
+    await abrirRegistros(page);
+    const item = itemDoRegistro(page, "Chegou agitado.");
+    for (const nome of ["Corrigir", "Excluir"]) {
+      const caixa = await item.getByRole("button", { name: nome }).boundingBox();
+      expect(caixa!.x).toBeGreaterThanOrEqual(0);
+      expect(caixa!.x + caixa!.width).toBeLessThanOrEqual(390);
+      expect(caixa!.height).toBeGreaterThanOrEqual(36);
+    }
+    await item.getByRole("button", { name: "Corrigir" }).click();
+    const campo = await painel(page).getByLabel("Texto do registro").boundingBox();
+    expect(campo!.x).toBeGreaterThanOrEqual(0);
+    expect(campo!.x + campo!.width).toBeLessThanOrEqual(390);
+    const { conteudo, janela: daJanela } = await larguras(page);
+    expect(conteudo).toBeLessThanOrEqual(daJanela);
+  });
+});
+
+/** Na ficha aberta: Editar e, na janela, o botão que leva às duas saídas. */
+async function abrirSaidas(page: Page) {
+  await topo(page).getByRole("button", { name: "Editar" }).click();
+  await expect(janela(page).getByRole("heading", { name: "Editar dados do aluno" })).toBeVisible();
+  await janela(page).getByRole("button", { name: "Tirar da Inclusão ou apagar" }).click();
+}
+const saida = (page: Page, nome: string) => janela(page).getByRole("region", { name: nome });
+
+/** O que o app guarda por aluno, para ver o que sobra depois de tirar ou apagar. */
+const fichasGuardadas = {
+  inc_reg: {
+    [LUCAS]: [registro(2, "Leu tres palavras sozinho."), registro(1, "Chegou agitado.", "com")],
+    [MARIA]: [registro(3, "Fez a atividade com apoio.")],
+  },
+  inc_pei: { [LUCAS]: peiComTresPartes },
+  inc_anam_obs_geral: { [LUCAS]: "Gosta de dinossauros.", [MARIA]: "Gosta de desenhar." },
+};
+
+test.describe("Inclusão · tirar o aluno da Inclusão ou apagar", () => {
+  test("Editar mostra as duas saídas, e Voltar volta para os dados do aluno", async ({
+    page,
+    context,
+  }) => {
+    await ligar(context);
+    await entrar(page, "/inclusao");
+    await abrirFicha(page);
+    await abrirSaidas(page);
+    await expect(
+      janela(page).getByRole("heading", { name: "Tirar Lucas da Inclusão ou apagar" }),
+    ).toBeVisible();
+    await expect(saida(page, "Tirar da Inclusão")).toContainText(
+      "Lucas deixa de aparecer na Inclusão e continua na turma 3º ano A.",
+    );
+    await expect(saida(page, "Tirar da Inclusão")).toContainText("fica guardada");
+    await expect(saida(page, "Tirar da Inclusão")).toContainText(
+      "O diagnóstico, o CID e o AEE saem do cadastro.",
+    );
+    await expect(saida(page, "Apagar o aluno")).toContainText("Não dá para desfazer.");
+    await janela(page).getByRole("button", { name: "Voltar" }).click();
+    await expect(
+      janela(page).getByRole("heading", { name: "Editar dados do aluno" }),
+    ).toBeVisible();
+    await expect(janela(page).getByRole("button", { name: "Salvar alterações" })).toBeVisible();
+  });
+
+  test("tirar da Inclusão: o aluno sai da lista, continua na turma e a ficha volta junto se ele voltar", async ({
+    page,
+    context,
+  }) => {
+    const servidor = await ligar(context, { noAparelho: fichasGuardadas });
+    await entrar(page, "/inclusao");
+    await abrirFicha(page);
+    await abrirSaidas(page);
+    await saida(page, "Tirar da Inclusão")
+      .getByRole("button", { name: "Tirar da Inclusão" })
+      .click();
+    await expect(avisos(page).filter({ hasText: "Lucas Andrade saiu da Inclusão" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Inclusão" })).toBeVisible();
+    await expect(cartao(page, "Lucas Andrade")).toHaveCount(0);
+    await expect(quadro(page, "Alunos PCD").locator("b")).toHaveText("1");
+    expect(servidor.banco.alunos_inclusao).toHaveLength(3);
+    const lucas = noBanco(servidor, LUCAS);
+    expect(lucas).toMatchObject({
+      nome: "Lucas Andrade",
+      turma: "3º ano A",
+      condicao: null,
+      cid: null,
+      cids: [],
+      aee: null,
+    });
+    expect((lucas.data as Linha).pcd).toBe("nao");
+    const guardado = (await noAparelho(page, "inc_reg")) as Registros;
+    expect(guardado[LUCAS]).toHaveLength(2);
+
+    await abrirCadastro(page, "Lucas Andrade", "3º ano A");
+    await expect(janela(page).getByRole("status")).toContainText(
+      "Lucas Andrade já está na turma 3º ano A, fora da Inclusão.",
+    );
+    await janela(page).getByRole("button", { name: "Trazer para a Inclusão" }).click();
+    await abrirFicha(page);
+    await aba(page, "Registros").click();
+    await expect(
+      painel(page).getByRole("heading", { name: "Registros pedagógicos · 2" }),
+    ).toBeVisible();
+    await expect(topo(page)).toContainText("PEI em construção (3 de 8)");
+  });
+
+  test("apagar o aluno pede uma segunda confirmação e apaga o aluno e a ficha dele", async ({
+    page,
+    context,
+  }) => {
+    const servidor = await ligar(context, {
+      banco: {
+        ...bancoComPeiDaSofia(peiDaSofia(LUCAS, "Lucas Andrade")),
+        whatsapp_entradas: [anotacaoDoWhatsapp()],
+      },
+      noAparelho: fichasGuardadas,
+    });
+    await entrar(page, "/inclusao");
+    await abrirFicha(page);
+    await abrirSaidas(page);
+    const apagar = saida(page, "Apagar o aluno");
+    await apagar.getByRole("button", { name: "Apagar o aluno" }).click();
+    await expect(apagar).toContainText("Tem certeza?");
+    expect(servidor.banco.alunos_inclusao).toHaveLength(3);
+    await apagar.getByRole("button", { name: "Sim, apagar Lucas Andrade" }).click();
+    await expect(
+      avisos(page).filter({ hasText: "Cadastro de Lucas Andrade apagado" }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Inclusão" })).toBeVisible();
+    await expect(cartao(page, "Lucas Andrade")).toHaveCount(0);
+    await expect(cartao(page, "Maria Eduarda Silva")).toBeVisible();
+    await expect(quadro(page, "Alunos PCD").locator("b")).toHaveText("1");
+
+    expect(servidor.banco.alunos_inclusao.map((l) => l.id)).toEqual([MARIA, JOAO]);
+    expect(servidor.banco.whatsapp_entradas[0]).toMatchObject({ status: "descartado" });
+    // Os PEIs escritos com a Sofia ficam guardados na página PEI / PDI.
+    expect(servidor.banco.pei_pdi).toHaveLength(1);
+
+    const registros = (await noAparelho(page, "inc_reg")) as Registros;
+    expect(Object.keys(registros)).toEqual([MARIA]);
+    expect(registros[MARIA]).toHaveLength(1);
+    expect(Object.keys((await noAparelho(page, "inc_pei")) as Linha)).toEqual([]);
+    expect((await noAparelho(page, "inc_anam_obs_geral")) as Linha).toEqual({
+      [MARIA]: "Gosta de desenhar.",
+    });
+    await expect
+      .poll(() => Object.keys((naNuvem(servidor, "inc_reg") as Registros | undefined) ?? {}))
+      .toEqual([MARIA]);
+    await expect
+      .poll(() => Object.keys((naNuvem(servidor, "inc_pei") as Linha | undefined) ?? { x: 1 }))
+      .toEqual([]);
+  });
+
+  test("desistir de apagar não muda nada", async ({ page, context }) => {
+    const servidor = await ligar(context, { noAparelho: fichasGuardadas });
+    await entrar(page, "/inclusao");
+    await abrirFicha(page);
+    await abrirSaidas(page);
+    const apagar = saida(page, "Apagar o aluno");
+    await apagar.getByRole("button", { name: "Apagar o aluno" }).click();
+    await apagar.getByRole("button", { name: "Não apagar" }).click();
+    await expect(apagar.getByRole("button", { name: "Apagar o aluno" })).toBeVisible();
+    await expect(apagar).not.toContainText("Tem certeza?");
+    await janela(page).locator(".inc-modal-close").click();
+    await expect(page.getByRole("heading", { level: 1, name: "Lucas Andrade" })).toBeVisible();
+    expect(servidor.banco.alunos_inclusao).toHaveLength(3);
+    expect(servidor.escritas.filter((e) => e.tabela === "alunos_inclusao")).toHaveLength(0);
+    // Abrir de novo começa pelos dados do aluno, não pela confirmação.
+    await topo(page).getByRole("button", { name: "Editar" }).click();
+    await expect(janela(page).getByRole("button", { name: "Salvar alterações" })).toBeVisible();
+  });
+
+  test("se o banco não deixa apagar o aluno, a ficha dele não é apagada", async ({
+    page,
+    context,
+  }) => {
+    const servidor = await ligar(context, {
+      banco: { ...bancoInicial(), whatsapp_entradas: [anotacaoDoWhatsapp()] },
+      noAparelho: fichasGuardadas,
+    });
+    await page.route(/\/rest\/v1\/alunos_inclusao\?/, (rota) =>
+      rota.request().method() === "DELETE"
+        ? rota.fulfill({
+            status: 500,
+            contentType: "application/json",
+            body: JSON.stringify({ message: "falhou" }),
+          })
+        : rota.fallback(),
+    );
+    await entrar(page, "/inclusao");
+    await abrirFicha(page);
+    await abrirSaidas(page);
+    const apagar = saida(page, "Apagar o aluno");
+    await apagar.getByRole("button", { name: "Apagar o aluno" }).click();
+    await apagar.getByRole("button", { name: "Sim, apagar Lucas Andrade" }).click();
+    await expect(
+      avisos(page).filter({ hasText: "Não foi possível apagar o(a) aluno(a)" }),
+    ).toBeVisible({ timeout: 20_000 });
+    expect(servidor.banco.alunos_inclusao).toHaveLength(3);
+    const registros = (await noAparelho(page, "inc_reg")) as Registros;
+    expect(registros[LUCAS]).toHaveLength(2);
+    // A anotação que veio pelo WhatsApp também continua na ficha.
+    expect(servidor.banco.whatsapp_entradas[0]).toMatchObject({ status: "confirmado" });
+    await janela(page).locator(".inc-modal-close").click();
+    await expect(page.getByRole("heading", { level: 1, name: "Lucas Andrade" })).toBeVisible();
+    await aba(page, "Registros").click();
+    await expect(
+      painel(page).getByRole("heading", { name: "Registros pedagógicos · 3" }),
+    ).toBeVisible();
+  });
+
+  test("se o banco responde sem ter apagado ninguém, a ficha do aluno não é apagada", async ({
+    page,
+    context,
+  }) => {
+    const servidor = await ligar(context, { noAparelho: fichasGuardadas });
+    // O banco aceita o pedido, mas não apaga nenhuma linha (por exemplo, com o login vencido).
+    await page.route(/\/rest\/v1\/alunos_inclusao\?/, (rota) => {
+      const pedido = rota.request();
+      if (pedido.method() !== "DELETE") return rota.fallback();
+      const querLinhas = (pedido.headers()["prefer"] ?? "").includes("return=representation");
+      return rota.fulfill({
+        status: querLinhas ? 200 : 204,
+        headers: { "access-control-allow-origin": "*", "content-type": "application/json" },
+        body: querLinhas ? "[]" : "",
+      });
+    });
+    await entrar(page, "/inclusao");
+    await abrirFicha(page);
+    await abrirSaidas(page);
+    const apagar = saida(page, "Apagar o aluno");
+    await apagar.getByRole("button", { name: "Apagar o aluno" }).click();
+    await apagar.getByRole("button", { name: "Sim, apagar Lucas Andrade" }).click();
+    await expect(
+      avisos(page).filter({ hasText: "Não foi possível apagar o(a) aluno(a)" }),
+    ).toBeVisible({ timeout: 20_000 });
+    expect(servidor.banco.alunos_inclusao).toHaveLength(3);
+    const registros = (await noAparelho(page, "inc_reg")) as Registros;
+    expect(registros[LUCAS]).toHaveLength(2);
+    expect(Object.keys((await noAparelho(page, "inc_pei")) as Linha)).toEqual([LUCAS]);
+  });
+
+  test("no celular, as duas saídas cabem na janela, sem rolagem para o lado", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ligar(context);
+    await entrar(page, "/inclusao");
+    await abrirFicha(page);
+    await abrirSaidas(page);
+    for (const nome of ["Tirar da Inclusão", "Apagar o aluno"]) {
+      const botao = saida(page, nome).getByRole("button", { name: nome });
+      await botao.scrollIntoViewIfNeeded();
+      const caixa = await botao.boundingBox();
+      expect(caixa!.x).toBeGreaterThanOrEqual(0);
+      expect(caixa!.x + caixa!.width).toBeLessThanOrEqual(390);
+      expect(caixa!.height).toBeGreaterThanOrEqual(40);
+    }
+    const { conteudo, janela: daJanela } = await larguras(page);
+    expect(conteudo).toBeLessThanOrEqual(daJanela);
   });
 });

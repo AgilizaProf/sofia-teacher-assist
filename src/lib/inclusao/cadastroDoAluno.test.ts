@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { foraDaInclusao, paraTrazerParaAInclusao, quemJaExiste } from "./cadastroDoAluno";
+import {
+  foraDaInclusao,
+  paraTirarDaInclusao,
+  paraTrazerParaAInclusao,
+  quemJaExiste,
+  semOAluno,
+} from "./cadastroDoAluno";
 
 const aluno = (id: string, name: string, turma: string, pcd?: string) => ({ id, name, turma, pcd });
 
@@ -112,5 +118,36 @@ describe("paraTrazerParaAInclusao: o que muda no aluno da turma que entra na Inc
     expect(muda).not.toHaveProperty("name");
     expect(muda).not.toHaveProperty("turma");
     expect(muda).not.toHaveProperty("anoEscolar");
+  });
+});
+
+describe("tirar o aluno da Inclusão ou apagar a ficha dele", () => {
+  it("quem sai da Inclusão volta a ser só aluno da turma, sem diagnóstico, CID e AEE", () => {
+    expect(paraTirarDaInclusao()).toEqual({ pcd: "nao", diag: "", cid: "", cids: [], aee: "" });
+  });
+
+  it("quem sai e entra de novo passa pelo cadastro como aluno da turma", () => {
+    const lucas = {
+      id: "lucas",
+      name: "Lucas Andrade",
+      turma: "3º ano A",
+      ...paraTirarDaInclusao(),
+    };
+    expect(foraDaInclusao(lucas)).toBe(true);
+    expect(quemJaExiste([lucas], "Lucas Andrade", "3º ano A")).toEqual({
+      tipo: "na_turma",
+      aluno: lucas,
+    });
+  });
+
+  it("apagar a ficha tira só o que é daquele aluno", () => {
+    const registros = { lucas: ["a", "b"], maria: ["c"] };
+    expect(semOAluno(registros, "lucas")).toEqual({ maria: ["c"] });
+    expect(registros).toEqual({ lucas: ["a", "b"], maria: ["c"] });
+  });
+
+  it("aluno que não tem nada guardado: devolve o mesmo objeto, para não regravar à toa", () => {
+    const registros = { maria: ["c"] };
+    expect(semOAluno(registros, "lucas")).toBe(registros);
   });
 });

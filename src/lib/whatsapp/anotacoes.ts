@@ -76,3 +76,18 @@ export async function apagarAnotacaoDoWhatsapp(idDoDiario: string): Promise<bool
   window.dispatchEvent(new Event("aprof:wa-entradas"));
   return true;
 }
+
+/**
+ * Tira de uma vez várias anotações que vieram do WhatsApp (ids sem o "wa:"),
+ * por exemplo as de um aluno que foi apagado. Sem anotações, não faz nada.
+ */
+export async function descartarAnotacoesDoWhatsapp(ids: string[]): Promise<boolean> {
+  if (ids.length === 0) return true;
+  const { error } = await supabase
+    .from("whatsapp_entradas")
+    .update({ status: "descartado" })
+    .in("id", ids);
+  if (error) return false;
+  window.dispatchEvent(new Event("aprof:wa-entradas"));
+  return true;
+}

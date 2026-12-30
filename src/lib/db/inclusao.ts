@@ -92,8 +92,13 @@ export async function updateInclusaoStudent(
 }
 
 export async function deleteInclusaoStudent(id: string): Promise<void> {
-  const { error } = await supabase.from("alunos_inclusao").delete().eq("id", id);
+  // Pede de volta a linha apagada: se o banco não apagou nenhuma (login vencido,
+  // por exemplo), isso é um erro, e não um "deu certo".
+  const { data, error } = await supabase.from("alunos_inclusao").delete().eq("id", id).select("id");
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error("O aluno não foi apagado. Entre de novo no app e tente outra vez.");
+  }
 }
 
 export async function bulkDeleteInclusaoStudents(ids: string[]): Promise<void> {

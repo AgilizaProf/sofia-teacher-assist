@@ -16,7 +16,13 @@ import {
   type Etapa,
 } from "@/lib/inclusao/fichaDoAluno";
 import { peiMaisNovoPorAluno } from "@/lib/inclusao/peiSalvos";
-import { paraTrazerParaAInclusao, quemJaExiste } from "@/lib/inclusao/cadastroDoAluno";
+import {
+  paraTirarDaInclusao,
+  paraTrazerParaAInclusao,
+  quemJaExiste,
+  semOAluno,
+} from "@/lib/inclusao/cadastroDoAluno";
+import { corrigirRegistro, excluirRegistro, veioDoWhatsapp } from "@/lib/inclusao/registros";
 import { lerPeiDaSofia, listarPeisDaSofia } from "@/lib/db/peiDaSofia";
 import { resumoPeiPdi } from "@/lib/pei/resumoPeiPdi";
 import { useQuery } from "@tanstack/react-query";
@@ -76,7 +82,9 @@ import { invocarIA, mensagemAmigavel, temTexto } from "@/lib/sofia/invocarIA";
 import { brDateKey } from "@/lib/datetime";
 import {
   anotacoesDoAluno,
+  apagarAnotacaoDoWhatsapp,
   comoRegistros,
+  descartarAnotacoesDoWhatsapp,
   juntarRegistros,
   useAnotacoesCelular,
 } from "@/lib/whatsapp/anotacoes";
@@ -332,6 +340,24 @@ const css = `
 .reg-cat.sen{background:#FCE7F3;color:#831843;}
 .reg-cat.fam{background:#DCFCE7;color:#14532D;}
 .reg-body{font-size:13px;color:var(--text);line-height:1.5;}
+.reg-acoes{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px;}
+.inc-saidas{display:flex;flex-direction:column;gap:12px;}
+.inc-saidas-intro{margin:0;font-size:14px;}
+.inc-saida{border:1.5px solid var(--border);border-radius:14px;padding:14px 16px;background:#fff;display:flex;flex-direction:column;gap:8px;align-items:flex-start;}
+.inc-saida h3{margin:0;font-size:15px;font-weight:800;}
+.inc-saida p{margin:0;font-size:13.5px;line-height:1.5;color:var(--text);}
+.inc-saida p.mu{color:var(--muted);font-size:12.5px;}
+.inc-saida.perigo{border-color:#F2604B;background:#FFF6F4;}
+.inc-saida .btn,.inc-saida .inc-btn-ghost{min-height:42px;padding:10px 16px;}
+.inc-saida-confirma{display:flex;flex-direction:column;gap:8px;align-items:flex-start;width:100%;}
+.inc-saida-botoes{display:flex;gap:8px;flex-wrap:wrap;}
+.btn.inc-btn-perigo,.btn.inc-btn-perigo:hover{background:#F2604B!important;color:#14161F!important;}
+@media (max-width:640px){
+  .inc-saida .btn,.inc-saida .inc-btn-ghost{width:100%;justify-content:center;}
+  .inc-saida-botoes{width:100%;flex-direction:column;}
+}
+.reg-acoes .inc-btn-ghost,.reg-acoes .btn{min-height:38px;}
+.reg-corrigir textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px;line-height:1.5;color:var(--text);background:#fff;resize:vertical;}
 .reg-att{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;}
 .reg-att span{font-size:11px;background:var(--bg);padding:4px 8px;border-radius:6px;color:var(--muted);font-weight:600;display:inline-flex;align-items:center;gap:4px;}
 
@@ -841,6 +867,7 @@ export function Inclusao() {
     students: allStudents,
     create: createStudent,
     update: updateStudent,
+    remove: removeStudent,
     loading: studentsLoading,
   } = useInclusaoStudents();
   const { isAtivo: municipalAtivo, curriculo: curriculoMunicipalDados } = useCurriculoMunicipal();
@@ -927,9 +954,14 @@ export function Inclusao() {
     const ja = quemJaExiste(allStudents, nomeProprio(nsName), nsTurma, editingStudentId);
     return ja.tipo === "na_turma" ? ja.aluno : null;
   }, [newStudentOpen, allStudents, nsName, nsTurma, editingStudentId]);
+  // Na janela "Editar dados do aluno": as duas saídas (tirar da Inclusão ou
+  // apagar). "confirmar" é a segunda pergunta antes de apagar de vez.
+  const [saidaDoAluno, setSaidaDoAluno] = useState<null | "escolher" | "confirmar">(null);
+  const alunoEmEdicao = allStudents.find((s) => s.id === editingStudentId) ?? null;
   const fecharModalAluno = () => {
     setNewStudentOpen(false);
     setEditingStudentId(null);
+    setSaidaDoAluno(null);
     setNsName(""); setNsTurma(""); setNsAnoEscolar("");
     setNsCids([]); setNsCidPick("nao_informado");
     setNsAeeDays(""); setNsMediadora("");
@@ -969,6 +1001,32 @@ export function Inclusao() {
   }, [regByStudent, anotacoesCelular, allStudents]);
   const [regFilter, setRegFilter] = useState<"todos" | RegCat>("todos");
   const [regModalOpen, setRegModalOpen] = useState(false);
+  // Corrigir e excluir um registro já salvo. As anotações que vieram pelo
+  // WhatsApp ficam guardadas em outro lugar: dá para excluir, mas a correção
+  // do texto é só para o que foi escrito aqui.
+  const [regEditando, setRegEditando] = useState<{ id: string; texto: string } | null>(null);
+  const salvarCorrecaoDoRegistro = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedId || !regEditando || !regEditando.texto.trim()) return;
+    const { id, texto } = regEditando;
+    setRegByStudent((all) => corrigirRegistro(all, selectedId, id, texto));
+    setRegEditando(null);
+    toast.success("Registro corrigido");
+  };
+  const excluirRegistroDaFicha = async (r: RegItem) => {
+    if (!selectedId) return;
+    if (!confirm(`Excluir este registro?\n\n"${r.body}"`)) return;
+    if (veioDoWhatsapp(r)) {
+      if (!(await apagarAnotacaoDoWhatsapp(r.id))) {
+        toast.error("Não consegui excluir o registro.", { description: "Confira a internet e tente de novo." });
+        return;
+      }
+    } else {
+      setRegByStudent((all) => excluirRegistro(all, selectedId, r.id));
+    }
+    setRegEditando((atual) => (atual?.id === r.id ? null : atual));
+    toast.success("Registro excluído");
+  };
   const [nrBodies, setNrBodies] = useState<Record<RegCat, string>>({ ped: "", com: "", sen: "", fam: "" });
   const REG_CAT_LABEL: Record<RegCat, string> = { ped: "Pedagógico", com: "Comportamental", sen: "Sensorial", fam: "Família" };
   const REG_QUICK: Record<RegCat, string[]> = {
@@ -2070,6 +2128,81 @@ ${ident}
     }
   };
 
+  const voltarParaALista = () => {
+    setSelectedId(null);
+    setView("list");
+    navigate({
+      search: (prev: Record<string, unknown>) => ({ ...prev, view: "list", aluno: undefined }) as never,
+      replace: true,
+    });
+  };
+
+  // Tirar da Inclusão: o aluno volta a ser só aluno da turma, sem diagnóstico,
+  // CID nem AEE no cadastro (é por eles que as outras telas tratam o aluno como
+  // PCD). A ficha (anamnese, PEI, planos, registros e relatório) fica guardada e
+  // volta junto se o aluno entrar de novo na Inclusão pelo cadastro.
+  const tirarAlunoDaInclusao = async () => {
+    if (!alunoEmEdicao || savingStudent) return;
+    const { id, name, turma } = alunoEmEdicao;
+    try {
+      setSavingStudent(true);
+      await updateStudent(id, paraTirarDaInclusao());
+      toast.success(`${name} saiu da Inclusão`, {
+        description:
+          turma && turma !== "Sem turma"
+            ? `Continua na turma ${turma}. A ficha fica guardada.`
+            : "A ficha fica guardada.",
+      });
+      fecharModalAluno();
+      voltarParaALista();
+    } catch (err) {
+      console.error("[Inclusao] erro ao tirar aluno da Inclusão:", err);
+      toast.error("Não foi possível tirar o(a) aluno(a) da Inclusão", {
+        description: (err as Error)?.message ?? "Tente novamente em alguns instantes.",
+      });
+    } finally {
+      setSavingStudent(false);
+    }
+  };
+
+  // Apagar de vez: o aluno sai da lista do app inteiro e a ficha da Inclusão é
+  // apagada. Primeiro sai o aluno do banco: se isso falhar, nada mais é mexido.
+  // Só depois de dar certo é que saem as anotações do WhatsApp e a ficha
+  // guardada (não dá para desfazer).
+  const apagarAlunoDeVez = async () => {
+    if (!alunoEmEdicao || savingStudent) return;
+    const { id, name } = alunoEmEdicao;
+    const doWhatsapp = anotacoesDoAluno(anotacoesCelular, id, name).map((a) => a.id);
+    try {
+      setSavingStudent(true);
+      await removeStudent(id);
+    } catch (err) {
+      console.error("[Inclusao] erro ao apagar aluno:", err);
+      toast.error("Não foi possível apagar o(a) aluno(a)", {
+        description: (err as Error)?.message ?? "Tente novamente em alguns instantes.",
+      });
+      setSavingStudent(false);
+      return;
+    }
+    // O aluno já foi apagado: uma falha aqui não pode impedir a limpeza da ficha.
+    const semAnotacoes = await descartarAnotacoesDoWhatsapp(doWhatsapp).catch(() => false);
+    if (!semAnotacoes) console.warn("[Inclusao] anotações do WhatsApp do aluno apagado ficaram guardadas");
+    setRegByStudent((all) => semOAluno(all, id));
+    setAnamByStudent((all) => semOAluno(all, id));
+    setAnamObsGeralByStudent((all) => semOAluno(all, id));
+    setAnamHistByStudent((all) => semOAluno(all, id));
+    setPeiByStudent((all) => semOAluno(all, id));
+    setPlansByStudent((all) => semOAluno(all, id));
+    setAgendarSelByStudent((all) => semOAluno(all, id));
+    setParecerByStudent((all) => semOAluno(all, id));
+    toast.success(`Cadastro de ${name} apagado`, {
+      description: "A ficha da Inclusão também foi apagada.",
+    });
+    setSavingStudent(false);
+    fecharModalAluno();
+    voltarParaALista();
+  };
+
   const saveTab = (label: string) => {
     if (!selected) {
       toast.error("Selecione um aluno antes de salvar.");
@@ -3051,7 +3184,37 @@ ${ident}
                             <span className="reg-author">· {r.who}</span>
                             <span className={"reg-cat " + r.cat}>{REG_CAT_LABEL[r.cat]}</span>
                           </div>
-                          <div className="reg-body">{r.body}</div>
+                          {regEditando?.id === r.id ? (
+                            <form className="reg-corrigir" onSubmit={salvarCorrecaoDoRegistro}>
+                              <textarea
+                                aria-label="Texto do registro"
+                                rows={3}
+                                value={regEditando.texto}
+                                onChange={(e) => setRegEditando({ id: r.id, texto: e.target.value })}
+                                autoFocus
+                              />
+                              <div className="reg-acoes">
+                                <button type="button" className="inc-btn-ghost" onClick={() => setRegEditando(null)}>Cancelar</button>
+                                <button type="submit" className="btn btn-primary" disabled={!regEditando.texto.trim()}>
+                                  <CheckCircle2 size={14} /> Salvar correção
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <>
+                              <div className="reg-body">{r.body}</div>
+                              <div className="reg-acoes">
+                                {!veioDoWhatsapp(r) && (
+                                  <button type="button" className="inc-btn-ghost" onClick={() => setRegEditando({ id: r.id, texto: r.body })}>
+                                    <Pencil size={12} /> Corrigir
+                                  </button>
+                                )}
+                                <button type="button" className="inc-btn-ghost" onClick={() => void excluirRegistroDaFicha(r)}>
+                                  <X size={12} /> Excluir
+                                </button>
+                              </div>
+                            </>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -3778,9 +3941,63 @@ ${ident}
         <div className="inc-modal" style={{ maxWidth: 560 }}>
           <div className="inc-modal-bar" />
           <div className="inc-modal-head">
-            <h2>{editingStudentId ? "Editar dados do aluno" : "Cadastrar novo aluno"}</h2>
+            <h2>
+              {editingStudentId && saidaDoAluno && alunoEmEdicao
+                ? `Tirar ${alunoEmEdicao.name.split(" ")[0]} da Inclusão ou apagar`
+                : editingStudentId ? "Editar dados do aluno" : "Cadastrar novo aluno"}
+            </h2>
             <button className="inc-modal-close" onClick={fecharModalAluno} aria-label="Fechar"><X size={16} /></button>
           </div>
+          {editingStudentId && saidaDoAluno && alunoEmEdicao ? (() => {
+            const primeiro = alunoEmEdicao.name.split(" ")[0];
+            const naTurma = alunoEmEdicao.turma && alunoEmEdicao.turma !== "Sem turma" ? `turma ${alunoEmEdicao.turma}` : "sua lista de alunos";
+            return (
+              <div className="inc-modal-body plain inc-saidas">
+                <p className="inc-saidas-intro">O que você quer fazer com <b>{alunoEmEdicao.name}</b>?</p>
+                <section className="inc-saida" aria-labelledby="inc-saida-tirar">
+                  <h3 id="inc-saida-tirar">Tirar da Inclusão</h3>
+                  <p>
+                    {primeiro} deixa de aparecer na Inclusão e continua na {naTurma}. A ficha (anamnese, PEI, planos,
+                    registros e relatório) fica guardada e volta se {primeiro} entrar de novo na Inclusão.
+                  </p>
+                  <p className="mu">O diagnóstico, o CID e o AEE saem do cadastro. Se {primeiro} voltar, é só informar de novo.</p>
+                  <button type="button" className="btn btn-secondary" onClick={() => void tirarAlunoDaInclusao()} disabled={savingStudent}>
+                    Tirar da Inclusão
+                  </button>
+                </section>
+                <section className="inc-saida perigo" aria-labelledby="inc-saida-apagar">
+                  <h3 id="inc-saida-apagar">Apagar o aluno</h3>
+                  <p>
+                    {primeiro} sai de todas as telas do app, e a ficha da Inclusão é apagada: anamnese, PEI, planos,
+                    registros e relatório. Não dá para desfazer.
+                  </p>
+                  <p className="mu">Os PEIs escritos com a Sofia não são apagados: continuam na página PEI / PDI.</p>
+                  {saidaDoAluno === "confirmar" ? (
+                    <div className="inc-saida-confirma">
+                      <p><b>Tem certeza?</b> Depois de apagar, não dá para trazer {alunoEmEdicao.name} de volta.</p>
+                      <div className="inc-saida-botoes">
+                        <button type="button" className="btn inc-btn-perigo" onClick={() => void apagarAlunoDeVez()} disabled={savingStudent} aria-busy={savingStudent}>
+                          {savingStudent ? "Apagando…" : `Sim, apagar ${alunoEmEdicao.name}`}
+                        </button>
+                        <button type="button" className="inc-btn-ghost" onClick={() => setSaidaDoAluno("escolher")} disabled={savingStudent}>
+                          Não apagar
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button type="button" className="inc-btn-ghost" onClick={() => setSaidaDoAluno("confirmar")} disabled={savingStudent}>
+                      Apagar o aluno
+                    </button>
+                  )}
+                </section>
+                <div>
+                  <button type="button" className="inc-btn-ghost" onClick={() => setSaidaDoAluno(null)} disabled={savingStudent}>
+                    <ArrowLeft size={13} /> Voltar
+                  </button>
+                </div>
+              </div>
+            );
+          })() : (
           <form className="inc-modal-body plain" onSubmit={handleSaveStudent} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <label style={{ fontSize: 12, fontWeight: 700 }}>Nome completo
               <input required value={nsName} onChange={(e) => setNsName(e.target.value)} style={{ width: "100%", padding: "10px 12px", border: "1px solid var(--border)", borderRadius: 8, marginTop: 4 }} />
@@ -3903,13 +4120,19 @@ ${ident}
                 {" "}Ao salvar, {alunoDaTurma.name.split(" ")[0]} entra na Inclusão{alunoDaTurma.turma && alunoDaTurma.turma !== "Sem turma" ? " e continua nessa turma" : ""}, sem virar um aluno repetido.
               </p>
             )}
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 6 }}>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 6 }}>
+              {editingStudentId && (
+                <button type="button" className="inc-btn-ghost" style={{ marginRight: "auto" }} onClick={() => setSaidaDoAluno("escolher")}>
+                  Tirar da Inclusão ou apagar
+                </button>
+              )}
               <button type="button" className="inc-btn-ghost" onClick={fecharModalAluno}>Cancelar</button>
               <button type="submit" className="btn btn-primary bg-emerald-400 text-emerald-400" disabled={savingStudent} aria-busy={savingStudent}>
                 {savingStudent ? "Salvando…" : (editingStudentId ? "Salvar alterações" : alunoDaTurma ? "Trazer para a Inclusão" : "Salvar aluno")}
               </button>
             </div>
           </form>
+          )}
         </div>
       </div>
 

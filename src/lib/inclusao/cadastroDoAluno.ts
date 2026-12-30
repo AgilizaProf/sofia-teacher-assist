@@ -60,3 +60,19 @@ export function paraTrazerParaAInclusao(doCadastro: {
   const { anoEscolar, diag, cid, cids, aee } = doCadastro;
   return { ...(anoEscolar ? { anoEscolar } : {}), diag, cid, cids, aee, pcd: "" };
 }
+
+/**
+ * O que muda no aluno que sai da Inclusão: volta a ser só aluno da turma, sem
+ * diagnóstico, CID e AEE. A ficha dele (anamnese, PEI, registros) não é mexida.
+ */
+export function paraTirarDaInclusao() {
+  return { pcd: "nao", diag: "", cid: "", cids: [] as string[], aee: "" };
+}
+
+/** O que está guardado por aluno, sem o que é de um deles (para apagar a ficha). */
+export function semOAluno<T>(porAluno: Record<string, T>, alunoId: string): Record<string, T> {
+  if (!(alunoId in porAluno)) return porAluno;
+  const resto = { ...porAluno };
+  delete resto[alunoId];
+  return resto;
+}
