@@ -219,7 +219,9 @@ test.describe("Inclusão · o PEI escrito com a Sofia vale na ficha do aluno", (
     await expect(painel(page)).toContainText("Ainda não começado");
     await painel(page).getByRole("link", { name: "Escrever o PEI com a Sofia" }).click();
     await expect(page).toHaveURL(/\/inclusao\/pei\?/);
-    await expect(page.getByRole("heading", { level: 1, name: "Lucas Andrade" })).toBeVisible();
+    // Espera por um botão que só a página PEI / PDI tem: a ficha, que sai da tela
+    // um instante depois de o endereço mudar, também tem um título com o nome do aluno.
+    await expect(page.getByRole("button", { name: "Trocar de aluno" })).toBeVisible();
     // A professora salva o PEI na página PEI / PDI (aqui, direto no banco de mentira).
     servidor.banco.pei_pdi.push(peiDaSofia(LUCAS, "Lucas Andrade"));
     await page.goBack();
