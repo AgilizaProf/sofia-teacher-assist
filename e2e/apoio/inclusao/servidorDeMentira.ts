@@ -28,7 +28,28 @@ export type Escrita = {
   tabela: string;
   corpo: unknown;
 };
-export type Servidor = { banco: Banco; pedidos: Pedido[]; escritas: Escrita[] };
+export type Servidor = {
+  banco: Banco;
+  pedidos: Pedido[];
+  escritas: Escrita[];
+  /** Enquanto for true, este aparelho não consegue falar com a conta (sem internet). */
+  semInternet: boolean;
+  /** Quanto a conta demora para responder a este aparelho, em milissegundos (internet lenta). */
+  atraso: number;
+};
+
+/**
+ * A hora que o banco de verdade carimba em cada atualização de app_snapshots
+ * (o que o app manda em updated_at é trocado pela hora do servidor). Sai no
+ * formato do banco, com microssegundos, e sempre maior que a anterior.
+ */
+let ultimaHoraDoBanco = 0;
+function horaDoBanco(): string {
+  ultimaHoraDoBanco = Math.max(Date.now() * 1000, ultimaHoraDoBanco + 1);
+  const micros = String(ultimaHoraDoBanco % 1_000_000).padStart(6, "0");
+  const segundos = new Date(Math.floor(ultimaHoraDoBanco / 1_000_000) * 1000).toISOString();
+  return `${segundos.slice(0, 19)}.${micros}+00:00`;
+}
 
 export function aluno(id: string, nome: string, campos: Linha = {}, data: Linha = {}): Linha {
   const agora = new Date().toISOString();
@@ -144,6 +165,13 @@ export type Opcoes = {
    * (ex.: "inc_pei"). Só é posto uma vez: o que o app gravar depois fica.
    */
   noAparelho?: Record<string, unknown>;
+  /** Quando o aparelho guardou isso (em milissegundos). Sem isso, agora. */
+  guardadoEm?: number;
+  /**
+   * Anotações que o app deixa no aparelho junto do que guarda (ex.:
+   * "inc_pei:pend"), do jeito que ficam gravadas. Também só são postas uma vez.
+   */
+  anotacoes?: Record<string, string>;
 };
 
 /** Liga o app ao banco de mentira e à Sofia de mentira. */
@@ -151,6 +179,9 @@ export async function ligar(context: BrowserContext, opcoes: Opcoes = {}): Promi
   const banco = opcoes.banco ?? bancoInicial();
   const pedidos: Pedido[] = [];
   const escritas: Escrita[] = [];
+  const servidor: Servidor = { banco, pedidos, escritas, semInternet: false, atraso: 0 };
+  const esperarAConta = () =>
+    servidor.atraso ? new Promise((pronto) => setTimeout(pronto, servidor.atraso)) : null;
   const usuario = {
     id: CONTA,
     aud: "authenticated",
@@ -168,36 +199,53 @@ export async function ligar(context: BrowserContext, opcoes: Opcoes = {}): Promi
     headers: { ...CORS, "content-type": "application/json" },
     body: JSON.stringify(corpo),
   });
-  await context.addInitScript((guardado: Record<string, unknown>) => {
-    Object.defineProperty(navigator, "webdriver", { get: () => false });
-    // Imprimir não abre a janela do sistema durante o teste.
-    window.print = () => {};
-    try {
-      localStorage.setItem(
-        "agp_cookies",
-        JSON.stringify({ v: 1, escolha: "recusado", em: Date.now() }),
-      );
-      if (!localStorage.getItem("teste:aparelho-pronto")) {
-        localStorage.setItem("teste:aparelho-pronto", "1");
-        for (const [chave, valor] of Object.entries(guardado)) {
-          localStorage.setItem(`aprof:${chave}`, JSON.stringify(valor));
-          localStorage.setItem(`aprof:${chave}:ts`, String(Date.now()));
+  await context.addInitScript(
+    ([guardado, guardadoEm, anotacoes]: [
+      Record<string, unknown>,
+      number | null,
+      Record<string, string>,
+    ]) => {
+      Object.defineProperty(navigator, "webdriver", { get: () => false });
+      // Imprimir não abre a janela do sistema durante o teste.
+      window.print = () => {};
+      try {
+        localStorage.setItem(
+          "agp_cookies",
+          JSON.stringify({ v: 1, escolha: "recusado", em: Date.now() }),
+        );
+        if (!localStorage.getItem("teste:aparelho-pronto")) {
+          localStorage.setItem("teste:aparelho-pronto", "1");
+          for (const [chave, valor] of Object.entries(guardado)) {
+            localStorage.setItem(`aprof:${chave}`, JSON.stringify(valor));
+            localStorage.setItem(`aprof:${chave}:ts`, String(guardadoEm ?? Date.now()));
+          }
+          for (const [chave, texto] of Object.entries(anotacoes)) {
+            localStorage.setItem(`aprof:${chave}`, texto);
+          }
         }
+      } catch {
+        /* sem armazenamento */
       }
-    } catch {
-      /* sem armazenamento */
-    }
-  }, opcoes.noAparelho ?? {});
+    },
+    [opcoes.noAparelho ?? {}, opcoes.guardadoEm ?? null, opcoes.anotacoes ?? {}] as [
+      Record<string, unknown>,
+      number | null,
+      Record<string, string>,
+    ],
+  );
   await context.routeWebSocket(/\/realtime\/v1\//, () => {});
   await context.route(
     /^https:\/\/([a-z0-9-]+\.)*(facebook\.(com|net)|fbcdn\.net|google-analytics\.com|googletagmanager\.com)\//,
     (rota) => rota.fulfill({ status: 200, contentType: "application/javascript", body: "" }),
   );
-  await context.route(/\/(auth|storage)\/v1\//, (rota) => {
+  await context.route(/\/(auth|storage)\/v1\//, async (rota) => {
     const pedido = rota.request();
     if (pedido.method() === "OPTIONS") return rota.fulfill({ status: 204, headers: CORS });
     const caminho = new URL(pedido.url()).pathname;
-    if (caminho.endsWith("/auth/v1/logout")) return rota.fulfill({ status: 204, headers: CORS });
+    if (caminho.endsWith("/auth/v1/logout")) {
+      await esperarAConta();
+      return rota.fulfill({ status: 204, headers: CORS });
+    }
     return rota.fulfill(json(caminho.endsWith("/auth/v1/user") ? usuario : []));
   });
   await context.route(/\/functions\/v1\//, async (rota) => {
@@ -216,10 +264,12 @@ export async function ligar(context: BrowserContext, opcoes: Opcoes = {}): Promi
       /* a página já saiu */
     });
   });
-  await context.route(/\/rest\/v1\//, (rota) => {
+  await context.route(/\/rest\/v1\//, async (rota) => {
     const pedido = rota.request();
     const metodo = pedido.method();
+    if (servidor.semInternet) return rota.abort("internetdisconnected");
     if (metodo === "OPTIONS") return rota.fulfill({ status: 204, headers: CORS });
+    await esperarAConta();
     const url = new URL(pedido.url());
     const nome = url.pathname.replace(/^\/rest\/v1\//, "");
     if (nome === "rpc/garantir_creditos_usuario")
@@ -274,6 +324,7 @@ export async function ligar(context: BrowserContext, opcoes: Opcoes = {}): Promi
           : undefined;
         if (existente) {
           Object.assign(existente, item);
+          if (nome === "app_snapshots") existente.updated_at = horaDoBanco();
           saida.push(existente);
         } else {
           const nova: Linha = {
@@ -295,7 +346,10 @@ export async function ligar(context: BrowserContext, opcoes: Opcoes = {}): Promi
     }
     if (metodo === "PATCH") {
       const alvo = tabela.filter((l) => serve(l, filtros));
-      alvo.forEach((l) => Object.assign(l, corpo));
+      alvo.forEach((l) => {
+        Object.assign(l, corpo);
+        if (nome === "app_snapshots") l.updated_at = horaDoBanco();
+      });
       escritas.push({ op: "update", tabela: nome, corpo });
       return querLinhas ? responder(alvo) : rota.fulfill({ status: 204, headers: CORS });
     }
@@ -307,7 +361,7 @@ export async function ligar(context: BrowserContext, opcoes: Opcoes = {}): Promi
     }
     return rota.fulfill(json([]));
   });
-  return { banco, pedidos, escritas };
+  return servidor;
 }
 
 /** Entra no app como a professora de teste (volta de um login) e abre uma página. */
