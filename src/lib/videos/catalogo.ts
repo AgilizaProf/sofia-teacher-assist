@@ -176,6 +176,24 @@ export function pedeVideo(texto: string): boolean {
   return PEDE_VIDEO.test(semAcento(texto || ""));
 }
 
+// Pedido do Pedro (30/12): vídeo só aparece em atividade e planejamento.
+// Parecer, PEI, relatório, bilhete e afins não levam vídeo.
+const SEM_VIDEO =
+  /parecer|\bpei\b|\bpdi\b|relatorio|anamnese|bilhete|recado|reuniao|agenda|comunicado|\bata\b|e-?mail|cadastr|rubrica|avaliacao descritiva|laudo/;
+const DE_AULA =
+  /atividade|exercicio|ficha|folh(a|inha)|tarefa|plano|planej|\baulas?\b|sequencia|projeto|licao|dinamica|\bjogos?\b|experiencia|experimento/;
+
+/** Pedido de parecer, PEI, relatório, bilhete…: não leva vídeo (a não ser que peça vídeo). */
+export function pedidoSemVideo(texto: string): boolean {
+  return !pedeVideo(texto) && SEM_VIDEO.test(semAcento(texto || ""));
+}
+
+/** Na conversa, o vídeo só cabe quando ela pede vídeo ou fala de atividade ou planejamento. */
+export function videoCabeNaConversa(texto: string): boolean {
+  if (pedeVideo(texto)) return true;
+  return !pedidoSemVideo(texto) && DE_AULA.test(semAcento(texto || ""));
+}
+
 /**
  * Vídeos do AgilizaProf para mostrar na conversa. Pelo assunto (título) primeiro.
  * Quando a professora pede vídeo e nenhum título combina, vale o ano e a

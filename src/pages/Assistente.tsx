@@ -50,8 +50,20 @@ import { SofiaMarkdown } from "@/components/sofia/SofiaMarkdown";
 import { limparPedidoPendente, verPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { AtividadesProntasChat } from "@/components/cadernos/AtividadesProntasChat";
 import { VideosNoChat } from "@/components/videos/VideosNoChat";
-import { listarVideos, pedeVideo, videosDaConversa, type Video } from "@/lib/videos/catalogo";
-import { carregarCatalogo, sugerirParaConversa, type Catalogo } from "@/lib/cadernos/catalogo";
+import {
+  listarVideos,
+  pedeVideo,
+  pedidoSemVideo,
+  videoCabeNaConversa,
+  videosDaConversa,
+  type Video,
+} from "@/lib/videos/catalogo";
+import {
+  carregarCatalogo,
+  pedeAtividade,
+  sugerirParaConversa,
+  type Catalogo,
+} from "@/lib/cadernos/catalogo";
 import { useAcessoPro } from "@/lib/plano/useAcessoPro";
 import { useDashClasses, useDashStudents, type LegacyDashStudent } from "@/hooks/useDashLegacyData";
 
@@ -299,8 +311,12 @@ export function Assistente() {
     };
   }, []);
   const cacheVideos = useRef(new Map<string, boolean>());
+  // Vídeo só em pedido de vídeo, de atividade ou de planejamento (parecer, PEI,
+  // relatório e afins não levam vídeo).
   const temVideos = (texto: string): boolean => {
     if (!videosChat.length || !texto) return false;
+    if (!videoCabeNaConversa(texto) && (pedidoSemVideo(texto) || !pedeAtividade(texto)))
+      return false;
     let r = cacheVideos.current.get(texto);
     if (r === undefined) {
       r = videosDaConversa(videosChat, texto, 1).videos.length > 0;
@@ -1200,7 +1216,7 @@ export function Assistente() {
                         />
                       )}
                       {/* Junto com a atividade pronta, o vídeo nosso do tema, quando houver. */}
-                      {pergunta.fase !== "videos" && (
+                      {pergunta.fase !== "videos" && !pedidoSemVideo(pergunta.texto) && (
                         <VideosNoChat pedido={pergunta.texto} videos={videosChat} />
                       )}
                     </>

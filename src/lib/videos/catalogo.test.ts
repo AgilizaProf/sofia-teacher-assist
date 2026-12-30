@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { lerChave, ordenarVideos, pedeVideo, videosDaConversa } from "./catalogo";
+import {
+  lerChave,
+  ordenarVideos,
+  pedeVideo,
+  videoCabeNaConversa,
+  videosDaConversa,
+} from "./catalogo";
 
 describe("vídeos: o caminho no R2 vira ano, disciplina, tipo e título", () => {
   it("ano / disciplina / arquivo", () => {
@@ -156,5 +162,21 @@ describe("vídeos na conversa com a Sofia", () => {
   });
   it("sem pedir vídeo, só pelo assunto", () => {
     expect(videosDaConversa(videos, "plano de aula de matemática 3º ano").videos).toEqual([]);
+  });
+});
+
+describe("vídeo só em atividade e planejamento", () => {
+  it("aparece em atividade, plano de aula e pedido de vídeo", () => {
+    expect(videoCabeNaConversa("atividade sobre o ciclo da água 5º ano")).toBe(true);
+    expect(videoCabeNaConversa("plano de aula de frações")).toBe(true);
+    expect(videoCabeNaConversa("planejamento da semana sobre os indígenas")).toBe(true);
+    expect(videoCabeNaConversa("tem vídeo do sistema solar?")).toBe(true);
+  });
+  it("não aparece em parecer, PEI, relatório ou bilhete", () => {
+    expect(videoCabeNaConversa("parecer do João sobre frações")).toBe(false);
+    expect(videoCabeNaConversa("PEI da Maria, atividades de leitura")).toBe(false);
+    expect(videoCabeNaConversa("relatório da turma no ciclo da água")).toBe(false);
+    expect(videoCabeNaConversa("bilhete para os pais sobre a aula de ciências")).toBe(false);
+    expect(videoCabeNaConversa("o que é o ciclo da água?")).toBe(false);
   });
 });
