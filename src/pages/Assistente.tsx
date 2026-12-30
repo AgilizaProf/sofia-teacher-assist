@@ -50,7 +50,7 @@ import { SofiaMarkdown } from "@/components/sofia/SofiaMarkdown";
 import { limparPedidoPendente, verPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { AtividadesProntasChat } from "@/components/cadernos/AtividadesProntasChat";
 import { VideosNoChat } from "@/components/videos/VideosNoChat";
-import { listarVideos, videosDoConteudo, type Video } from "@/lib/videos/catalogo";
+import { listarVideos, pedeVideo, videosDaConversa, type Video } from "@/lib/videos/catalogo";
 import { carregarCatalogo, sugerirParaConversa, type Catalogo } from "@/lib/cadernos/catalogo";
 import { useAcessoPro } from "@/lib/plano/useAcessoPro";
 import { useDashClasses, useDashStudents, type LegacyDashStudent } from "@/hooks/useDashLegacyData";
@@ -281,6 +281,7 @@ export function Assistente() {
   // Vídeos (documentários e aulas no quadro) que combinam com o pedido.
   // Aparecem para todas: quem não tem o PRO vê os títulos com cadeado.
   const [videosChat, setVideosChat] = useState<Video[]>([]);
+  const [videosProntos, setVideosProntos] = useState(false);
   useEffect(() => {
     let vivo = true;
     listarVideos()
@@ -289,6 +290,9 @@ export function Assistente() {
       })
       .catch(() => {
         /* sem vídeos (ainda não enviados ou sem rede): o botão não aparece */
+      })
+      .finally(() => {
+        if (vivo) setVideosProntos(true);
       });
     return () => {
       vivo = false;
@@ -299,7 +303,7 @@ export function Assistente() {
     if (!videosChat.length || !texto) return false;
     let r = cacheVideos.current.get(texto);
     if (r === undefined) {
-      r = videosDoConteudo(videosChat, { texto, estrito: true }, 1).length > 0;
+      r = videosDaConversa(videosChat, texto, 1).videos.length > 0;
       cacheVideos.current.set(texto, r);
     }
     return r;
@@ -319,7 +323,8 @@ export function Assistente() {
   };
   const [pergunta, setPergunta] = useState<{
     texto: string;
-    fase: "escolha" | "prontas";
+    /** escolha: pronta ou do zero; prontas: a lista de fichas; videos: pediu vídeo nosso. */
+    fase: "escolha" | "prontas" | "videos";
     /** Mensagem completa para a Sofia, quando o pedido veio com contexto (página inicial). */
     envio?: string;
   } | null>(null);
@@ -702,6 +707,13 @@ export function Assistente() {
       sofia.setDraft("");
       return;
     }
+    // Pedido de vídeo com vídeo do AgilizaProf sobre o assunto: mostra os nossos
+    // vídeos na hora, sem a IA (que indicava busca no YouTube).
+    if (raw === undefined && !comAnexo && pedeVideo(texto) && temVideos(texto)) {
+      setPergunta({ texto, fase: "videos" });
+      sofia.setDraft("");
+      return;
+    }
     setPergunta(null);
     const content = mensagemComAnexo(texto, comAnexo);
     sofia.send(content, comAnexo?.tipo === "imagem" ? { imagem: comAnexo.dataUrl } : undefined);
@@ -723,15 +735,21 @@ export function Assistente() {
     if (!p) return;
     if (!adminCadernos.ready) return;
     if (cadernosAbertos && !catCadernos && !catFalhou) return;
+    // Pedido de vídeo: espera a lista de vídeos chegar (ou falhar).
+    if (pedeVideo(p.texto) && !videosProntos) return;
     limparPedidoPendente();
     if (catCadernos && sugerirParaConversa(catCadernos, p.texto, 1).length > 0) {
       setPergunta({ texto: p.texto, fase: "escolha", envio: p.envio });
       return;
     }
+    if (pedeVideo(p.texto) && temVideos(p.texto)) {
+      setPergunta({ texto: p.texto, fase: "videos", envio: p.envio });
+      return;
+    }
     if (sofia.busy) sofia.setDraft(p.envio);
     else sofia.send(p.envio);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adminCadernos.ready, cadernosAbertos, catCadernos, catFalhou]);
+  }, [adminCadernos.ready, cadernosAbertos, catCadernos, catFalhou, videosProntos]);
   const criarDoZero = () => {
     if (!pergunta || sofia.busy) return;
     const texto = pergunta.envio ?? pergunta.texto;
@@ -1128,7 +1146,24 @@ export function Assistente() {
                       <div className="as-msg user">
                         <div className="as-bubble">{pergunta.texto}</div>
                       </div>
-                      {pergunta.fase === "escolha" ? (
+                      {pergunta.fase === "videos" ? (
+                        <>
+                          <div className="as-msg assistant">
+                            <span className="as-msg-av" aria-hidden>
+                              <Sparkles size={14} />
+                            </span>
+                            <div className="as-bubble">
+                              Separei os vídeos do AgilizaProf sobre isso. É só tocar para assistir.
+                            </div>
+                          </div>
+                          <VideosNoChat pedido={pergunta.texto} videos={videosChat} />
+                          <div className="as-quick" role="group" aria-label="Outra resposta">
+                            <button type="button" onClick={criarDoZero}>
+                              Quero que a Sofia responda
+                            </button>
+                          </div>
+                        </>
+                      ) : pergunta.fase === "escolha" ? (
                         <>
                           <div className="as-msg assistant">
                             <span className="as-msg-av" aria-hidden>
@@ -1136,6 +1171,9 @@ export function Assistente() {
                             </span>
                             <div className="as-bubble">
                               Tenho atividades prontas sobre isso nos Cadernos, já para imprimir.
+                              {temVideos(pergunta.texto)
+                                ? " Também tenho vídeo do AgilizaProf sobre o assunto, logo abaixo."
+                                : ""}{" "}
                               Você quer uma atividade pronta ou prefere que eu crie uma do zero?
                             </div>
                           </div>
@@ -1160,6 +1198,10 @@ export function Assistente() {
                           pedido={pergunta.texto}
                           onCriarDoZero={criarDoZero}
                         />
+                      )}
+                      {/* Junto com a atividade pronta, o vídeo nosso do tema, quando houver. */}
+                      {pergunta.fase !== "videos" && (
+                        <VideosNoChat pedido={pergunta.texto} videos={videosChat} />
                       )}
                     </>
                   )}

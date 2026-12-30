@@ -16,6 +16,7 @@ import {
 import { SofiaMarkdown } from "./SofiaMarkdown";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { pedeAtividade } from "@/lib/cadernos/catalogo";
+import { pedeVideo } from "@/lib/videos/catalogo";
 import { guardarPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { useSofia } from "./SofiaProvider";
 import { useSofiaContext } from "@/lib/sofia/sofiaContext";
@@ -189,12 +190,13 @@ export function SofiaWidget() {
 
   // Pedido de atividade escrito na janelinha: abre a página da Sofia, que
   // pergunta antes se a professora quer uma atividade pronta ou criar do zero.
+  // Pedido de vídeo também vai para lá, onde aparecem os vídeos do AgilizaProf.
   const enviar = () => {
     const texto = (s.draft ?? "").trim();
     if (
       texto &&
       !s.busy &&
-      pedeAtividade(texto) &&
+      (pedeAtividade(texto) || pedeVideo(texto)) &&
       guardarPedidoPendente({ texto, envio: texto })
     ) {
       s.setDraft("");
