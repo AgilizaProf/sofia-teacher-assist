@@ -6,18 +6,35 @@ import { useBlocker } from "@tanstack/react-router";
 export const MSG_SAIR_SEM_SALVAR =
   "O documento gerado ainda não foi salvo. Se sair agora, ele se perde. Sair mesmo assim?";
 
-export function useAvisoSairSemSalvar(ativo: boolean, mensagem: string = MSG_SAIR_SEM_SALVAR) {
+/**
+ * @param chaveDaBusca Parte do endereço (?chave=...) que, quando muda, troca o
+ * que está na tela sem sair da página. Ex.: "aluno" na página PEI / PDI, onde
+ * trocar de aluno fecha o PEI aberto.
+ */
+export function useAvisoSairSemSalvar(
+  ativo: boolean,
+  mensagem: string = MSG_SAIR_SEM_SALVAR,
+  chaveDaBusca?: string,
+) {
   useBlocker({
     shouldBlockFn: async ({ current, next }) => {
       if (!ativo) return false;
-      // Trocar só a busca (?aba=...) na mesma página não perde nada.
-      if (current?.pathname === next?.pathname) return false;
+      // Trocar só a busca (?aba=...) na mesma página não perde nada, a não ser
+      // que a página diga qual parte da busca troca o documento da tela.
+      const trocouDocumento =
+        valorDaBusca(current, chaveDaBusca) !== valorDaBusca(next, chaveDaBusca);
+      if (current?.pathname === next?.pathname && !trocouDocumento) return false;
       if (typeof window === "undefined") return false;
       return !(await confirmarSaida(mensagem));
     },
     enableBeforeUnload: () => ativo,
     disabled: !ativo,
   });
+}
+
+function valorDaBusca(lugar: { search?: unknown } | undefined, chave?: string): unknown {
+  if (!chave || !lugar?.search || typeof lugar.search !== "object") return undefined;
+  return (lugar.search as Record<string, unknown>)[chave];
 }
 
 /**
