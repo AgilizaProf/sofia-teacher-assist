@@ -1,5 +1,20 @@
 # Changelog da Constituição da Sofia
 
+## Chat — 2026-12-30 (Constituição continua v1.3)
+
+### Medição da terceira leva no ar (30/12, 6h07)
+
+- As mesmas cinco perguntas, na conta de teste, com o app oficial. Tamanho em 29/12 e em 30/12: atividade pronta do primeiro acesso 1.981 e 2.357 caracteres; cadastro de aluno 219 e 238; plano de aula 1.730 e 1.928; rubrica 2.469 e 1.969; atividade de frações 2.150 e 1.340. Total de 8.549 para 7.832 (8% menor).
+- O que saiu como as regras pediam: a atividade de frações veio como folha do(a) estudante (título, habilidade em uma linha, 5 questões, "Gabarito", uma linha de adaptação e o bloco final); o plano começou pelo título; o bloco final veio com as quatro linhas nos quatro documentos; a resposta sobre cadastro de aluno deixou de oferecer o cadastro pelo chat; depois da tabela da rubrica veio só o bloco final.
+- O que piorou: na folha de frações, duas questões dependiam de figura e vieram como "[Espaço para imagens de figuras…]" e "[Espaço para uma reta numérica…]", e o gabarito veio com espaços reservados em 4 das 5 questões. A atividade do primeiro acesso ficou 19% mais longa e o plano 11%: os dois passaram a trazer a descrição oficial da habilidade (princípio 2) e o bloco final completo (princípio 6), e o corpo não encurtou (passos com subitens e tempos; objetivo e avaliação na atividade prática).
+- Outros desvios: a rubrica veio sem a linha da habilidade antes da tabela e com 6 das 20 células acima de 10 palavras; "Apoio teórico" trouxe nomes fora da lista do princípio 5 (divulgadores científicos no plano do sistema solar); a resposta de uso do app terminou com "Se tiver mais dúvidas, é só perguntar!".
+- Tokens reais: entrada de 7.081 a 9.772 e saída de 73 a 635. As regras tinham crescido 623 caracteres, cerca de 180 tokens a mais de entrada por mensagem; a saída das cinco respostas caiu 5% (de 2.310 para 2.184 tokens). O custo das cinco ficou igual (R$ 0,0275 contra R$ 0,0273 em 29/12) e os créditos também (13 nos dois dias).
+
+### Terceira leva desfeita (30/12)
+
+- Como combinado com o Pedro antes de publicar ("desfaço se piorar"), as regras do chat voltaram ao texto de 29/12, o da segunda leva. A seção de 29/12 abaixo fica como registro do que foi tentado.
+- A versão corrigida fica para uma quarta leva, a publicar só com aprovação e nova medição no ar.
+
 ## Chat — 2026-12-29 (Constituição continua v1.3)
 
 ### Medição da leva de 28/12 no ar (29/12, 6h08)
