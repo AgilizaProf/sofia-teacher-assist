@@ -131,7 +131,7 @@ export async function contextoDoPedido(mensagens: string[]): Promise<string> {
   const linhas = [
     "===== PEDIDO ATUAL =====",
     `Nível de ensino deste pedido: ${nomeCompletoDoNivel(nivel)}. A própria mensagem do(a) educador(a) já informou isso: NÃO pergunte o nível de ensino nem o ano. Esse nível vale para este pedido mesmo que a turma cadastrada seja de outro ano.`,
-    "Se o pedido já diz o ano e o assunto, entregue o material completo nesta resposta, sem fazer perguntas antes. No máximo, ofereça ajustes ao final.",
+    "Se o pedido já diz o ano e o assunto, entregue o material nesta resposta, no formato das regras, sem fazer perguntas antes. No máximo, ofereça ajustes ao final.",
     "Comece direto pela resposta: nunca escreva o seu raciocínio, os seus passos internos nem frases como 'o usuário pediu'.",
   ];
   try {
