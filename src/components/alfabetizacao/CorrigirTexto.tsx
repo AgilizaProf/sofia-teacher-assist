@@ -4,6 +4,7 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { CUSTOS } from "@/lib/creditos/policy";
+import { anotarSaida } from "@/lib/admin/registroDeUso";
 import { corrigirTexto } from "@/lib/alfabetizacao/api";
 import { CATEGORIAS, htmlAtividades } from "@/lib/alfabetizacao/erros";
 import { prepararFoto } from "@/lib/alfabetizacao/imagem";
@@ -44,7 +45,8 @@ export function imprimirAtividade(e: AvaliacaoEscrita): void {
       },
     ]),
   );
-  if (!ok)
+  if (ok) anotarSaida("impressao", "alfabetizacao");
+  else
     toast.error("O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.");
 }
 

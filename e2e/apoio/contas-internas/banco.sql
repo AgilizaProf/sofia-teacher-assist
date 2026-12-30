@@ -156,3 +156,21 @@ create function public.touch_last_seen() returns void
 language sql security definer set search_path = public
 as $$ update public.profiles set last_seen_at = now() where user_id = auth.uid() $$;
 revoke execute on function public.touch_last_seen() from public, anon;
+
+create table public.platform_errors (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid,
+  route text,
+  message text not null,
+  stack text,
+  severity text not null default 'error',
+  metadata jsonb not null default '{}'::jsonb,
+  user_agent text,
+  resolved_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.platform_errors enable row level security;
+create policy "admins read errors" on public.platform_errors for select
+  using (public.has_role(auth.uid(), 'admin'));
+create policy "log errors scoped to self or anon" on public.platform_errors for insert to anon, authenticated
+  with check (user_id is null or auth.uid() = user_id);

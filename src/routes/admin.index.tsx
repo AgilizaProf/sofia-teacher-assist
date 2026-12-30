@@ -9,6 +9,7 @@ import {
   semInternasEventos,
   useInternas,
 } from "@/lib/admin/contasInternas";
+import { comContagem, naContagem, useContagem } from "@/lib/admin/contagem";
 import QRCode from "qrcode";
 import { Copy, Check } from "lucide-react";
 
@@ -35,9 +36,12 @@ function AdminOverview() {
   const [copiedVendas, setCopiedVendas] = useState(false);
   // As contas internas e de teste ficam fora de todos os números desta tela.
   const internas = useInternas();
+  // O uso vale do início da contagem em diante. Pessoas cadastradas, planos e
+  // receita não são contagem: continuam como estão.
+  const contagem = useContagem();
 
   useEffect(() => {
-    if (!internas) return;
+    if (!internas || !contagem) return;
     const fora = internas.ids;
     (async () => {
       const now = new Date();
@@ -51,20 +55,20 @@ function AdminOverview() {
           fora,
         ),
         semInternas(supabase.from("subscriptions").select("user_id,plano,ciclo,status"), fora),
-        semInternasEventos(
-          supabase.from("activity_events").select("user_id").gte("created_at", d7),
-          fora,
+        naContagem(
+          semInternasEventos(supabase.from("activity_events").select("user_id"), fora),
+          contagem,
+          d7,
         ),
-        semInternasEventos(
-          supabase.from("activity_events").select("user_id").gte("created_at", d30),
-          fora,
+        naContagem(
+          semInternasEventos(supabase.from("activity_events").select("user_id"), fora),
+          contagem,
+          d30,
         ),
-        semInternasEventos(
-          supabase
-            .from("activity_events")
-            .select("event_type,user_id")
-            .gte("created_at", monthStart),
-          fora,
+        naContagem(
+          semInternasEventos(supabase.from("activity_events").select("event_type,user_id"), fora),
+          contagem,
+          monthStart,
         ),
         supabase.from("maintenance_windows").select("title,starts_at").gt("starts_at", now.toISOString()).order("starts_at").limit(1).maybeSingle(),
       ]);
@@ -96,7 +100,7 @@ function AdminOverview() {
         nextMaint: maintQ.data,
       });
     })();
-  }, [internas]);
+  }, [internas, contagem]);
 
   useEffect(() => {
     QRCode.toDataURL(APP_URL, { width: 180, margin: 2 }).then(setQrAppUrl).catch(() => setQrAppUrl(""));
@@ -111,7 +115,7 @@ function AdminOverview() {
   return (
     <AdminLayout
       title="Visão geral"
-      subtitle={comNota("Saúde da plataforma em tempo real", internas)}
+      subtitle={comContagem(comNota("Saúde da plataforma em tempo real", internas), contagem, "uso")}
     >
       <div className="ad-stat-grid" style={{marginBottom:18}}>
         <Stat label="Total de pessoas cadastradas" value={s.total} />

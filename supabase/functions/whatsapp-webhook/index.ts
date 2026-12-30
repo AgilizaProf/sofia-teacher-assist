@@ -49,14 +49,34 @@ import {
   respostaDosVideos,
   respostaVideoSemPro,
   respostaVideoNaoAchei,
+  pedeParecer,
+  MINIMO_DE_REGISTROS,
+  respostaParecerSemAluno,
+  respostaParecerQualAluno,
+  respostaParecerPoucosRegistros,
+  respostaParecerPreparando,
+  respostaParecerSemCredito,
+  respostaParecerFalhou,
+  legendaDoParecer,
   type AtividadePronta,
   type MensagemRecebida,
 } from "./logica.ts";
 import { ATIVIDADES } from "./_gerado/atividades.ts";
+import { CUSTOS } from "../_shared/cobranca.ts";
+import { pdfDoParecer, type ParecerEstruturado } from "../_shared/parecer-pdf.ts";
+// A montagem do parecer da tela de Pareceres (mesmo código do app).
 import {
-  listarChavesDeVideo,
-  videosConfigurados,
-} from "../_shared/videos-r2.ts";
+  CHAVES_DO_PARECER,
+  dadosDoParecerGuardados,
+  historicoComParecer,
+  identificacaoParaImprimir,
+  informacoesDoAluno,
+  montarPedidoDoParecer,
+  parecerParaGuardar,
+  parecerTemConteudo,
+  pcdDoAluno,
+} from "../_shared/_gerado/pedido-parecer.js";
+import { listarChavesDeVideo, videosConfigurados } from "../_shared/videos-r2.ts";
 
 // Por quantas horas o link do vídeo mandado no WhatsApp abre. Dá para mudar
 // sem publicar código: segredo WHATSAPP_VIDEO_HORAS (1 a 168).
@@ -261,6 +281,199 @@ async function enviarFicha(
   }
 }
 
+/** Sobe um PDF para a Meta e manda na conversa, com legenda. */
+async function enviarDocumento(
+  m: MensagemRecebida,
+  bytes: Uint8Array,
+  arquivo: string,
+  legenda: string,
+): Promise<boolean> {
+  const token = Deno.env.get("WHATSAPP_TOKEN");
+  if (!token || !m.numeroId) return false;
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", "application/pdf");
+  form.append("file", new Blob([bytes], { type: "application/pdf" }), arquivo);
+  const envio = await fetch(`${GRAPH}/${m.numeroId}/media`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const midia = envio.ok ? await envio.json() : null;
+  if (typeof midia?.id !== "string") {
+    console.warn("[whatsapp] PDF não subiu:", envio.status);
+    return false;
+  }
+  const r = await fetch(`${GRAPH}/${m.numeroId}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to: m.de,
+      type: "document",
+      document: { id: midia.id, filename: arquivo, caption: legenda },
+    }),
+  });
+  if (!r.ok) console.warn("[whatsapp] PDF não enviado:", r.status, (await r.text()).slice(0, 200));
+  return r.ok;
+}
+
+const FUSO = "America/Sao_Paulo";
+
+/**
+ * Os dados que a tela de Pareceres usa, lidos da conta da professora: as
+ * mesmas tabelas e chaves do app (sem nada a mais e nada a menos).
+ */
+async function dadosDoParecer(userId: string) {
+  const [snaps, alunos, turmas, curriculos, peiPdi, entradas, perfil] = await Promise.all([
+    admin
+      .from("app_snapshots")
+      .select("key, data")
+      .eq("user_id", userId)
+      .in("key", [...CHAVES_DO_PARECER]),
+    admin
+      .from("alunos_inclusao")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1000),
+    admin
+      .from("turmas")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: true })
+      .limit(500),
+    admin
+      .from("user_curriculo_municipal")
+      .select("*")
+      .eq("user_id", userId)
+      .order("ordem", { ascending: true }),
+    admin
+      .from("pei_pdi")
+      .select(
+        "aluno_client_id, aluno_nome, bimestre, objetivos_longo, objetivos_curto, estrategias, avaliacao, gerado_em",
+      )
+      .eq("user_id", userId)
+      .order("gerado_em", { ascending: false })
+      .limit(300),
+    admin
+      .from("whatsapp_entradas")
+      .select("id, recebido_em, texto, aluno_id, aluno_nome, destino_final, payload")
+      .eq("user_id", userId)
+      .eq("status", "confirmado")
+      .order("recebido_em", { ascending: false })
+      .limit(500),
+    admin.from("profiles").select("etapa_ensino, nivel_ensino").eq("user_id", userId).maybeSingle(),
+  ]);
+  if (snaps.error || alunos.error) {
+    throw new Error(`dados do parecer: ${snaps.error?.message ?? alunos.error?.message}`);
+  }
+  const snapshots: Record<string, unknown> = {};
+  for (const sn of snaps.data ?? []) snapshots[sn.key as string] = sn.data;
+  const dados = dadosDoParecerGuardados({
+    snapshots,
+    alunos: alunos.data ?? [],
+    turmas: turmas.data ?? [],
+    curriculos: curriculos.data ?? [],
+    peiPdi: peiPdi.data ?? [],
+    entradas: entradas.data ?? [],
+    perfil: perfil.data ?? null,
+  });
+  // O período é o de hoje em São Paulo, como no aparelho da professora.
+  dados.hoje = new Date(new Date().toLocaleString("en-US", { timeZone: FUSO }));
+  return { dados, alunos: alunos.data ?? [], dashSchools: snapshots.dash_schools };
+}
+
+/** Pede o parecer à mesma função do app, em nome da professora (mesma cobrança). */
+async function gerarParecer(
+  userId: string,
+  body: Record<string, unknown>,
+): Promise<{ ok: true; parecer: ParecerEstruturado } | { ok: false; semCredito: boolean }> {
+  const chave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/gerar-parecer-inclusao`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${chave}`,
+      apikey: chave,
+      "x-sofia-usuario": userId,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  const corpo = await r.json().catch(() => null);
+  if (r.status === 402 || corpo?.blocked) return { ok: false, semCredito: true };
+  // Mesmo critério do app: só vale parecer com texto de verdade.
+  if (!r.ok || corpo?.truncated || !parecerTemConteudo(corpo?.parecer)) {
+    console.warn("[whatsapp] parecer não veio:", r.status, JSON.stringify(corpo).slice(0, 200));
+    return { ok: false, semCredito: false };
+  }
+  return { ok: true, parecer: corpo.parecer as ParecerEstruturado };
+}
+
+/**
+ * Guarda o parecer na tela de Pareceres, como o app faz ao gerar: o parecer
+ * atual do aluno (rel_parecer) e o histórico, um por período (rel_parecer_hist).
+ * Lê de novo antes de gravar, para não apagar o que mudou enquanto gerava.
+ */
+async function guardarParecer(
+  userId: string,
+  alunoId: string,
+  parecer: Record<string, unknown>,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("app_snapshots")
+    .select("key, data")
+    .eq("user_id", userId)
+    .in("key", ["rel_parecer", "rel_parecer_hist"]);
+  if (error) return false;
+  const atual = (k: string) => {
+    const d = (data ?? []).find((x) => x.key === k)?.data;
+    return d && typeof d === "object" && !Array.isArray(d) ? (d as Record<string, unknown>) : {};
+  };
+  const agora = new Date().toISOString();
+  const { error: e2 } = await admin.from("app_snapshots").upsert(
+    [
+      {
+        user_id: userId,
+        key: "rel_parecer",
+        data: { ...atual("rel_parecer"), [alunoId]: parecer },
+        updated_at: agora,
+      },
+      {
+        user_id: userId,
+        key: "rel_parecer_hist",
+        data: historicoComParecer(atual("rel_parecer_hist"), alunoId, parecer),
+        updated_at: agora,
+      },
+    ],
+    { onConflict: "user_id,key" },
+  );
+  if (e2) console.error("[whatsapp] não guardou o parecer:", e2.message);
+  return !e2;
+}
+
+/** O parecer em texto simples, para quando o PDF não sobe. */
+function parecerEmTexto(p: ParecerEstruturado): string {
+  if (p.texto && !p.pedagogico && !p.resumo) return p.texto;
+  const lista = (t: string, itens?: string[]) =>
+    itens?.length ? `${t}:\n${itens.map((x) => `• ${x}`).join("\n")}` : "";
+  return [
+    p.evolucao,
+    p.resumo,
+    ...(p.campos ?? []).map((c) => `${c.campo}: ${c.texto}`),
+    p.pedagogico,
+    p.comportamental,
+    p.sensorial,
+    p.familia,
+    lista("Avanços", p.avancos),
+    lista("Desafios", p.desafios),
+    lista("Encaminhamentos", p.encaminhamentos),
+    p.comunicacao_familias,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 async function tratar(m: MensagemRecebida): Promise<void> {
   const professora = await professoraDoTelefone(m.de);
   const userId = professora?.userId;
@@ -358,6 +571,129 @@ async function tratar(m: MensagemRecebida): Promise<void> {
     }
   }
 
+  // Pedido de parecer: o app faz (mesma montagem, mesmos dados, mesma cobrança
+  // e fica guardado em Pareceres) e o WhatsApp entrega o PDF.
+  if (pedeParecer(conteudo)) {
+    const registrar = (extra: Record<string, unknown>, alunoId: string | null = null) =>
+      admin.from("whatsapp_entradas").insert({
+        user_id: userId,
+        tipo: m.tipo,
+        texto: conteudo,
+        aluno_id: alunoId,
+        destino_sugerido: "planejamento",
+        status: "confirmado",
+        destino_final: "planejamento",
+        confirmado_em: new Date().toISOString(),
+        payload: { wa_id: m.id, origem: "whatsapp", pedido: "parecer", ...extra },
+      });
+    let carregado: Awaited<ReturnType<typeof dadosDoParecer>>;
+    try {
+      carregado = await dadosDoParecer(userId);
+    } catch (e) {
+      console.error("[whatsapp] parecer:", (e as Error).message);
+      await registrar({ parecer: "falhou" });
+      await responder(m.numeroId, m.de, respostaParecerFalhou("o aluno", nome, vez));
+      return;
+    }
+    const { dados, dashSchools } = carregado;
+    const achado = alunoCitado(
+      conteudo,
+      carregado.alunos.map((a: { id: string; nome: string; turma?: string | null }) => ({
+        id: a.id,
+        nome: a.nome,
+        turma: a.turma,
+      })),
+    );
+    const daLista = achado.aluno_id
+      ? dados.alunos.find((a: { id: string }) => a.id === `db:${achado.aluno_id}`)
+      : null;
+    if (!achado.aluno_id || !daLista) {
+      await registrar({ parecer: achado.aluno_nome ? "qual_aluno" : "sem_aluno" });
+      await responder(
+        m.numeroId,
+        m.de,
+        achado.aluno_nome
+          ? respostaParecerQualAluno(achado.aluno_nome, nome, vez)
+          : respostaParecerSemAluno(nome, vez),
+      );
+      return;
+    }
+    // O aluno como a tela de Pareceres abre: id "db:<uuid>", turma, PCD.
+    const aluno = {
+      id: daLista.id as string,
+      nome: daLista.name as string,
+      turma: (daLista.classRef as string) || "",
+      pcd: pcdDoAluno(daLista.pcd),
+    };
+    const quantos: number = informacoesDoAluno(dados, aluno);
+    if (quantos < MINIMO_DE_REGISTROS) {
+      await registrar({ parecer: "poucos_registros", registros: quantos }, achado.aluno_id);
+      await responder(
+        m.numeroId,
+        m.de,
+        respostaParecerPoucosRegistros(aluno.nome, quantos, nome, vez),
+      );
+      return;
+    }
+    await responder(m.numeroId, m.de, respostaParecerPreparando(aluno.nome, nome, vez));
+    // Texto corrido (opção "texto corrido" da tela de Pareceres): parágrafos
+    // contínuos, com as informações dentro do texto, sem tópicos.
+    const formato = "texto";
+    const pedido = montarPedidoDoParecer(dados, aluno, formato);
+    const feito = await gerarParecer(userId, pedido.body);
+    if (!feito.ok) {
+      await registrar({ parecer: feito.semCredito ? "sem_credito" : "falhou" }, achado.aluno_id);
+      await responder(
+        m.numeroId,
+        m.de,
+        feito.semCredito
+          ? respostaParecerSemCredito(nome, vez)
+          : respostaParecerFalhou(aluno.nome, nome, vez),
+      );
+      return;
+    }
+    const parecer = parecerParaGuardar(feito.parecer, pedido, formato, new Date(), FUSO);
+    const guardado = await guardarParecer(userId, aluno.id, parecer);
+    const bytes = await pdfDoParecer(
+      {
+        ...identificacaoParaImprimir(dados, aluno, dashSchools, parecer),
+        professor: nome,
+      },
+      parecer,
+      new Date().toLocaleDateString("pt-BR", { timeZone: FUSO }),
+    );
+    const arquivo = `Parecer ${aluno.nome
+      .replace(/[^\p{L}\p{N} ]+/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 50)}.pdf`;
+    const enviado = await enviarDocumento(
+      m,
+      bytes,
+      arquivo,
+      legendaDoParecer(aluno.nome, quantos, CUSTOS.parecer_descritivo, guardado),
+    );
+    await registrar(
+      {
+        parecer: enviado ? "enviado" : "pdf_falhou",
+        registros: quantos,
+        guardado_em_pareceres: guardado,
+      },
+      achado.aluno_id,
+    );
+    if (!enviado) {
+      await responder(
+        m.numeroId,
+        m.de,
+        `O parecer de ${aluno.nome} ficou pronto${guardado ? " e está em Pareceres no app" : ""}, mas o PDF não subiu. Segue o texto:\n\n${parecerEmTexto(parecer)}`.slice(
+          0,
+          4000,
+        ),
+      );
+    }
+    return;
+  }
+
   // Pedido de vídeo: manda o link para assistir, que expira em algumas horas.
   if (pedeVideo(conteudo) && videosConfigurados()) {
     const registrar = (extra: Record<string, unknown>) =>
@@ -369,7 +705,7 @@ async function tratar(m: MensagemRecebida): Promise<void> {
         status: "confirmado",
         destino_final: "planejamento",
         confirmado_em: new Date().toISOString(),
-        payload: { wa_id: m.id, origem: "whatsapp", pedido: "video", auto: true, ...extra },
+        payload: { wa_id: m.id, origem: "whatsapp", pedido: "video", ...extra },
       });
     if (!(await temPlanoAtivo(userId))) {
       await registrar({ video: "sem_pro" });
@@ -387,7 +723,12 @@ async function tratar(m: MensagemRecebida): Promise<void> {
       const expiraEm = new Date(Date.now() + HORAS_DO_LINK_DE_VIDEO * 3600 * 1000).toISOString();
       const comLink = achados.map((v) => ({ ...v, codigo: codigoDoLink() }));
       const { error: erroLink } = await admin.from("video_links").insert(
-        comLink.map((v) => ({ codigo: v.codigo, chave: v.chave, user_id: userId, expira_em: expiraEm })),
+        comLink.map((v) => ({
+          codigo: v.codigo,
+          chave: v.chave,
+          user_id: userId,
+          expira_em: expiraEm,
+        })),
       );
       if (erroLink) throw erroLink;
       await registrar({ video: "enviado", videos: achados.map((v) => v.chave) });

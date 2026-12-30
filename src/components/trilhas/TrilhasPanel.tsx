@@ -4,6 +4,7 @@ import { usePersistentState } from "@/lib/persist/usePersistentState";
 import { supabase } from "@/integrations/supabase/client";
 import { Sparkles, Loader2, Calendar, BookOpen, Trash2, Wand2, CheckCircle2, Printer, Download, Edit3, Save, X, GripVertical } from "lucide-react";
 import { useTurmas } from "@/hooks/useTurmas";
+import { anotarAjuste, anotarSaida } from "@/lib/admin/registroDeUso";
 import { acumularTempo } from "@/lib/tempo/acumular";
 import { CUSTOS } from "@/lib/creditos/policy";
 import { useCreditosGate } from "@/lib/creditos/CreditosGate";
@@ -263,7 +264,7 @@ export function TrilhasPanel() {
       if (semanasArr.length > 0) {
         void acumularTempo("trilha_atividade", `Trilha semestral · ${tema.titulo || form.semestre}`, { multiplicador: semanasArr.length });
       }
-      void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("trilha_gerada", { turma: form.turma, ano: form.ano, semestre: form.semestre, tema: tema.titulo ?? null, semanas: semanasArr.length }));
+      void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("trilha_gerada", { semanas: semanasArr.length }));
     } catch (e) {
       setError(mensagemAmigavel(e, "Não consegui gerar a trilha agora. Tente em instantes."));
     } finally {
@@ -1017,6 +1018,7 @@ useEffect(() => {
   const iniciarEdicao = (i: number) => { setRascunho((r) => ({ ...r, [i]: { ...dias[i] } })); setEditando((e) => ({ ...e, [i]: true })); };
   const cancelarEdicao = (i: number) => { setEditando((e) => ({ ...e, [i]: false })); };
   const confirmarEdicao = (i: number) => {
+    anotarAjuste("semestre.editar_dia");
     setDias((arr) => arr.map((d, idx) => (idx === i ? { ...(rascunho[i] || d) } : d)));
     setEditando((e) => ({ ...e, [i]: false }));
   };
@@ -1066,7 +1068,7 @@ useEffect(() => {
         turma: trilha.turma || undefined,
         disciplina: trilha.disciplina || undefined,
       });
-      void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("plano_aula_salvo", { origem: "trilha", semana: semana.semana, disciplina: trilha.disciplina, ano: trilha.ano_escolar }));
+      void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("plano_aula_salvo", { origem: "trilha", semana: semana.semana }));
     } catch (e) {
       setSalvos((x) => ({ ...x, [i]: (e as Error).message || "Erro" }));
     }
@@ -1148,11 +1150,15 @@ ${par("Adaptação PCD", d.adaptacao_pcd)}`;
 
   const executarImpressao = (info: PrintInfo) => {
     const args = construirArgsTrilha(info);
-    if (args) imprimirPlanejamentoDireto(args);
+    if (!args) return;
+    imprimirPlanejamentoDireto(args);
+    anotarSaida("impressao", "semestre");
   };
   const executarSalvarWord = (info: PrintInfo) => {
     const args = construirArgsTrilha(info);
-    if (args) salvarPlanejamentoDocx(args, `Trilha_${(trilha.tema_central || "plano").replace(/\s+/g, "_")}_S${semana.semana}`);
+    if (!args) return;
+    salvarPlanejamentoDocx(args, `Trilha_${(trilha.tema_central || "plano").replace(/\s+/g, "_")}_S${semana.semana}`);
+    anotarSaida("word", "semestre");
   };
   const exportarWord = () => {
     if (diasSelecionados.length === 0) { alert("Selecione ao menos um dia."); return; }
@@ -1164,6 +1170,7 @@ ${par("Adaptação PCD", d.adaptacao_pcd)}`;
     link.href = url;
     link.download = `Trilha_${(trilha.tema_central || "plano").replace(/\s+/g, "_")}_S${semana.semana}.doc`;
     document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    anotarSaida("word", "semestre");
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 

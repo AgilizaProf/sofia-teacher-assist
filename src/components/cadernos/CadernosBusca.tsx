@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { VideosNoChat } from "@/components/videos/VideosNoChat";
 import { listarVideos, type Video } from "@/lib/videos/catalogo";
 import { toast } from "sonner";
+import { anotarSaida } from "@/lib/admin/registroDeUso";
 import {
   abrirPdf,
   fichasDasAtividades,
@@ -130,6 +131,7 @@ export function CadernosBusca() {
     setAbrindo(chave);
     try {
       await abrirPdf(arquivo, pagina);
+      anotarSaida("pdf", pagina ? "ficha_de_caderno" : "caderno");
     } catch {
       toast.error("Não consegui abrir esse PDF agora. Tente de novo em instantes.");
     } finally {
@@ -261,6 +263,7 @@ function CartaoAtividade(props: {
       await imprimirVariasFichas(juntaveis, (n, total) =>
         setProgresso(`Preparando ${n} de ${total}…`),
       );
+      anotarSaida("pdf", "ficha_de_caderno");
       toast.success("As fichas abriram juntas numa aba nova. Use o botão de imprimir do PDF.");
     } catch {
       toast.error("Não consegui juntar as fichas agora. Tente de novo em instantes.");

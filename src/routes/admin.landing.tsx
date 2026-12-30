@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
+import { comContagem, useContagem } from "@/lib/admin/contagem";
 import {
   type AmostraDoPainel,
   linhasDaAmostra,
@@ -89,6 +90,8 @@ function LandingPage() {
   const [periodo, setPeriodo] = useState(30);
   const [d, setD] = useState<Painel | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  // O banco já conta do início da contagem em diante; aqui só a frase do topo.
+  const contagem = useContagem();
 
   useEffect(() => {
     void (async () => {
@@ -113,7 +116,7 @@ function LandingPage() {
   return (
     <AdminLayout
       title="Página de vendas"
-      subtitle={`agilizaprof.com.br · ${periodoLabel[periodo]}`}
+      subtitle={comContagem(`agilizaprof.com.br · ${periodoLabel[periodo]}`, contagem)}
     >
       <div className="ad-card" style={{ marginBottom: 14 }}>
         <div className="ad-row">

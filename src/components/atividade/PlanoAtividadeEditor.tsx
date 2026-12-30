@@ -9,6 +9,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { invocarIA, mensagemAmigavel, temConteudo } from "@/lib/sofia/invocarIA";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { anotarAjuste, anotarSaida } from "@/lib/admin/registroDeUso";
 import { FolhasSugeridas } from "@/components/cadernos/FolhasSugeridas";
 import { etapaDoAno } from "@/lib/cadernos/folhas";
 import { usePersistentState } from "@/lib/persist/usePersistentState";
@@ -671,6 +672,7 @@ export function PlanoAtividadeEditor({
   };
 
   const regenerarCampo = async (field: keyof PlanoAtividade) => {
+    anotarAjuste("plano.refazer_parte");
     setRegenField(field as string);
     const novo = await callSofia(field as string);
     setRegenField("");
@@ -783,7 +785,7 @@ export function PlanoAtividadeEditor({
                   data: { ...registro, plano: registro.plano },
                 });
                 if (insErr) falhasNuvem += 1;
-                void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("atividade_pcd_gerada", { aluno: a.primeiro_nome, ano: anoEscolar, disciplina, titulo: enriched.titulo }));
+                void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("atividade_pcd_gerada"));
               }
             } catch { falhasNuvem += 1; }
 
@@ -857,6 +859,7 @@ export function PlanoAtividadeEditor({
   };
 
   const usarSugestao = (s: Sugestao) => {
+    anotarAjuste("plano.variacao");
     setPlano({
       ...plano,
       titulo: s.titulo,
@@ -869,8 +872,14 @@ export function PlanoAtividadeEditor({
     showToast("Variação aplicada");
   };
 
+  // Mapa de uso: o documento que sai desta tela, conforme o modo.
+  const docDoPlano = modo === "pcd" ? "plano_adaptado" : "plano_de_aula";
+
   const copiarMateriais = async () => {
-    try { await navigator.clipboard.writeText(plano.materiais.map((m) => `• ${m}`).join("\n")); } catch { /* noop */ }
+    try {
+      await navigator.clipboard.writeText(plano.materiais.map((m) => `• ${m}`).join("\n"));
+      anotarSaida("copia", docDoPlano);
+    } catch { /* noop */ }
   };
 
   const temPlano = !!plano.titulo;
@@ -1266,7 +1275,7 @@ export function PlanoAtividadeEditor({
             data: { ...registro, plano: p },
           });
           if (insErr) falhasNuvemLote += 1;
-          void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("plano_aula_gerado", { titulo: p.titulo, turma, disciplina, ano: anoEscolar, modo }));
+          void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("plano_aula_gerado", { modo }));
         }
       } catch { falhasNuvemLote += 1; }
       okSave++;
@@ -1429,6 +1438,7 @@ export function PlanoAtividadeEditor({
     };
     if (comoWord) salvarPlanejamentoDocx(args, plano.titulo || tituloDocPlano);
     else imprimirPlanejamentoDireto(args);
+    anotarSaida(comoWord ? "word" : "impressao", docDoPlano);
     logActivity({
       type: "exportacao",
       description: `${comoWord ? "Word" : "PDF"} exportado: ${plano.titulo}`,
@@ -1611,6 +1621,7 @@ export function PlanoAtividadeEditor({
     if (!a) return;
     const { lista, ...args } = a;
     imprimirPlanejamentoDireto(args);
+    anotarSaida("impressao", docDoPlano);
     logActivity({
       type: "exportacao",
       description: `Impressão em lote: ${lista.length} atividade(s)`,
@@ -1624,6 +1635,7 @@ export function PlanoAtividadeEditor({
     if (!a) return;
     const { lista, ...args } = a;
     salvarPlanejamentoDocx(args, `${args.titulo}_${lista.length}_atividades`);
+    anotarSaida("word", docDoPlano);
     logActivity({
       type: "exportacao",
       description: `Word exportado em lote: ${lista.length} atividade(s)`,
@@ -1771,7 +1783,12 @@ export function PlanoAtividadeEditor({
               </button>
             )}
             {temPlano ? (
-              <button className="atv-btn primary" onClick={sugerirOpcoes} disabled={loadingOpcoes}>
+              <button
+                className="atv-btn primary"
+                data-ajuste="plano.outras_opcoes"
+                onClick={sugerirOpcoes}
+                disabled={loadingOpcoes}
+              >
                 <RefreshCw size={14} />
                 {loadingOpcoes ? "Sofia está pensando…" : "Sugerir novas opções"}
               </button>
@@ -1782,7 +1799,12 @@ export function PlanoAtividadeEditor({
               </button>
             ) : (
               <>
-                <button className="atv-btn ghost" onClick={sugerirOpcoes} disabled={loadingOpcoes}>
+                <button
+                  className="atv-btn ghost"
+                  data-ajuste="plano.outras_opcoes"
+                  onClick={sugerirOpcoes}
+                  disabled={loadingOpcoes}
+                >
                   <RefreshCw size={14} />
                   {loadingOpcoes ? "Sofia…" : "Outras opções"}
                 </button>
@@ -2949,7 +2971,12 @@ function InlineText({
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState(value);
   useEffect(() => { setDraft(value); }, [value]);
-  const commit = () => { onChange(draft.trim()); setEdit(false); };
+  const commit = () => {
+    // Mapa de uso: mudou o texto à mão (só o fato; o texto não é anotado).
+    if (draft.trim() !== value.trim()) anotarAjuste("plano.edicao");
+    onChange(draft.trim());
+    setEdit(false);
+  };
   if (edit) {
     return multiline ? (
       <textarea autoFocus className="atv-inline-input" value={draft}

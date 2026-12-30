@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { clearLocalAppData } from "@/lib/persist/clearLocalData";
 import { useIsAdmin } from "@/lib/admin/useIsAdmin";
+import { alvoDeRota } from "@/lib/admin/registroDeUso";
 import { useSofiaContext } from "@/lib/sofia/sofiaContext";
 import { useSofiaOptional } from "@/components/sofia/SofiaProvider";
 import { initialsFromName } from "@/lib/mockData";
@@ -474,7 +475,7 @@ export function PainelNav() {
       <style dangerouslySetInnerHTML={{ __html: painelTokensCss + navCss }} />
       <header className="pn-top">
         <div className="pn-top-in">
-          <Link to="/" className="pn-brand" aria-label="AgilizaProf, página inicial">
+          <Link to="/" data-track="menu.inicio" className="pn-brand" aria-label="AgilizaProf, página inicial">
             <PencilLogo />
             <span>
               Agiliza<b>Prof</b>
@@ -482,7 +483,12 @@ export function PainelNav() {
           </Link>
           <nav className="pn-links" aria-label="Navegação principal" ref={linksRef}>
             {LINKS.map((l) => (
-              <Link key={l.to} to={l.to} aria-current={cur(l.to, l.exact)}>
+              <Link
+                key={l.to}
+                to={l.to}
+                aria-current={cur(l.to, l.exact)}
+                data-track={alvoDeRota("menu", l.to)}
+              >
                 {l.label}
               </Link>
             ))}
@@ -492,6 +498,7 @@ export function PainelNav() {
               type="button"
               aria-haspopup="menu"
               aria-expanded={!!mais}
+              data-track="menu.mais"
               className={
                 MAIS.some((x) => active(x.to)) || escondidos.some((x) => active(x.to, x.exact)) ? "on" : ""
               }
@@ -509,14 +516,26 @@ export function PainelNav() {
             {mais && (
               <div className="pn-menu pn-mais-menu" role="menu" style={{ left: mais.left, top: mais.top }}>
                 {escondidos.map((x) => (
-                  <Link key={x.to} to={x.to} role="menuitem" aria-current={cur(x.to, x.exact)}>
+                  <Link
+                    key={x.to}
+                    to={x.to}
+                    role="menuitem"
+                    aria-current={cur(x.to, x.exact)}
+                    data-track={alvoDeRota("menu", x.to)}
+                  >
                     <Svg>{ICONS[x.icon]}</Svg>
                     {x.label}
                   </Link>
                 ))}
                 {escondidos.length > 0 && <hr />}
                 {MAIS.map((x) => (
-                  <Link key={x.to} to={x.to} role="menuitem" aria-current={cur(x.to)}>
+                  <Link
+                    key={x.to}
+                    to={x.to}
+                    role="menuitem"
+                    aria-current={cur(x.to)}
+                    data-track={alvoDeRota("menu", x.to)}
+                  >
                     <Svg>{ICONS[x.icon]}</Svg>
                     {x.label}
                   </Link>
@@ -525,12 +544,12 @@ export function PainelNav() {
             )}
           </div>
           <div className="pn-right" ref={ref}>
-            <Link to="/indicacoes" className="pn-indique" aria-current={cur("/indicacoes")}>
+            <Link to="/indicacoes" data-track="menu.indicacoes" className="pn-indique" aria-current={cur("/indicacoes")}>
               <Svg>{ICONS.gift}</Svg>
               <span className="pn-indique-tx">Indique e ganhe</span>
             </Link>
             <Link
-              to="/confirmar"
+              to="/confirmar" data-track="menu.confirmar"
               className="pn-wa"
               aria-current={cur("/confirmar")}
               aria-label={waRotulo}
@@ -547,6 +566,7 @@ export function PainelNav() {
                 type="button"
                 className="pn-btn primary pn-hide-m"
                 style={{ height: 40, fontSize: 14 }}
+                data-track="menu.sofia"
                 onClick={() => sofia.openSofia()}
               >
                 Sofia
@@ -559,6 +579,7 @@ export function PainelNav() {
               aria-label="Minha conta"
               aria-haspopup="menu"
               aria-expanded={menu}
+              data-track="menu.conta"
               onClick={() => setMenu((v) => !v)}
               suppressHydrationWarning
             >
@@ -576,7 +597,7 @@ export function PainelNav() {
                 >
                   <Svg>{ICONS.phone}</Svg>Baixar o app no celular
                 </button>
-                <Link to="/configuracoes" role="menuitem">
+                <Link to="/configuracoes" data-track="menu.configuracoes" role="menuitem">
                   <Svg>{ICONS.gear}</Svg>Configurações
                 </Link>
                 {isAdmin && (
@@ -585,7 +606,7 @@ export function PainelNav() {
                   </Link>
                 )}
                 <hr />
-                <button type="button" role="menuitem" onClick={sair}>
+                <button type="button" role="menuitem" data-track="menu.sair" onClick={sair}>
                   <Svg>{ICONS.out}</Svg>Sair
                 </button>
               </div>
@@ -595,19 +616,20 @@ export function PainelNav() {
       </header>
 
       <nav className="pn-bottom" aria-label="Navegação principal">
-        <Link to="/" aria-current={cur("/", true)}>
+        <Link to="/" data-track="menu.inicio" aria-current={cur("/", true)}>
           <Svg>{ICONS.home}</Svg>Início
         </Link>
-        <Link to="/planejamento" aria-current={cur("/planejamento")}>
+        <Link to="/planejamento" data-track="menu.planejamento" aria-current={cur("/planejamento")}>
           <Svg>{ICONS.cal}</Svg>Planejar
         </Link>
-        <Link to="/relatorios" aria-current={cur("/relatorios")}>
+        <Link to="/relatorios" data-track="menu.relatorios" aria-current={cur("/relatorios")}>
           <Svg>{ICONS.pen}</Svg>Pareceres
         </Link>
         <button
           type="button"
           aria-haspopup="dialog"
           aria-expanded={sheet}
+          data-track="menu.mais"
           onClick={() => setSheet(true)}
         >
           <Svg>{ICONS.menu}</Svg>Mais
@@ -617,6 +639,7 @@ export function PainelNav() {
             type="button"
             className="pn-sofia"
             aria-label="Falar com a Sofia"
+            data-track="menu.sofia"
             onClick={() => sofia.openSofia()}
           >
             <Svg w={2}>{ICONS.spark}</Svg>
@@ -640,7 +663,7 @@ export function PainelNav() {
               </button>
             </div>
             <div className="pn-sheet-list">
-              <Link to="/indicacoes" style={{ background: "#FFB224", borderColor: "#14161F" }}>
+              <Link to="/indicacoes" data-track="menu.indicacoes" style={{ background: "#FFB224", borderColor: "#14161F" }}>
                 <Svg>{ICONS.gift}</Svg>Indique e ganhe
               </Link>
               <button
@@ -654,7 +677,7 @@ export function PainelNav() {
                 <Svg>{ICONS.phone}</Svg>Baixar o app no celular
               </button>
               {pendentes > 0 && (
-                <Link to="/confirmar" style={{ background: "#D9FDD3", borderColor: "#14161F" }}>
+                <Link to="/confirmar" data-track="menu.confirmar" style={{ background: "#D9FDD3", borderColor: "#14161F" }}>
                   <span style={{ color: "#0B7A55", display: "flex" }}>
                     <WhatsappLogo size={20} />
                   </span>
@@ -664,35 +687,35 @@ export function PainelNav() {
                   </span>
                 </Link>
               )}
-              <Link to="/alfabetizacao">
+              <Link to="/alfabetizacao" data-track="menu.alfabetizacao">
                 <Svg>{ICONS.abc}</Svg>Criança alfabetizada
               </Link>
-              <Link to="/cadernos">
+              <Link to="/cadernos" data-track="menu.cadernos">
                 <Svg>{ICONS.layers}</Svg>Cadernos prontos
               </Link>
-              <Link to="/videos">
+              <Link to="/videos" data-track="menu.videos">
                 <Svg>{ICONS.play}</Svg>Vídeos
               </Link>
-              <Link to="/biblioteca">
+              <Link to="/biblioteca" data-track="menu.biblioteca">
                 <Svg>{ICONS.shelf}</Svg>Minha Biblioteca
               </Link>
-              <Link to="/inclusao">
+              <Link to="/inclusao" data-track="menu.inclusao">
                 <Svg>{ICONS.users}</Svg>Inclusão
               </Link>
-              <Link to="/inclusao/pei">
+              <Link to="/inclusao/pei" data-track="menu.inclusao.pei">
                 <Svg>{ICONS.target}</Svg>PEI / PDI
               </Link>
-              <Link to="/agenda">
+              <Link to="/agenda" data-track="menu.agenda">
                 <Svg>{ICONS.clock}</Svg>Agenda
               </Link>
-              <Link to="/jogos">
+              <Link to="/jogos" data-track="menu.jogos">
                 <Svg>{ICONS.game}</Svg>Jogos e atividades interativas
               </Link>
-              <Link to="/questoes">
+              <Link to="/questoes" data-track="menu.questoes">
                 <Svg>{ICONS.check}</Svg>Questões
               </Link>
               {!pendentes && (
-                <Link to="/confirmar" style={{ background: "#D9FDD3", borderColor: "#14161F" }}>
+                <Link to="/confirmar" data-track="menu.confirmar" style={{ background: "#D9FDD3", borderColor: "#14161F" }}>
                   <span style={{ color: "#0B7A55", display: "flex" }}>
                     <WhatsappLogo size={20} />
                   </span>
@@ -702,7 +725,7 @@ export function PainelNav() {
                   </span>
                 </Link>
               )}
-              <Link to="/configuracoes">
+              <Link to="/configuracoes" data-track="menu.configuracoes">
                 <Svg>{ICONS.gear}</Svg>Configurações
               </Link>
               {isAdmin && (
@@ -713,6 +736,7 @@ export function PainelNav() {
               <button
                 type="button"
                 className="pn-sheet-sair"
+                data-track="menu.sair"
                 onClick={() => {
                   if (window.confirm("Quer mesmo sair da sua conta?")) void sair();
                 }}

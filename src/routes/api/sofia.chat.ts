@@ -152,7 +152,12 @@ export const Route = createFileRoute("/api/sofia/chat")({
                   ? err.message
                   : "A Sofia teve um problema para responder agora.";
               if (!cancel.signal.aborted) console.error("[sofia.chat] erro:", message);
-              send({ type: "error", message });
+              // `status` diz ao app o tipo da falha (créditos, limite, tempo).
+              send({
+                type: "error",
+                message,
+                status: err instanceof SofiaChatError ? err.status : 500,
+              });
             } finally {
               await cobrar();
               cancel.abort();

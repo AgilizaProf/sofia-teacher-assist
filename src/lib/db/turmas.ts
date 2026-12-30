@@ -1,43 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import { acumularTempo } from "@/lib/tempo/acumular";
 
-export type TurmaUI = {
-  id: string;
-  name: string;
-  school: string;
-  grade: string;
-  shift: string;
-  students: string;
-  curriculo_id: string | null;
-};
-
-export type TurmaInput = Omit<TurmaUI, "id">;
-
-type TurmaRow = {
-  id: string;
-  user_id: string;
-  nome: string;
-  escola: string | null;
-  ano: string | null;
-  turno: string | null;
-  qtd_alunos: string | null;
-  curriculo_id: string | null;
-  data: Record<string, unknown> | null;
-  created_at: string;
-  updated_at: string;
-};
-
-function rowToUI(r: TurmaRow): TurmaUI {
-  return {
-    id: r.id,
-    name: r.nome,
-    school: r.escola ?? "",
-    grade: r.ano ?? "",
-    shift: r.turno ?? "",
-    students: r.qtd_alunos ?? "",
-    curriculo_id: r.curriculo_id ?? null,
-  };
-}
+export type { TurmaUI, TurmaInput } from "./turmasLinha";
+import { rowToUI, type TurmaInput, type TurmaRow, type TurmaUI } from "./turmasLinha";
 
 function uiToPayload(input: Partial<TurmaInput>) {
   const p: Record<string, unknown> = {};
@@ -70,9 +35,7 @@ export async function createTurma(input: TurmaInput): Promise<TurmaUI> {
     .select()
     .single();
   if (error) throw error;
-  void import("@/lib/admin/track").then(({ trackEvent }) =>
-    trackEvent("turma_criada", { ano: input.grade ?? null, turno: input.shift ?? null })
-  );
+  void import("@/lib/admin/track").then(({ trackEvent }) => trackEvent("turma_criada"));
   void acumularTempo("cadastrar_turma", `Cadastro de turma — ${input.name}`);
   return rowToUI(data as TurmaRow);
 }

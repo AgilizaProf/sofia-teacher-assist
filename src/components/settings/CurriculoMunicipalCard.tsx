@@ -121,8 +121,6 @@ export function CurriculoMunicipalCard() {
       toast.info("Arquivo enviado! Processando habilidades em background...");
       void import("@/lib/admin/track").then(({ trackEvent }) =>
         trackEvent("curriculo_municipal_upload", {
-          municipio: municipio.trim(),
-          estado: estado.trim() || null,
           arquivo_bytes: file.size,
           ordem,
         })

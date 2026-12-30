@@ -35,7 +35,7 @@ export function PromoCodeRedeem() {
         setLinks({ mensal: m, anual: a });
         setStatus("ok");
         void import("@/lib/admin/track").then(({ trackEvent }) =>
-          trackEvent("promo_code_redeemed", { code: c }),
+          trackEvent("promo_code_redeemed", { code: c.toLowerCase() }),
         );
       } else {
         setStatus("invalid");

@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
-import { comNota, useInternas } from "@/lib/admin/contasInternas";
+import { comNota, FILTRO_SEM_DETALHES_DO_MAPA, useInternas } from "@/lib/admin/contasInternas";
+import { comContagem, naContagem, useContagem, type Contagem } from "@/lib/admin/contagem";
 
 export const Route = createFileRoute("/admin/usuarios")({ component: UsersPage });
 
@@ -30,6 +31,9 @@ function UsersPage() {
   const [sortKey, setSortKey] = useState<"plano"|"last_seen"|"events_month"|null>(null);
   const [sortDir, setSortDir] = useState<"asc"|"desc">("desc");
   const internas = useInternas();
+  // A lista de contas não é contagem e continua inteira. As ações de cada
+  // pessoa (no mês e no histórico dela) valem do início da contagem em diante.
+  const contagem = useContagem();
 
   const toggleSort = (key: "plano"|"last_seen"|"events_month") => {
     if (sortKey === key) {
@@ -41,14 +45,22 @@ function UsersPage() {
   };
 
   useEffect(() => {
-    if (!internas) return;
+    if (!internas || !contagem) return;
     const fora = new Set(internas.ids);
     (async () => {
       const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
       const [profilesQ, subsQ, evQ] = await Promise.all([
         supabase.from("profiles").select("user_id,display_name,email,telefone,created_at,last_seen_at"),
         supabase.from("subscriptions").select("user_id,plano,ciclo,status,current_period_end"),
-        supabase.from("activity_events").select("user_id,created_at").gte("created_at", monthStart),
+        // As ações do mês, sem os detalhes que só o Mapa de uso mostra (abas e botões).
+        naContagem(
+          supabase
+            .from("activity_events")
+            .select("user_id,created_at")
+            .or(FILTRO_SEM_DETALHES_DO_MAPA),
+          contagem,
+          monthStart,
+        ),
       ]);
       const subsMap = new Map((subsQ.data ?? []).map(s => [s.user_id, s]));
       const lastMap = new Map<string, string>();
@@ -77,7 +89,7 @@ function UsersPage() {
       });
       setRows(out);
     })();
-  }, [internas]);
+  }, [internas, contagem]);
 
   // Quem conta como cadastrado: todo mundo menos as contas internas e de teste.
   const cadastrados = useMemo(() => rows.filter((r) => !r.interna).length, [rows]);
@@ -112,7 +124,11 @@ function UsersPage() {
   return (
     <AdminLayout
       title="Usuários"
-      subtitle={comNota(`${cadastrados} cadastrados — ${filtered.length} exibidos`, internas)}
+      subtitle={comContagem(
+        comNota(`${cadastrados} cadastrados — ${filtered.length} exibidos`, internas),
+        contagem,
+        "uso",
+      )}
     >
       <div className="ad-card" style={{marginBottom:14}}>
         <div className="ad-row">
@@ -181,22 +197,36 @@ function UsersPage() {
           </table>
         </div>
       </div>
-      {drawer && <UserDrawer row={drawer} onClose={() => setDrawer(null)} />}
+      {drawer && contagem && (
+        <UserDrawer row={drawer} contagem={contagem} onClose={() => setDrawer(null)} />
+      )}
     </AdminLayout>
   );
 }
 
-function UserDrawer({ row, onClose }: { row: Row; onClose: () => void }) {
+function UserDrawer({
+  row,
+  contagem,
+  onClose,
+}: {
+  row: Row;
+  contagem: Contagem;
+  onClose: () => void;
+}) {
   const [events, setEvents] = useState<Array<{ event_type: string; route: string | null; created_at: string }>>([]);
   useEffect(() => {
     (async () => {
-      const { data } = await supabase.from("activity_events")
-        .select("event_type,route,created_at")
-        .eq("user_id", row.user_id)
+      const { data } = await naContagem(
+        supabase.from("activity_events")
+          .select("event_type,route,created_at")
+          .eq("user_id", row.user_id)
+          .or(FILTRO_SEM_DETALHES_DO_MAPA),
+        contagem,
+      )
         .order("created_at", { ascending: false }).limit(50);
       setEvents(data ?? []);
     })();
-  }, [row.user_id]);
+  }, [row.user_id, contagem]);
   return (
     <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(20,22,31,.55)",zIndex:90,display:"flex",justifyContent:"flex-end"}}>
       <div onClick={e => e.stopPropagation()} style={{width:"min(540px,92vw)",background:"#fff",height:"100%",overflow:"auto",padding:24,fontFamily:"'DM Sans',sans-serif"}}>

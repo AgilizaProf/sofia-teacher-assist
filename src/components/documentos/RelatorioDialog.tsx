@@ -14,10 +14,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { buildRelatorioBase, decidirTipoRelatorio } from "@/lib/documentos/relatorioBuilder";
 
 // A biblioteca de Word (docx) é grande: só carrega quando a professora exporta.
-const exportarRelatorioDocx = async (doc: RelatorioDocumento) =>
-  (await import("@/lib/documentos/relatorioDocx")).exportarRelatorioDocx(doc);
-const exportarRelatoriosZip = async (docs: RelatorioDocumento[]) =>
-  (await import("@/lib/documentos/relatorioDocx")).exportarRelatoriosZip(docs);
+const exportarRelatorioDocx = async (doc: RelatorioDocumento) => {
+  await (await import("@/lib/documentos/relatorioDocx")).exportarRelatorioDocx(doc);
+  anotarSaida("word", "relatorio");
+};
+const exportarRelatoriosZip = async (docs: RelatorioDocumento[]) => {
+  await (await import("@/lib/documentos/relatorioDocx")).exportarRelatoriosZip(docs);
+  anotarSaida("zip", "relatorio");
+};
+import { anotarSaida } from "@/lib/admin/registroDeUso";
 import { imprimirRelatorio } from "@/lib/documentos/relatorioPrint";
 import {
   saveRelatorioDoc,
@@ -296,7 +301,14 @@ export function RelatorioDialog({
             {doc ? (
               <>
                 <div className="flex flex-wrap justify-end gap-2 px-4 pt-2">
-                  <Button variant="outline" size="sm" onClick={imprimirRelatorio}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      anotarSaida("impressao", "relatorio");
+                      imprimirRelatorio();
+                    }}
+                  >
                     <Printer className="w-4 h-4 mr-2" /> Imprimir / Salvar PDF
                   </Button>
                   <Button variant="outline" size="sm" onClick={() => exportarRelatorioDocx(doc)}>

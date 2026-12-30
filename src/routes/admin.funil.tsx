@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { comNota, pessoasDe, semInternasEventos, useInternas } from "@/lib/admin/contasInternas";
+import { comContagem, naContagem, useContagem } from "@/lib/admin/contagem";
 
 export const Route = createFileRoute("/admin/funil")({ component: FunilPage });
 
@@ -14,9 +15,11 @@ function FunilPage() {
   const [periodo, setPeriodo] = useState(30);
   // As contas internas e de teste não entram em nenhum passo.
   const internas = useInternas();
+  // Cada passo conta do início da contagem em diante.
+  const contagem = useContagem();
 
   useEffect(() => {
-    if (!internas) return;
+    if (!internas || !contagem) return;
     void (async () => {
       setLoading(true);
       const since = new Date(Date.now() - periodo * 864e5).toISOString();
@@ -26,7 +29,7 @@ function FunilPage() {
         { ev: "auth_login",            label: "2. Logou novamente" },
         { ev: "turma_criada",          label: "3. Criou 1ª turma" },
         { ev: "plano_aula_gerado",     label: "4. Gerou 1º documento ✨" },
-        { ev: "documento_exportado",   label: "5. Exportou (PDF/Word)" },
+        { ev: "documento_exportado",   label: "5. Levou o resultado (imprimiu, baixou ou copiou)" },
         { ev: "upgrade_click",         label: "6. Considerou upgrade" },
       ];
 
@@ -35,13 +38,13 @@ function FunilPage() {
       let anterior = 0;
 
       for (const { ev, label } of eventos) {
-        const { data } = await semInternasEventos(
-          supabase
-            .from("activity_events")
-            .select("user_id")
-            .eq("event_type", ev)
-            .gte("created_at", since),
-          internas.ids,
+        const { data } = await naContagem(
+          semInternasEventos(
+            supabase.from("activity_events").select("user_id").eq("event_type", ev),
+            internas.ids,
+          ),
+          contagem,
+          since,
         );
         const uniq = pessoasDe(data ?? []).size;
         if (baseline === 0) baseline = uniq;
@@ -52,14 +55,14 @@ function FunilPage() {
       setEtapas(out);
       setLoading(false);
     })();
-  }, [periodo, internas]);
+  }, [periodo, internas, contagem]);
 
   return (
     <AdminLayout
       title="Caminho do usuário até o primeiro resultado"
-      subtitle={comNota(
-        "Em qual passo as professoras estão parando antes de aproveitar o app",
-        internas,
+      subtitle={comContagem(
+        comNota("Em qual passo as professoras estão parando antes de aproveitar o app", internas),
+        contagem,
       )}
     >
       <div className="ad-card" style={{ marginBottom: 14 }}>

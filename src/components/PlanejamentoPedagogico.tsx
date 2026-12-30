@@ -1,6 +1,7 @@
 import { PainelNav } from "@/components/painel/PainelNav";
 import React, { useEffect, useMemo } from "react";
 import { useUser } from "@/lib/mockData";
+import { anotarSaida } from "@/lib/admin/registroDeUso";
 import { usePersistentState } from "@/lib/persist/usePersistentState";
 import { useTurmas } from "@/hooks/useTurmas";
 import { formatTurmaGrade } from "@/lib/turmaGrade";
@@ -252,7 +253,10 @@ export default function PlanejamentoPedagogico() {
           Preencher com meus dados
         </button>
         <button
-          onClick={() => window.print()}
+          onClick={() => {
+            anotarSaida("impressao", "planejamento_pedagogico");
+            window.print();
+          }}
           style={{
             background: "#fff", color: NAVY, border: `1px solid ${NAVY}`, borderRadius: 4,
             padding: "8px 14px", fontFamily: bodyFont, fontSize: 12, fontWeight: 600, cursor: "pointer",

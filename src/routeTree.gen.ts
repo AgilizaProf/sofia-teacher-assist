@@ -52,6 +52,7 @@ import { Route as AdminIndicacoesRouteImport } from './routes/admin.indicacoes'
 import { Route as AdminInfraRouteImport } from './routes/admin.infra'
 import { Route as AdminLandingRouteImport } from './routes/admin.landing'
 import { Route as AdminManutencaoRouteImport } from './routes/admin.manutencao'
+import { Route as AdminMapaRouteImport } from './routes/admin.mapa'
 import { Route as AdminProRouteImport } from './routes/admin.pro'
 import { Route as AdminRetencaoRouteImport } from './routes/admin.retencao'
 import { Route as AdminStorageRouteImport } from './routes/admin.storage'
@@ -283,6 +284,11 @@ const AdminManutencaoRoute = AdminManutencaoRouteImport.update({
   path: '/manutencao',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminMapaRoute = AdminMapaRouteImport.update({
+  id: '/mapa',
+  path: '/mapa',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminProRoute = AdminProRouteImport.update({
   id: '/pro',
   path: '/pro',
@@ -394,6 +400,7 @@ export interface FileRoutesByFullPath {
   '/admin/infra': typeof AdminInfraRoute
   '/admin/landing': typeof AdminLandingRoute
   '/admin/manutencao': typeof AdminManutencaoRoute
+  '/admin/mapa': typeof AdminMapaRoute
   '/admin/pro': typeof AdminProRoute
   '/admin/retencao': typeof AdminRetencaoRoute
   '/admin/storage': typeof AdminStorageRoute
@@ -451,6 +458,7 @@ export interface FileRoutesByTo {
   '/admin/infra': typeof AdminInfraRoute
   '/admin/landing': typeof AdminLandingRoute
   '/admin/manutencao': typeof AdminManutencaoRoute
+  '/admin/mapa': typeof AdminMapaRoute
   '/admin/pro': typeof AdminProRoute
   '/admin/retencao': typeof AdminRetencaoRoute
   '/admin/storage': typeof AdminStorageRoute
@@ -510,6 +518,7 @@ export interface FileRoutesById {
   '/admin/infra': typeof AdminInfraRoute
   '/admin/landing': typeof AdminLandingRoute
   '/admin/manutencao': typeof AdminManutencaoRoute
+  '/admin/mapa': typeof AdminMapaRoute
   '/admin/pro': typeof AdminProRoute
   '/admin/retencao': typeof AdminRetencaoRoute
   '/admin/storage': typeof AdminStorageRoute
@@ -570,6 +579,7 @@ export interface FileRouteTypes {
     | '/admin/infra'
     | '/admin/landing'
     | '/admin/manutencao'
+    | '/admin/mapa'
     | '/admin/pro'
     | '/admin/retencao'
     | '/admin/storage'
@@ -627,6 +637,7 @@ export interface FileRouteTypes {
     | '/admin/infra'
     | '/admin/landing'
     | '/admin/manutencao'
+    | '/admin/mapa'
     | '/admin/pro'
     | '/admin/retencao'
     | '/admin/storage'
@@ -685,6 +696,7 @@ export interface FileRouteTypes {
     | '/admin/infra'
     | '/admin/landing'
     | '/admin/manutencao'
+    | '/admin/mapa'
     | '/admin/pro'
     | '/admin/retencao'
     | '/admin/storage'
@@ -1042,6 +1054,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminManutencaoRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/mapa': {
+      id: '/admin/mapa'
+      path: '/mapa'
+      fullPath: '/admin/mapa'
+      preLoaderRoute: typeof AdminMapaRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/pro': {
       id: '/admin/pro'
       path: '/pro'
@@ -1149,6 +1168,7 @@ interface AdminRouteChildren {
   AdminInfraRoute: typeof AdminInfraRoute
   AdminLandingRoute: typeof AdminLandingRoute
   AdminManutencaoRoute: typeof AdminManutencaoRoute
+  AdminMapaRoute: typeof AdminMapaRoute
   AdminProRoute: typeof AdminProRoute
   AdminRetencaoRoute: typeof AdminRetencaoRoute
   AdminStorageRoute: typeof AdminStorageRoute
@@ -1169,6 +1189,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminInfraRoute: AdminInfraRoute,
   AdminLandingRoute: AdminLandingRoute,
   AdminManutencaoRoute: AdminManutencaoRoute,
+  AdminMapaRoute: AdminMapaRoute,
   AdminProRoute: AdminProRoute,
   AdminRetencaoRoute: AdminRetencaoRoute,
   AdminStorageRoute: AdminStorageRoute,

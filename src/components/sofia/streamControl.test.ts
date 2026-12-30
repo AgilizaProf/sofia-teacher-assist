@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { comControle, SofiaCanceladaError, SofiaTempoEsgotadoError } from "./streamControl";
+import {
+  comControle,
+  motivoDaFalhaDoChat,
+  SofiaCanceladaError,
+  SofiaTempoEsgotadoError,
+} from "./streamControl";
 
 async function* lento(pausas: number[]) {
   for (const [i, ms] of pausas.entries()) {
@@ -37,5 +42,35 @@ describe("comControle (N7)", () => {
       coletar(comControle(lento([1, 1000]), { signal: c.signal, tempoLimiteMs: 5000 })),
     ).rejects.toBeInstanceOf(SofiaCanceladaError);
     expect(Date.now() - t0).toBeLessThan(500);
+  });
+});
+
+// O registro de uso anota por que a conversa não deu certo, em uma palavra.
+describe("motivoDaFalhaDoChat", () => {
+  const erro = (status?: number) => Object.assign(new Error("Texto Solto"), { status });
+
+  it("dá o motivo pelo que o servidor respondeu", () => {
+    expect(motivoDaFalhaDoChat(erro(402), true)).toBe("sem_creditos");
+    expect(motivoDaFalhaDoChat(erro(429), true)).toBe("muitos_pedidos");
+    expect(motivoDaFalhaDoChat(erro(401), true)).toBe("sessao");
+    expect(motivoDaFalhaDoChat(erro(504), true)).toBe("tempo");
+    expect(motivoDaFalhaDoChat(erro(500), true)).toBe("servidor");
+  });
+
+  it("resposta que não chegou a tempo é 'tempo'", () => {
+    expect(motivoDaFalhaDoChat(new SofiaTempoEsgotadoError(), true)).toBe("tempo");
+  });
+
+  it("sem resposta do servidor: sem internet é 'rede'; com internet é 'servidor'", () => {
+    expect(motivoDaFalhaDoChat(erro(), false)).toBe("rede");
+    expect(motivoDaFalhaDoChat(erro(), true)).toBe("servidor");
+    expect(motivoDaFalhaDoChat("qualquer coisa", true)).toBe("servidor");
+    expect(motivoDaFalhaDoChat(null, true)).toBe("servidor");
+  });
+
+  it("nunca devolve o texto do erro", () => {
+    for (const e of [erro(402), erro(), new SofiaTempoEsgotadoError(), "Texto Solto"]) {
+      expect(motivoDaFalhaDoChat(e, true)).toMatch(/^[a-z_]+$/);
+    }
   });
 });
