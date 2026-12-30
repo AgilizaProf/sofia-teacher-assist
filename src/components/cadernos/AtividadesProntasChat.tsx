@@ -13,8 +13,8 @@ import {
 
 // Atividades prontas dentro da conversa com a Sofia: as fichas dos Cadernos
 // que combinam com o pedido da professora. Ela marca as que quer (ou todas) e
-// manda imprimir tudo junto: conceito, atividade, fixação, adaptado, caderno
-// do professor e, quando houver, aprofundamento. As parecidas aparecem
+// manda imprimir tudo junto, nesta ordem: conceito, aprofundamento (quando
+// houver), atividade, adaptado, fixação e caderno do professor. As parecidas aparecem
 // separadas e sinalizadas.
 
 const css = `
@@ -216,9 +216,9 @@ export function AtividadesProntasChat({ pedido, onCriarDoZero, onFechar }: Props
       )}
 
       <p className="apc-dica">
-        "Imprimir tudo" junta em um PDF só os cadernos do tópico: atividades, conceitos, fixação,
-        adaptado (PCD), caderno do professor e, quando houver, aprofundamento. Se quiser só alguns,
-        marque os cadernos do tópico e use "Imprimir as marcadas".
+        "Imprimir tudo" junta em um PDF só os cadernos do tópico, nesta ordem: conceitos,
+        aprofundamento (quando houver), atividades, adaptado (PCD), fixação e caderno do professor.
+        Se quiser só alguns, marque os cadernos do tópico e use "Imprimir as marcadas".
       </p>
       <div className="apc-barra">
         {onCriarDoZero && (

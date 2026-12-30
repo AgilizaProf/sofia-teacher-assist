@@ -250,7 +250,7 @@ describe("respostas variadas", () => {
         "5 PDFs de hoje",
       );
       expect(respostaDoPdf("enviado", { titulo: "Frações", outras: 0 }, vez)).toContain(
-        "Frações (atividade e conceito)",
+        "Frações (conceito e atividade)",
       );
     }
     expect(pedidos.size).toBeGreaterThan(50);

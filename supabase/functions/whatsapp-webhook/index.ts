@@ -202,7 +202,7 @@ async function pdfsEnviados(userId: string): Promise<{ hoje: number; mes: number
   return { hoje: h.count ?? 0, mes: mm.count ?? 0 };
 }
 
-/** Monta um PDF só com a ficha de atividades e a de conceito e manda na conversa. */
+/** Monta um PDF só com a ficha de conceito e a de atividades (nesta ordem) e manda na conversa. */
 async function enviarFicha(
   m: MensagemRecebida,
   a: AtividadePronta,
@@ -214,7 +214,7 @@ async function enviarFicha(
   if (!token || !m.numeroId) return false;
   try {
     const saida = await PDFDocument.create();
-    for (const ficha of [a[4], a[5]]) {
+    for (const ficha of [a[5], a[4]]) {
       if (!ficha) continue;
       const [arquivo, pagina, quantas] = ficha;
       const { data: blob, error } = await admin.storage.from("cadernos").download(arquivo);
