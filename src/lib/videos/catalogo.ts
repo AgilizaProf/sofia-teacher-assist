@@ -164,6 +164,33 @@ export function videosDoConteudo(
   return base.slice(0, max);
 }
 
+// ---------------------------------------------------------------------------
+// Pedido de vídeo na conversa com a Sofia ("tem vídeo de frações?", "me manda
+// o documentário do ciclo da água"). A mesma leitura do WhatsApp
+// (supabase/functions/whatsapp-webhook/logica.ts, pedeVideo).
+
+const PEDE_VIDEO = /\b(videos?|documentarios?|videoaulas?|video aulas?|aulas? no quadro)\b/;
+
+/** A mensagem pede vídeo? */
+export function pedeVideo(texto: string): boolean {
+  return PEDE_VIDEO.test(semAcento(texto || ""));
+}
+
+/**
+ * Vídeos do AgilizaProf para mostrar na conversa. Pelo assunto (título) primeiro.
+ * Quando a professora pede vídeo e nenhum título combina, vale o ano e a
+ * disciplina do pedido ("vídeo de matemática do 3º ano"); fora isso, só o assunto.
+ */
+export function videosDaConversa(
+  videos: Video[],
+  texto: string,
+  max = 6,
+): { videos: Video[]; peloAssunto: boolean } {
+  const doAssunto = videosDoConteudo(videos, { texto, estrito: true }, max);
+  if (doAssunto.length || !pedeVideo(texto)) return { videos: doAssunto, peloAssunto: true };
+  return { videos: videosDoConteudo(videos, { texto, estrito: false }, max), peloAssunto: false };
+}
+
 /** Link de 1 hora para assistir (só PRO). */
 export async function linkDoVideo(chave: string): Promise<string> {
   const r = await chamar({ acao: "abrir", chave });
@@ -180,7 +207,9 @@ const VAZIAS = new Set(
     "a o as os um uma uns umas de da do das dos e em no na nos nas para pra por com sem sobre que " +
     "quero queria preciso gostaria faz faca fazer me minha meu meus minhas turma alunos aluno aula aulas " +
     "video videos documentario documentarios atividade atividades sofia ola oi bom dia tarde noite " +
-    "ano anos serie como qual quais tem ter ser sua seu mais algo alguma algum"
+    "ano anos serie como qual quais tem ter ser sua seu mais algo alguma algum " +
+    "nosso nossa nossos nossas voce voces agilizaprof manda mande envia envie mandar enviar " +
+    "link assistir passar pode poderia videoaula videoaulas"
   ).split(" "),
 );
 

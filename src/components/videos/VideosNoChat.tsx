@@ -3,7 +3,13 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ConvitePro } from "@/components/plano/ConvitePro";
 import { useAcessoPro } from "@/lib/plano/useAcessoPro";
-import { linkDoVideo, NOME_TIPO_VIDEO, videosDoConteudo, type Video } from "@/lib/videos/catalogo";
+import {
+  linkDoVideo,
+  NOME_TIPO_VIDEO,
+  videosDaConversa,
+  videosDoConteudo,
+  type Video,
+} from "@/lib/videos/catalogo";
 
 // Vídeos dentro da conversa com a Sofia: os documentários e aulas no quadro
 // que combinam com o pedido da professora. Quem tem o PRO assiste ali mesmo;
@@ -49,11 +55,12 @@ export function VideosNoChat({
   naPagina?: boolean;
 }) {
   const acesso = useAcessoPro();
-  const achados = videosDoConteudo(
-    videos,
-    { texto: pedido, ano, disciplina, estrito: !naPagina },
-    6,
-  );
+  // Na conversa: pelo assunto; se ela pediu vídeo e nenhum título combina,
+  // os do ano e da disciplina do pedido.
+  const naConversa = naPagina ? null : videosDaConversa(videos, pedido, 6);
+  const achados = naConversa
+    ? naConversa.videos
+    : videosDoConteudo(videos, { texto: pedido, ano, disciplina, estrito: false }, 6);
   const [aberto, setAberto] = useState<{ video: Video; url: string | null } | null>(null);
   const trancado = acesso.ready && !acesso.aberto;
 
@@ -82,7 +89,13 @@ export function VideosNoChat({
     <section className={"vnc" + (naPagina ? " pagina" : "")} aria-label="Vídeos sobre o assunto">
       <style dangerouslySetInnerHTML={{ __html: css }} />
       <p className="vnc-p">
-        {achados.length === 1 ? "1 vídeo sobre isso" : `${achados.length} vídeos sobre isso`}
+        {naConversa && !naConversa.peloAssunto
+          ? achados.length === 1
+            ? "Não achei um vídeo exatamente sobre isso. Este é do mesmo ano e disciplina"
+            : "Não achei um vídeo exatamente sobre isso. Estes são do mesmo ano e disciplina"
+          : achados.length === 1
+            ? "1 vídeo do AgilizaProf sobre isso"
+            : `${achados.length} vídeos do AgilizaProf sobre isso`}
         {trancado ? " (plano PRO)" : ""}:
       </p>
       <div className="vnc-lista">

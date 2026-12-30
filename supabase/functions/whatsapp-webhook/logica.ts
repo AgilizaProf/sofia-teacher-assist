@@ -811,10 +811,10 @@ export function respostaDoPdf(
           ? ` Tenho mais ${dados.outras} atividades prontas sobre isso no AgilizaProf.`
           : "";
     const entrega = [
-      `Aqui está: ${dados.titulo} (atividade e conceito).`,
-      `Separei para você: ${dados.titulo} (atividade e conceito).`,
-      `Segue com carinho: ${dados.titulo} (atividade e conceito).`,
-      `Prontinho, aqui vai: ${dados.titulo} (atividade e conceito).`,
+      `Aqui está: ${dados.titulo} (conceito e atividade).`,
+      `Separei para você: ${dados.titulo} (conceito e atividade).`,
+      `Segue com carinho: ${dados.titulo} (conceito e atividade).`,
+      `Prontinho, aqui vai: ${dados.titulo} (conceito e atividade).`,
     ][forma(vez)];
     return `${ok}${entrega} A fixação, a versão adaptada e o caderno do professor estão no AgilizaProf.${resto}${fecho(vez, primeiraDoDia)}`;
   }

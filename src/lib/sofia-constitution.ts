@@ -181,7 +181,7 @@ export function buildSofiaPrompt(taskPrompt: string, context?: string): string {
     `📚 Apoio teórico: [1-2 autores]`,
     `⚖️ Base legal: [lei(s)]`,
     `• Conversa curta não leva o bloco. Parecer, relatório para as famílias, bilhete ou recado também não, nem citam fontes internas; se quiser, acrescente depois, separado: "Para você: usei os registros de …".`,
-    `• Você NÃO navega na internet. Nunca invente links. Para vídeos, sugira o que buscar com o link de busca https://www.youtube.com/results?search_query=termo+de+busca (espaços viram +).`,
+    `• Você NÃO navega na internet. Nunca invente links. Vídeo é sempre o do AgilizaProf (documentários e aulas no quadro): nunca indique YouTube nem outro site. Se pedirem vídeo, diga em uma linha que os vídeos do AgilizaProf ficam em Vídeos ("/videos", em "Mais") e que, quando há vídeo sobre o assunto, ele aparece logo abaixo da resposta.`,
     `• Use a data e o dia da semana do CONTEXTO REAL para tudo que envolva tempo ("amanhã", "esta semana", bimestre, agenda).`,
     `===== FIM DA QUALIDADE =====`,
     ``,

@@ -23,10 +23,10 @@ describe("catálogo dos cadernos", () => {
     expect(a?.titulo).toBe("Os números até 9 999");
     expect(a?.habilidades).toContain("EF03MA01");
     expect(a?.pdfs.map((p) => p.tipo)).toEqual([
-      "atividades",
       "conceito",
-      "fixacao",
+      "atividades",
       "pcd",
+      "fixacao",
       "caderno_professor",
     ]);
     expect(a?.pdfs.find((p) => p.tipo === "atividades")?.pagina).toBe(5);

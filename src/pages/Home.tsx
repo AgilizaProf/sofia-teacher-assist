@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useSofiaContext } from "@/lib/sofia/sofiaContext";
 import { pedeAtividade } from "@/lib/cadernos/catalogo";
+import { pedeVideo } from "@/lib/videos/catalogo";
 import { guardarPedidoPendente } from "@/lib/sofia/pedidoPendente";
 import { useSofiaOptional } from "@/components/sofia/SofiaProvider";
 import { useHydrated } from "@/hooks/useHydrated";
@@ -389,7 +390,7 @@ export function Home() {
     // uma atividade pronta ou criar do zero.
     const comPergunta =
       !sofia.busy &&
-      pedeAtividade(prompt) &&
+      (pedeAtividade(prompt) || pedeVideo(prompt)) &&
       guardarPedidoPendente({ texto: prompt, envio: mensagem });
     if (comPergunta) {
       /* a página do Assistente assume daqui */
