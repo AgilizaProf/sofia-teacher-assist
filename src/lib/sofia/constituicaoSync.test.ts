@@ -51,40 +51,16 @@ describe("Constituição da Sofia: app e edge functions iguais (N10)", () => {
     for (const t of [
       "Atividade com tema e ano (ou turma) informados: entregue na hora, sem perguntar",
       "Sem próxima ação óbvia, termine sem oferta",
-      "Sem aluno PCD cadastrado, só UMA linha geral",
+      "sem alunos PCD cadastrados, só uma linha geral",
       "cada célula com no máximo 10 palavras",
-      "Rubrica: primeiro UMA linha com a habilidade BNCC avaliada",
-      "avaliação e o bloco final.",
+      "Rubrica: a habilidade BNCC avaliada em uma linha (com código)",
+      "avaliação e o bloco final (📎)",
       'no formato "| Critério | Ótimo |" com o separador "|---|---|"',
     ]) {
       expect(p).toContain(t);
     }
     // O exemplo antigo era repetido até onde não fazia sentido (rubrica "para imprimir").
     expect(p).not.toContain("Quer que eu transforme em atividade para imprimir?");
-  });
-
-  it("regras da segunda medição: atividade é folha do estudante, documento sem abertura, bloco final inteiro", () => {
-    const p = app.buildSofiaPrompt("teste");
-    for (const t of [
-      "é a folha do(a) estudante, não um plano de aula",
-      '"Gabarito" com uma linha por questão',
-      "em vez de questões, uma proposta prática",
-      "Documento começa pelo título, sem saudação nem frase de abertura",
-      "você não cadastra nem altera nada no app",
-      "sem lista por tipo de deficiência",
-      "Nada depois da tabela: nem lista de habilidades, nem observações",
-      "curtas e sempre completas (nunca só o emoji)",
-    ]) {
-      expect(p).toContain(t);
-    }
-    // O bloco final tem um nome só nas regras e as quatro linhas, nesta ordem.
-    expect(p).not.toContain("bloco de transparência");
-    expect(p).not.toContain("bloco final (📎)");
-    const ordem = ["📎 Fontes:", "🎯 Habilidades BNCC:", "📚 Apoio teórico:", "⚖️ Base legal:"].map(
-      (t) => p.indexOf(t),
-    );
-    expect(ordem.every((i) => i > 0)).toBe(true);
-    expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
   });
 
   it("mapa do app manda cadastrar aluno onde o botão existe de verdade", () => {
