@@ -11,9 +11,14 @@ import {
   linhaDoAluno,
   objetivoConcluido,
   objetivosDoCartao,
+  peiNaFicha,
   proximoPasso,
   type Etapa,
 } from "@/lib/inclusao/fichaDoAluno";
+import { peiMaisNovoPorAluno } from "@/lib/inclusao/peiSalvos";
+import { lerPeiDaSofia, listarPeisDaSofia } from "@/lib/db/peiDaSofia";
+import { resumoPeiPdi } from "@/lib/pei/resumoPeiPdi";
+import { useQuery } from "@tanstack/react-query";
 import { situacaoDoPei, sugestaoDaSofiaParaOAluno } from "@/lib/inclusao/sugestaoDaSofia";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { AlunoCard } from "@/components/inclusao/AlunoCard";
@@ -1070,6 +1075,33 @@ export function Inclusao() {
   };
   // PEI persistido pelo PEIFormModal — mesmo storage key
   const [peiByStudent, setPeiByStudent] = usePersistentState<Record<string, Record<string, unknown>>>("inc_pei", {});
+  // PEIs que a Sofia escreveu e a professora salvou na página PEI / PDI. Contam
+  // na ficha junto com o PEI preenchido aqui: aviso do topo, aba PEI, próximo
+  // passo, quadro da lista, relatório, aula adaptada e conversa com a Sofia.
+  const { data: peisDaSofia } = useQuery({
+    queryKey: ["pei_pdi_salvos"],
+    queryFn: listarPeisDaSofia,
+    // Lida de novo a cada vez que a página abre: ao voltar da página PEI / PDI,
+    // o PEI que acabou de ser salvo já aparece.
+    staleTime: 0,
+  });
+  const peiDaSofiaPorAluno = useMemo(() => peiMaisNovoPorAluno(peisDaSofia ?? []), [peisDaSofia]);
+  // O texto do PEI escrito com a Sofia do aluno aberto, para a aula adaptada.
+  // (O relatório lê de novo na hora de gerar, para não sair sem ele.)
+  const { data: peiSofiaDoAberto } = useQuery({
+    queryKey: ["pei_pdi_do_aluno", selectedId],
+    queryFn: () => lerPeiDaSofia(selectedId ?? ""),
+    enabled: !!selectedId,
+    staleTime: 0,
+  });
+  const peiResumoDoAberto = selectedId
+    ? [
+        resumoDoPeiParaSofia(peiByStudent[selectedId] as PEIData | undefined),
+        peiSofiaDoAberto ? resumoPeiPdi(peiSofiaDoAberto) : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : "";
   const [objetivosModalOpen, setObjetivosModalOpen] = useState(false);
   const [previewParecerOpen, setPreviewParecerOpen] = useState(false);
   const [editandoParecer, setEditandoParecer] = useState(false);
@@ -1601,16 +1633,31 @@ ${blocos}
       const intervaloLabel = usarTodos
         ? `${relIntervalo.inicio.toLocaleDateString("pt-BR")} a ${relIntervalo.fim.toLocaleDateString("pt-BR")} (sem registros no período — considerando todos os registros disponíveis do aluno)`
         : `${relIntervalo.inicio.toLocaleDateString("pt-BR")} a ${relIntervalo.fim.toLocaleDateString("pt-BR")}`;
+      // O PEI escrito com a Sofia (página PEI / PDI) é lido na hora, para valer o
+      // mais novo. Se não der para ler, o relatório não sai sem ele.
+      let peiSofia: Awaited<ReturnType<typeof lerPeiDaSofia>>;
+      try {
+        peiSofia = await lerPeiDaSofia(selected.id);
+      } catch {
+        toast.error("Não consegui ler o PEI escrito com a Sofia.", {
+          description: "Confira a internet e tente de novo.",
+        });
+        return;
+      }
       // Resumo do PEI real do aluno (não dos planos de aula)
       const pei = (peiByStudent[selected.id] || {}) as Partial<PEIData>;
       // Apenas campos preenchidos pelo educador são enviados — campos vazios nunca vão ao prompt da Sofia.
       // Um PEI só com os dados do cadastro (diagnóstico, CID, série) não conta como PEI.
-      const peiResumo = resumoDoPeiParaSofia(pei);
-      const peiAtualizadoEm = typeof pei.atualizadoEm === "string" && pei.atualizadoEm
-        ? new Date(pei.atualizadoEm).toLocaleString("pt-BR")
-        : "";
+      const peiResumo = [resumoDoPeiParaSofia(pei), peiSofia ? resumoPeiPdi(peiSofia) : ""]
+        .filter(Boolean)
+        .join("\n");
+      const peiSalvoEm =
+        typeof pei.atualizadoEm === "string" && pei.atualizadoEm
+          ? pei.atualizadoEm
+          : (peiSofia?.gerado_em ?? "");
+      const peiAtualizadoEm = peiSalvoEm ? new Date(peiSalvoEm).toLocaleString("pt-BR") : "";
       const temPei = Boolean(peiResumo);
-      const peiReferenciaId = temPei ? `${selected.id}::${(pei.atualizadoEm as string) || "sem-data"}` : "";
+      const peiReferenciaId = temPei ? `${selected.id}::${peiSalvoEm || "sem-data"}` : "";
       const m6DoAluno = (m6EntriesGlobal || [])
   .filter((e) => {
     const alunoIds = (e as unknown as { alunoIds?: unknown }).alunoIds;
@@ -1792,6 +1839,7 @@ ${ident}
     const peiStatus = situacaoDoPei(
       peiTemConteudo(peiDele) ? peiPartesPreenchidas(peiDele) : 0,
       PEI_TOTAL_PARTES,
+      peiDaSofiaPorAluno.has(selected.id),
     );
     const totalRegs = (regTodos[selected.id] || []).length;
     setAlunoAtual({
@@ -1808,7 +1856,7 @@ ${ident}
       pei_status: peiStatus,
       adaptacoes_registradas: totalRegs,
     });
-  }, [selected, anamByStudent, peiByStudent, regTodos, setAlunoAtual]);
+  }, [selected, anamByStudent, peiByStudent, peiDaSofiaPorAluno, regTodos, setAlunoAtual]);
 
   /**
    * Garante que TODOS os CIDs do(a) aluno(a) selecionado(a) sejam enviados
@@ -1906,9 +1954,11 @@ ${ident}
       if (total > 0 && feitos >= total) anamCompletas++;
       else if (feitos > 0) anamIniciadas++;
       const pei = (peiByStudent[st.id] || {}) as Record<string, unknown>;
-      if (peiTemConteudo(pei as Partial<PEIData>)) {
+      // O PEI escrito com a Sofia conta como PEI pronto, igual ao da ficha completo.
+      const daSofia = peiDaSofiaPorAluno.has(st.id);
+      if (peiTemConteudo(pei as Partial<PEIData>) || daSofia) {
         peiAtivos++;
-        if (peiPartesPreenchidas(pei as Partial<PEIData>) >= PEI_TOTAL_PARTES) peiCompletos++;
+        if (daSofia || peiPartesPreenchidas(pei as Partial<PEIData>) >= PEI_TOTAL_PARTES) peiCompletos++;
       }
       const objs = objetivosDoPei(pei);
       objTotal += objs.length;
@@ -1916,7 +1966,7 @@ ${ident}
       registros += (regTodos[st.id] || []).length;
     }
     return { total: students.length, anamCompletas, anamIniciadas, peiAtivos, peiCompletos, registros, objTotal, objAtingidos };
-  }, [students, anamByStudent, peiByStudent, regTodos]);
+  }, [students, anamByStudent, peiByStudent, peiDaSofiaPorAluno, regTodos]);
 
   const filtered = students.filter((s) => {
     if (turmaFilter.length > 0 && !turmaFilter.includes(s.turma)) return false;
@@ -2055,11 +2105,14 @@ ${ident}
   const peiDoAluno = (selected ? peiByStudent[selected.id] : undefined) as Partial<PEIData> | undefined;
   const peiComConteudo = peiTemConteudo(peiDoAluno);
   const peiPartes = peiComConteudo ? peiPartesPreenchidas(peiDoAluno) : 0;
-  const peiCompleto = peiPartes >= PEI_TOTAL_PARTES;
-  const peiAtualizado =
-    typeof peiDoAluno?.atualizadoEm === "string" && peiDoAluno.atualizadoEm
-      ? new Date(peiDoAluno.atualizadoEm).toLocaleDateString("pt-BR")
-      : "";
+  // O PEI que a Sofia escreveu para este aluno (o mais novo), se houver.
+  const peiDaSofiaDoAluno = (selected && peiDaSofiaPorAluno.get(selected.id)) || null;
+  const peiDaFicha = peiNaFicha({
+    partes: peiPartes,
+    total: PEI_TOTAL_PARTES,
+    atualizadoEm: typeof peiDoAluno?.atualizadoEm === "string" ? peiDoAluno.atualizadoEm : "",
+    daSofia: peiDaSofiaDoAluno,
+  });
   const objetivosDoAluno = objetivosDoPei(peiDoAluno as Record<string, unknown> | undefined);
   const objetivosFeitos = objetivosDoAluno.filter((o) => objetivoConcluido(o.status)).length;
   const passo = proximoPasso({
@@ -2068,6 +2121,7 @@ ${ident}
     eixosTotal: anamData.length,
     peiPartes,
     peiTotal: PEI_TOTAL_PARTES,
+    peiDaSofia: !!peiDaSofiaDoAluno,
     registros: studentRegs.length,
   });
   const seguirProximoPasso = () => {
@@ -2311,7 +2365,7 @@ ${ident}
                           Editar
                         </button>
                       </p>
-                      {(selected.anoReferenciaPedagogico || peiComConteudo) && (
+                      {(selected.anoReferenciaPedagogico || peiDaFicha.aviso) && (
                         <p className="ficha-avisos">
                           {selected.anoReferenciaPedagogico && (
                             <span className="ficha-aviso" title="Ano usado pela Sofia ao gerar conteúdos pedagógicos">
@@ -2319,13 +2373,13 @@ ${ident}
                               {isAnoReferenciaDivergente(selected.anoEscolar, selected.anoReferenciaPedagogico) && " ⚠️"}
                             </span>
                           )}
-                          {peiComConteudo && (
+                          {peiDaFicha.aviso && (
                             <span
-                              className={"ficha-aviso " + (peiCompleto ? "ok" : "andamento")}
+                              className={"ficha-aviso " + peiDaFicha.aviso.tom}
                               title="Plano Educacional Individualizado salvo. A Sofia usa este PEI ao gerar relatórios."
                             >
-                              <b>{peiCompleto ? "PEI completo" : `PEI em construção (${peiPartes} de ${PEI_TOTAL_PARTES})`}</b>
-                              {peiAtualizado ? ` · atualizado em ${peiAtualizado}` : ""}
+                              <b>{peiDaFicha.aviso.texto}</b>
+                              {peiDaFicha.aviso.quando ? ` · ${peiDaFicha.aviso.quando}` : ""}
                             </span>
                           )}
                         </p>
@@ -2499,29 +2553,39 @@ ${ident}
                 <div className={"panel" + (tab === "pei" ? " active" : "")} role="tabpanel" id="ficha-painel-pei" aria-labelledby="ficha-aba-pei">
                   <section className="ficha-card" aria-labelledby="ficha-pei">
                     <h2 id="ficha-pei">PEI de {primeiroNome}</h2>
-                    <p className="ficha-mu">
-                      {peiCompleto
-                        ? "Completo"
-                        : peiComConteudo
-                          ? `Em construção: ${peiPartes} de ${PEI_TOTAL_PARTES} partes preenchidas`
-                          : "Ainda não começado"}
-                      {peiComConteudo && peiAtualizado ? ` · atualizado em ${peiAtualizado}` : ""}
-                    </p>
+                    {peiDaFicha.situacao.map((linha) => (
+                      <p className="ficha-mu" key={linha}>{linha}</p>
+                    ))}
                     <p className="ficha-texto">
                       O PEI (Plano Educacional Individualizado) reúne os objetivos, as adaptações e os apoios de {primeiroNome}.
                       Você pode preencher aqui ou pedir para a Sofia escrever com você.
                     </p>
-                    <div className="ficha-acoes">
-                      <button type="button" className="btn btn-primary" onClick={() => setPeiOpen(true)}>
-                        <FileText size={15} /> {peiComConteudo ? "Abrir o PEI" : "Começar o PEI"}
-                      </button>
-                      <button type="button" className="btn btn-secondary" onClick={() => setObjetivosModalOpen(true)}>
-                        <CheckCircle2 size={15} /> Objetivos do PEI
-                      </button>
-                      <Link to="/inclusao/pei" search={{ aluno: selected.id } as never} className="btn btn-secondary">
-                        <Sparkles size={15} /> Escrever o PEI com a Sofia
-                      </Link>
-                    </div>
+                    {/* Quando o único PEI é o que a Sofia escreveu, ele vem primeiro. */}
+                    {peiDaSofiaDoAluno && !peiComConteudo ? (
+                      <div className="ficha-acoes">
+                        <Link to="/inclusao/pei" search={{ aluno: selected.id } as never} className="btn btn-primary">
+                          <Sparkles size={15} /> Ver o PEI escrito com a Sofia
+                        </Link>
+                        <button type="button" className="btn btn-secondary" onClick={() => setPeiOpen(true)}>
+                          <FileText size={15} /> Preencher o PEI na ficha
+                        </button>
+                        <button type="button" className="btn btn-secondary" onClick={() => setObjetivosModalOpen(true)}>
+                          <CheckCircle2 size={15} /> Objetivos do PEI
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="ficha-acoes">
+                        <button type="button" className="btn btn-primary" onClick={() => setPeiOpen(true)}>
+                          <FileText size={15} /> {peiComConteudo ? "Abrir o PEI" : "Começar o PEI"}
+                        </button>
+                        <button type="button" className="btn btn-secondary" onClick={() => setObjetivosModalOpen(true)}>
+                          <CheckCircle2 size={15} /> Objetivos do PEI
+                        </button>
+                        <Link to="/inclusao/pei" search={{ aluno: selected.id } as never} className="btn btn-secondary">
+                          <Sparkles size={15} /> {peiDaSofiaDoAluno ? "Ver o PEI escrito com a Sofia" : "Escrever o PEI com a Sofia"}
+                        </Link>
+                      </div>
+                    )}
                   </section>
                 </div>
 
@@ -3029,13 +3093,14 @@ ${ident}
                       {(() => {
                         const peiSel = (peiByStudent[selected.id] || {}) as Record<string, unknown>;
                         const peiObjs = objetivosDoPei(peiSel);
-                        const temPEI = peiTemConteudo(peiSel as Partial<PEIData>);
+                        const temPeiNaFicha = peiTemConteudo(peiSel as Partial<PEIData>);
+                        const temPEI = temPeiNaFicha || !!peiDaSofiaDoAluno;
                         const temAnam = Boolean(anamneseResumo);
                         const temRegs = regsDoPeriodo.length > 0;
                         const items = [
                           { ok: temAnam, label: "Anamnese", detail: temAnam ? "eixos preenchidos" : "ainda não preenchida" },
                           { ok: temRegs, label: "Registros do período", detail: temRegs ? `${regsDoPeriodo.length} registro(s)` : "nenhum no período" },
-                          { ok: temPEI, label: "PEI", detail: temPEI ? (peiObjs.length ? `${peiObjs.length} objetivo(s)` : "preenchido") : "ainda não cadastrado" },
+                          { ok: temPEI, label: "PEI", detail: temPEI ? (peiObjs.length ? `${peiObjs.length} objetivo(s)` : temPeiNaFicha ? "preenchido" : "escrito com a Sofia") : "ainda não cadastrado" },
                         ];
                         return (
                           <div style={{ background: "#fff", border: "1px solid var(--border)", borderRadius: 10, padding: 12, margin: "10px 0", display: "flex", flexDirection: "column", gap: 8 }}>
@@ -3079,7 +3144,7 @@ ${ident}
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         {(() => {
                           const peiSel = (peiByStudent[selected.id] || {}) as Record<string, unknown>;
-                          const temPEI = peiTemConteudo(peiSel as Partial<PEIData>);
+                          const temPEI = peiTemConteudo(peiSel as Partial<PEIData>) || !!peiDaSofiaDoAluno;
                           const semDados = regsDoPeriodo.length === 0 && !anamneseResumo && !temPEI;
                           return (
                         <button
@@ -3214,7 +3279,7 @@ ${ident}
         onClose={() => setAdaptOpen(false)}
         aluno={selected ? { id: selected.id, name: selected.name, diag: selected.diag, cid: selected.cid, anoEscolar: selected.anoEscolar, anoReferenciaPedagogico: selected.anoReferenciaPedagogico, turma: selected.turma } : null}
         anamneseResumo={anamneseResumo}
-        peiResumo={selectedId ? resumoDoPeiParaSofia(peiByStudent[selectedId] as PEIData | undefined) : ""}
+        peiResumo={peiResumoDoAberto}
         historico={studentPlans.slice(0, 6).map((p) => {
           const habs = (p.habilidades ?? []).map((h) => h.codigo).filter(Boolean).join(", ");
           return `${p.data ?? ""} — "${p.tema || p.disciplina || "atividade"}"${habs ? ` [${habs}]` : ""}`;
@@ -3234,7 +3299,7 @@ ${ident}
         onClose={() => setPeriodoOpen(false)}
        aluno={selected ? { id: selected.id, name: selected.name, diag: selected.diag, cid: selected.cid, anoEscolar: selected.anoEscolar, anoReferenciaPedagogico: selected.anoReferenciaPedagogico, turma: selected.turma } : null}
         anamneseResumo={anamneseResumo}
-        peiResumo={selectedId ? resumoDoPeiParaSofia(peiByStudent[selectedId] as PEIData | undefined) : ""}
+        peiResumo={peiResumoDoAberto}
         onSavedMany={(novos) => {
           if (!novos.length) return;
           const aid = novos[0].alunoId;

@@ -9,6 +9,12 @@ describe("situacaoDoPei: o que a Sofia fica sabendo sobre o PEI", () => {
     expect(situacaoDoPei(3, 8)).toBe("rascunho");
     expect(situacaoDoPei(8, 8)).toBe("completo");
   });
+
+  it("PEI escrito com a Sofia conta como completo, com a ficha vazia ou pela metade", () => {
+    expect(situacaoDoPei(0, 8, true)).toBe("completo");
+    expect(situacaoDoPei(3, 8, true)).toBe("completo");
+    expect(situacaoDoPei(0, 8, false)).toBe("nao_criado");
+  });
 });
 
 describe("sugestaoDaSofiaParaOAluno: o recado da Sofia ao abrir a ficha", () => {

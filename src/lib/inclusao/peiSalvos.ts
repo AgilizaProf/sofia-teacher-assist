@@ -10,6 +10,13 @@ export function peisDoAluno<T extends PeiSalvoRef>(salvos: T[], alunoId: string)
   return salvos.filter((p) => p.aluno_client_id === alunoId);
 }
 
+/** O PEI salvo mais novo de cada aluno (as linhas vêm do mais novo ao mais antigo). */
+export function peiMaisNovoPorAluno<T extends PeiSalvoRef>(salvos: T[]): Map<string, T> {
+  const maisNovo = new Map<string, T>();
+  for (const p of salvos) if (!maisNovo.has(p.aluno_client_id)) maisNovo.set(p.aluno_client_id, p);
+  return maisNovo;
+}
+
 /** Quantos PEIs salvos cada aluno tem. */
 export function contarPeisPorAluno<T extends PeiSalvoRef>(salvos: T[]): Map<string, number> {
   const conta = new Map<string, number>();

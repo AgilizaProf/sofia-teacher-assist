@@ -5,8 +5,12 @@
 
 export type SituacaoDoPei = "nao_criado" | "rascunho" | "completo";
 
-/** O que a Sofia fica sabendo sobre o PEI do aluno que está aberto. */
-export function situacaoDoPei(partes: number, total: number): SituacaoDoPei {
+/**
+ * O que a Sofia fica sabendo sobre o PEI do aluno que está aberto. Um PEI que
+ * ela mesma escreveu e a professora salvou (página PEI / PDI) conta como pronto.
+ */
+export function situacaoDoPei(partes: number, total: number, daSofia = false): SituacaoDoPei {
+  if (daSofia) return "completo";
   if (partes <= 0) return "nao_criado";
   return partes >= total ? "completo" : "rascunho";
 }

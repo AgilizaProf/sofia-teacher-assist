@@ -61,10 +61,13 @@ export function proximoPasso(e: {
   eixosTotal: number;
   peiPartes: number;
   peiTotal: number;
+  /** A Sofia já escreveu um PEI deste aluno e a professora salvou (página PEI / PDI). */
+  peiDaSofia?: boolean;
   registros: number;
 }): ProximoPasso {
   const anamCompleta = e.eixosTotal > 0 && e.eixosFeitos >= e.eixosTotal;
-  const peiCompleto = e.peiTotal > 0 && e.peiPartes >= e.peiTotal;
+  const peiDaFichaCompleto = e.peiTotal > 0 && e.peiPartes >= e.peiTotal;
+  const peiCompleto = peiDaFichaCompleto || !!e.peiDaSofia;
   const etapa: Etapa = !anamCompleta ? "anamnese" : !peiCompleto ? "pei" : "registros";
   const estado = (qual: Etapa, feito: boolean): PassoDaFicha["estado"] =>
     feito ? "feito" : qual === etapa ? "agora" : "depois";
@@ -83,11 +86,13 @@ export function proximoPasso(e: {
     {
       etapa: "pei",
       nome: "PEI",
-      detalhe: peiCompleto
+      detalhe: peiDaFichaCompleto
         ? "Completo"
-        : e.peiPartes > 0
-          ? `${e.peiPartes} de ${e.peiTotal} partes`
-          : "A Sofia escreve, você revisa",
+        : e.peiDaSofia
+          ? "Escrito com a Sofia"
+          : e.peiPartes > 0
+            ? `${e.peiPartes} de ${e.peiTotal} partes`
+            : "A Sofia escreve, você revisa",
       estado: estado("pei", peiCompleto),
     },
     {
@@ -146,6 +151,74 @@ export function proximoPasso(e: {
     botao: "Novo registro",
     passos,
   };
+}
+
+/** O PEI mais novo que a Sofia escreveu para o aluno e a professora salvou (página PEI / PDI). */
+export type PeiDaSofia = { bimestre: string; versao: number; gerado_em?: string | null };
+
+export type PeiNaFicha = {
+  /** Há PEI pronto: as partes da ficha todas preenchidas ou um PEI escrito com a Sofia. */
+  pronto: boolean;
+  /** O aviso do topo da ficha (nada quando o aluno ainda não tem PEI). */
+  aviso: { texto: string; quando: string; tom: "ok" | "andamento" } | null;
+  /** As linhas de situação da aba PEI. */
+  situacao: string[];
+};
+
+const diaDoMes = (quando?: string | null): string => {
+  const d = quando ? new Date(quando) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString("pt-BR") : "";
+};
+
+/**
+ * Como o PEI do aluno aparece na ficha. Existem dois: o que a professora
+ * preenche na própria ficha (em partes) e o que a Sofia escreve na página
+ * PEI / PDI. Os dois contam, para a ficha não dizer que falta um PEI que existe.
+ */
+export function peiNaFicha(e: {
+  partes: number;
+  total: number;
+  atualizadoEm?: string | null;
+  daSofia?: PeiDaSofia | null;
+}): PeiNaFicha {
+  const completo = e.total > 0 && e.partes >= e.total;
+  const atualizado = e.partes > 0 ? diaDoMes(e.atualizadoEm) : "";
+  const quandoDaFicha = atualizado ? `atualizado em ${atualizado}` : "";
+  const salvo = e.daSofia ? diaDoMes(e.daSofia.gerado_em) : "";
+  const quandoDaSofia = salvo ? `salvo em ${salvo}` : "";
+  const comQuando = (texto: string, quando: string) => (quando ? `${texto} · ${quando}` : texto);
+
+  const situacao: string[] = [];
+  if (e.partes > 0) {
+    situacao.push(
+      comQuando(
+        completo ? "Completo" : `Em construção: ${e.partes} de ${e.total} partes preenchidas`,
+        quandoDaFicha,
+      ),
+    );
+  }
+  if (e.daSofia) {
+    situacao.push(
+      comQuando(
+        `Escrito com a Sofia: ${e.daSofia.bimestre} · versão ${e.daSofia.versao}`,
+        quandoDaSofia,
+      ),
+    );
+  }
+  if (situacao.length === 0) situacao.push("Ainda não começado");
+
+  const aviso: PeiNaFicha["aviso"] = completo
+    ? { texto: "PEI completo", quando: quandoDaFicha, tom: "ok" }
+    : e.daSofia
+      ? { texto: "PEI escrito com a Sofia", quando: quandoDaSofia, tom: "ok" }
+      : e.partes > 0
+        ? {
+            texto: `PEI em construção (${e.partes} de ${e.total})`,
+            quando: quandoDaFicha,
+            tom: "andamento",
+          }
+        : null;
+  return { pronto: completo || !!e.daSofia, aviso, situacao };
 }
 
 export type EixoDaAnamnese = { items: Array<{ s: string }>; obs?: string };

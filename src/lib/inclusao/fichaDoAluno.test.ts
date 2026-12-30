@@ -5,6 +5,7 @@ import {
   linhaDoAluno,
   objetivoConcluido,
   objetivosDoCartao,
+  peiNaFicha,
   proximoPasso,
 } from "./fichaDoAluno";
 
@@ -146,6 +147,21 @@ describe("proximoPasso: um passo de cada vez (anamnese, PEI, registros)", () => 
     ]);
   });
 
+  it("PEI escrito com a Sofia conta como feito: com a anamnese completa, o passo é registrar", () => {
+    const p = proximoPasso({ ...novo, eixosFeitos: 14, peiDaSofia: true });
+    expect(p.etapa).toBe("registros");
+    expect(p.passos[1]).toMatchObject({
+      nome: "PEI",
+      detalhe: "Escrito com a Sofia",
+      estado: "feito",
+    });
+  });
+
+  it("PEI da ficha completo continua dizendo Completo, mesmo com um PEI escrito com a Sofia", () => {
+    const p = proximoPasso({ ...novo, eixosFeitos: 14, peiPartes: 8, peiDaSofia: true });
+    expect(p.passos[1]).toMatchObject({ nome: "PEI", detalhe: "Completo", estado: "feito" });
+  });
+
   it("conta os registros no singular e no plural", () => {
     expect(proximoPasso({ ...novo, registros: 1 }).passos[2].detalhe).toBe("1 registro");
     expect(proximoPasso({ ...novo, registros: 5 }).passos[2].detalhe).toBe("5 registros");
@@ -213,5 +229,86 @@ describe("contadores do cartão do aluno, sem depender do botão Salvar", () => 
     // campos junto, eles apagariam a anamnese e os registros contados na hora.
     const aluno = { anamnese: "0/14", registros: "0", trend: "2/4", trendTone: "ok" as const };
     expect(objetivosDoCartao(null, aluno)).toEqual({ trend: "2/4", trendTone: "ok" });
+  });
+});
+
+describe("peiNaFicha: o PEI da ficha e o PEI escrito com a Sofia contam juntos", () => {
+  const daSofia = { bimestre: "1º bimestre", versao: 2, gerado_em: "2026-12-10T15:00:00.000Z" };
+  const daFicha = { total: 8, atualizadoEm: "2026-11-10T12:00:00.000Z" };
+
+  it("sem PEI nenhum: não há aviso no topo e a aba diz que não começou", () => {
+    expect(peiNaFicha({ partes: 0, total: 8 })).toEqual({
+      pronto: false,
+      aviso: null,
+      situacao: ["Ainda não começado"],
+    });
+  });
+
+  it("PEI da ficha em construção: diz quantas partes, igual ao topo", () => {
+    expect(peiNaFicha({ ...daFicha, partes: 3 })).toEqual({
+      pronto: false,
+      aviso: {
+        texto: "PEI em construção (3 de 8)",
+        quando: "atualizado em 10/11/2026",
+        tom: "andamento",
+      },
+      situacao: ["Em construção: 3 de 8 partes preenchidas · atualizado em 10/11/2026"],
+    });
+  });
+
+  it("PEI da ficha completo", () => {
+    expect(peiNaFicha({ ...daFicha, partes: 8 })).toEqual({
+      pronto: true,
+      aviso: { texto: "PEI completo", quando: "atualizado em 10/11/2026", tom: "ok" },
+      situacao: ["Completo · atualizado em 10/11/2026"],
+    });
+  });
+
+  it("PEI da ficha sem data de atualização: não inventa a data", () => {
+    expect(peiNaFicha({ partes: 3, total: 8 })).toEqual({
+      pronto: false,
+      aviso: { texto: "PEI em construção (3 de 8)", quando: "", tom: "andamento" },
+      situacao: ["Em construção: 3 de 8 partes preenchidas"],
+    });
+  });
+
+  it("PEI escrito com a Sofia e ficha vazia: está pronto, e a aba não diz que não começou", () => {
+    expect(peiNaFicha({ partes: 0, total: 8, daSofia })).toEqual({
+      pronto: true,
+      aviso: { texto: "PEI escrito com a Sofia", quando: "salvo em 10/12/2026", tom: "ok" },
+      situacao: ["Escrito com a Sofia: 1º bimestre · versão 2 · salvo em 10/12/2026"],
+    });
+  });
+
+  it("os dois: o topo fala do PEI escrito com a Sofia e a aba mostra os dois", () => {
+    expect(peiNaFicha({ ...daFicha, partes: 3, daSofia })).toEqual({
+      pronto: true,
+      aviso: { texto: "PEI escrito com a Sofia", quando: "salvo em 10/12/2026", tom: "ok" },
+      situacao: [
+        "Em construção: 3 de 8 partes preenchidas · atualizado em 10/11/2026",
+        "Escrito com a Sofia: 1º bimestre · versão 2 · salvo em 10/12/2026",
+      ],
+    });
+  });
+
+  it("ficha completa e PEI escrito com a Sofia: o topo continua dizendo PEI completo", () => {
+    expect(peiNaFicha({ ...daFicha, partes: 8, daSofia })).toEqual({
+      pronto: true,
+      aviso: { texto: "PEI completo", quando: "atualizado em 10/11/2026", tom: "ok" },
+      situacao: [
+        "Completo · atualizado em 10/11/2026",
+        "Escrito com a Sofia: 1º bimestre · versão 2 · salvo em 10/12/2026",
+      ],
+    });
+  });
+
+  it("PEI escrito com a Sofia sem a data em que foi salvo", () => {
+    expect(
+      peiNaFicha({ partes: 0, total: 8, daSofia: { bimestre: "2º semestre", versao: 1 } }),
+    ).toEqual({
+      pronto: true,
+      aviso: { texto: "PEI escrito com a Sofia", quando: "", tom: "ok" },
+      situacao: ["Escrito com a Sofia: 2º semestre · versão 1"],
+    });
   });
 });
