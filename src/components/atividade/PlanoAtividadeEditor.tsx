@@ -1964,15 +1964,13 @@ export function PlanoAtividadeEditor({
 
       {!temPlano && !generating && (
         opcoes.length === 0 ? (
-        <div className="atv-empty">
-          <Sparkles size={28} />
-          <h3>{modo === "pcd" ? "Plano de atividade para aluno PCD" : "Plano de atividade"}</h3>
-          <p>
-            Defina ano escolar, disciplina e tema (turma é opcional). Sofia sugere
-            4 a 5 opções de aula com abordagens diferentes — você escolhe uma ou
-            combina várias antes de gerar o plano completo.
-          </p>
-        </div>
+        <p className="atv-empty-dica">
+          <Sparkles size={14} aria-hidden />
+          <span>
+            A Sofia sugere 4 a 5 opções de aula. Você escolhe uma ou combina várias
+            antes de gerar o plano completo.
+          </span>
+        </p>
         ) : (
           <div className="atv-opcoes">
             <div className="atv-opcoes-head">

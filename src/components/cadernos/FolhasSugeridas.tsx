@@ -216,8 +216,7 @@ function FolhasTrancadas(props: PropsFolhas) {
       <span className="fs-eyebrow">Complemento</span>
       <h2 id="fs-h">Atividades em folha (PDF)</h2>
       <p className="fs-sub">
-        Junto com a atividade da BNCC, o app sugere as folhas prontas para imprimir. Aparecem só as
-        que estão de acordo com a sua busca.
+        Folhas prontas para imprimir, de acordo com a sua busca.
       </p>
       <ul className="fs-chips" aria-label="Sua busca">
         {chips.map((c) => (

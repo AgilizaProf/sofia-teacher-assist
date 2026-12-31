@@ -1564,6 +1564,9 @@ export function Planejamento() {
     "Inclusão e diversidade",
     "Projeto de vida",
   ] as const;
+  // Mostra os focos mais usados primeiro; os outros abrem em "+ N focos".
+  const FOCOS_VISIVEIS = 6;
+  const [m1TodosFocos, setM1TodosFocos] = useState(false);
   const [pillsInt, setPillsInt] = useState<"Leve" | "Equilibrada" | "Densa">("Equilibrada");
   const [calSel, setCalSel] = useState<DayKey>("seg");
   const [auditOpen, setAuditOpen] = useState<Record<string, boolean>>({});
@@ -2463,6 +2466,9 @@ export function Planejamento() {
   type M6Entry = { id: string; emoji: string; title: string; text: string; tags: string[]; date: string; criadoEm?: string; pinned?: boolean; turma?: string; atividadeId?: string; atividadeTitulo?: string; alunoIds?: string[] };
   const M6_TAGS = ["+ funcionou", "- precisa reforço", "+ inclusão", "+ família"] as const;
   const M6_EMOJIS = ["😣", "😐", "🙂", "😄", "🌟"] as const;
+  const M6_EMOJI_NOME: Record<(typeof M6_EMOJIS)[number], string> = {
+    "😣": "Difícil", "😐": "Mais ou menos", "🙂": "Boa", "😄": "Muito boa", "🌟": "Incrível",
+  };
   // Sugestões rápidas de observação por humor — clique adiciona ao textarea.
   const M6_QUICK_BY_EMOJI: Record<string, string[]> = {
     "😣": [
@@ -3596,10 +3602,12 @@ export function Planejamento() {
       <div className="pl-app">
         <div className="pl-main">
           <div className="pl-top">
-            <div className="pn-strip">
-              <TempoChip />
+            <div className="pl-title-row">
+              <h1 className="pl-title">Planejamento</h1>
+              <div className="pn-strip">
+                <TempoChip />
+              </div>
             </div>
-            <h1 className="pl-title">Planejamento</h1>
             {false && isEi && (
               <div className="pl-ei-note">
                 🌱 <strong>Modo Educação Infantil ativo.</strong> Para roteiros com Campos de Experiência, abra o{" "}
@@ -3607,8 +3615,7 @@ export function Planejamento() {
               </div>
             )}
 
-            <h2 className="pl-block-title">O que você quer planejar?</h2>
-            <div className="pl-tools-grid" role="tablist" aria-label="Ferramentas de planejamento">
+            <div className="pl-tools-grid" role="tablist" aria-label="O que você quer planejar?">
               {GRUPOS_PLANEJAR.map((g) => {
                 const ativo = grupoDe(m).k === g.k;
                 return (
@@ -3618,12 +3625,12 @@ export function Planejamento() {
                     role="tab"
                     aria-selected={ativo}
                     className={"pl-tool" + (ativo ? " active" : "")}
+                    title={g.desc}
                     onClick={() => setMudanca(ativo ? m : g.k)}
                   >
                     <span className={"ic " + g.cor} aria-hidden>{g.icone}</span>
                     <span className="tx">
                       <b>{g.nome}</b>
-                      <small>{g.desc}</small>
                     </span>
                   </button>
                 );
@@ -3639,7 +3646,7 @@ export function Planejamento() {
             )}
 
             <div className="pl-mode-head" id="pl-ferramenta" style={{ scrollMarginTop: 80 }}>
-              <h2>{grupoDe(m).nome}</h2>
+              <h2 className="pl-sr-only">{grupoDe(m).nome}</h2>
               {grupoDe(m).visoes.length > 1 && (
                 <div className="pl-visoes" role="group" aria-label={`Como ver: ${grupoDe(m).nome}`}>
                   {grupoDe(m).visoes.map((v) => (
@@ -3845,10 +3852,14 @@ export function Planejamento() {
                 <div className="pl-tools">
                   <div><h2>Sofia preenche a semana <small>· defina turma e tema</small></h2></div>
                   <div className="right">
-                    <button className="pl-btn ghost" data-ajuste="semana.parametros" onClick={() => setParamsModalOpen(true)} title="Ajustar parâmetros"><Pencil size={14} /> Ajustar parâmetros</button>
-                    <button className="pl-btn ghost" onClick={limparSemanaM1} disabled={m1Stats.atividades === 0}><X size={14} /> Limpar</button>
-                    <button className="pl-btn ghost" data-ajuste="semana.regenerar" onClick={gerarComSofia} disabled={m1Generating}><RefreshCw size={14} /> Regenerar</button>
-                    <button className="pl-btn" onClick={m1OpenExport} disabled={m1Stats.atividades === 0}><Download size={14} /> Exportar PDF / Word</button>
+                    <button className="pl-btn ghost" data-ajuste="semana.parametros" onClick={() => setParamsModalOpen(true)} title="Turma, etapa e ano desta semana"><Pencil size={14} /> Turma e ano</button>
+                    {/* Limpar e Exportar só quando a semana tem atividades; gerar de novo fica no fim dos parâmetros, ao lado. */}
+                    {m1Stats.atividades > 0 && (
+                      <>
+                        <button className="pl-btn ghost" onClick={limparSemanaM1}><X size={14} /> Limpar</button>
+                        <button className="pl-btn" onClick={m1OpenExport}><Download size={14} /> Exportar PDF / Word</button>
+                      </>
+                    )}
                     <button
                       className="pl-btn primary"
                       onClick={m1Stats.atividades === 0 ? gerarComSofia : aceitarSemanaM1}
@@ -4061,9 +4072,14 @@ export function Planejamento() {
                       <div className="pl-field">
                         <label>Foco da semana</label>
                         <div className="pl-pills">
-                          {FOCO_OPTS.map((p) => (
+                          {FOCO_OPTS.filter((p, i) => m1TodosFocos || i < FOCOS_VISIVEIS || pillsFoco[p]).map((p) => (
                             <button key={p} className={"pl-pill" + (pillsFoco[p] ? " on" : "")} onClick={() => setPillsFoco((s) => ({ ...s, [p]: !s[p] }))}>{p}</button>
                           ))}
+                          {FOCO_OPTS.length > FOCOS_VISIVEIS && (
+                            <button type="button" className="pl-pill pl-pill-mais" aria-expanded={m1TodosFocos} onClick={() => setM1TodosFocos((v) => !v)}>
+                              {m1TodosFocos ? "Mostrar menos" : `+ ${FOCO_OPTS.filter((p, i) => i >= FOCOS_VISIVEIS && !pillsFoco[p]).length} focos`}
+                            </button>
+                          )}
                         </div>
                       </div>
                       <div className="pl-field">
@@ -4130,11 +4146,13 @@ export function Planejamento() {
                       </div>
                       <button
                         className="pl-btn primary pl-replica-cta"
+                        data-ajuste={m1Stats.atividades > 0 ? "semana.regenerar" : undefined}
                         onClick={gerarComSofia}
                         disabled={m1Generating}
-                      ><Sparkles size={14} /> {m1Generating ? "Sofia personalizando…" : "Gerar com esses parâmetros"}</button>
+                      >{m1Stats.atividades > 0 ? <RefreshCw size={14} /> : <Sparkles size={14} />} {m1Generating ? "Sofia personalizando…" : m1Stats.atividades > 0 ? "Gerar de novo com esses parâmetros" : "Gerar com esses parâmetros"}</button>
                     </div>
 
+                    {m1Stats.atividades > 0 && (
                     <div className="pl-panel">
                       <h3>O que Sofia considerou</h3>
                       <div className="pl-stats">
@@ -4143,10 +4161,8 @@ export function Planejamento() {
                         <div className="pl-stat-box"><div className="v">{focosSelecionados.length}</div><div className="l">Focos ativos</div></div>
                         <div className="pl-stat-box"><div className="v" style={{ fontSize: 15 }}>{pillsInt}</div><div className="l">Intensidade</div></div>
                       </div>
-                      {m1Stats.atividades === 0 && (
-                        <p className="lead" style={{ marginTop: 10 }}>Defina <b>tema</b> e <b>focos</b> ao lado e clique em <b>Gerar com a Sofia</b>.</p>
-                      )}
                     </div>
+                    )}
                   </aside>
                 </div>
               </>
@@ -4832,18 +4848,6 @@ export function Planejamento() {
 
             {m === "m6" && (
               <>
-                <div className="pl-tools">
-                  {/* O título já aparece logo acima (nome da ferramenta). */}
-                  <div />
-                  <div className="right">
-                    <button className="pl-btn" onClick={() => { setM6Reminder(true); showToast("✓ Você será lembrada todo dia às 18h."); }}>
-                      <Clock size={14} /> {m6Reminder ? "Lembrete ativo" : "Ativar lembrete"}
-                    </button>
-                    <button className="pl-btn primary" onClick={() => setM6ReportOpen(true)}>
-                      <Sparkles size={14} /> Ver relatório {M6_PERIODO_META[m6Periodo].label.toLowerCase()}
-                    </button>
-                  </div>
-                </div>
                 <div className="pl-d6">
                   <div className="pl-d6-card" ref={m6FormRef}>
                     <h3 style={{ fontSize: 15, marginBottom: 4 }}>{m6EditingId ? "Editando registro" : "Como foi a aula?"}</h3>
@@ -4852,7 +4856,10 @@ export function Planejamento() {
                     </p>
                     <div className="pl-d6-emojis">
                       {M6_EMOJIS.map((e) => (
-                        <button key={e} className={m6Emoji === e ? "on" : ""} onClick={() => setM6Emoji(e)} aria-label={`Humor ${e}`}>{e}</button>
+                        <button key={e} className={m6Emoji === e ? "on" : ""} onClick={() => setM6Emoji(e)} aria-label={`Humor ${e}: ${M6_EMOJI_NOME[e]}`} title={M6_EMOJI_NOME[e]}>
+                          <span aria-hidden>{e}</span>
+                          <small>{M6_EMOJI_NOME[e]}</small>
+                        </button>
                       ))}
                     </div>
                     <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11.5, color: "var(--muted)", fontWeight: 600, marginBottom: 8 }}>
@@ -5109,21 +5116,26 @@ export function Planejamento() {
                     )}
                   </div>
                   <aside className="pl-side">
-                    <div className="pl-panel">
-                      <h3><BookOpen size={14} /> Aulas registradas</h3>
-                      <p className="lead" style={{ fontSize: 22, fontWeight: 700, color: "var(--ink)", margin: "4px 0" }}>{m6Registradas}/{m6Total}</p>
+                    {/* Um cartão só: aulas registradas, relatório e o botão para abrir o relatório. */}
+                    <div className="pl-panel pl-d6-resumo">
+                      <h3><BookOpen size={14} /> Seu {M6_PERIODO_META[m6Periodo].label.toLowerCase()}</h3>
+                      <div className="pl-d6-linha">
+                        <span>Aulas registradas</span>
+                        <b>{m6Registradas}/{m6Total}</b>
+                      </div>
                       <div className="pl-d6-progress"><div style={{ width: `${m6Pct}%` }} /></div>
-                      <p style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 6 }}>{m6Pct}% concluído ({M6_PERIODO_META[m6Periodo].label.toLowerCase()})</p>
-                    </div>
-                    <div className="pl-panel">
-                      <h3><Sparkles size={14} /> Relatório {M6_PERIODO_META[m6Periodo].label.toLowerCase()}</h3>
-                      <p className="lead" style={{ fontSize: 22, fontWeight: 700, color: "var(--ink)", margin: "4px 0" }}>{m6RelPct}% pronto</p>
+                      <div className="pl-d6-linha">
+                        <span>Relatório</span>
+                        <b>{m6RelPct}% pronto</b>
+                      </div>
                       <div className="pl-d6-progress"><div style={{ width: `${m6RelPct}%` }} /></div>
-                      <button className="pl-btn" style={{ marginTop: 10, width: "100%" }} onClick={() => setM6ReportOpen(true)}>Ver relatório</button>
-                    </div>
-                    <div className="pl-panel accent">
-                      <h3><Sparkles size={14} /> Sofia aprende</h3>
-                      <p className="lead">Cada registro ajuda a Sofia a sugerir ajustes mais precisos para a próxima semana.</p>
+                      <button className="pl-btn primary" style={{ marginTop: 12, width: "100%" }} onClick={() => setM6ReportOpen(true)}>
+                        <Sparkles size={14} /> Ver relatório {M6_PERIODO_META[m6Periodo].label.toLowerCase()}
+                      </button>
+                      <button className="pl-btn" style={{ marginTop: 8, width: "100%" }} onClick={() => { setM6Reminder(true); showToast("✓ Você será lembrada todo dia às 18h."); }}>
+                        <Clock size={14} /> {m6Reminder ? "Lembrete ativo" : "Ativar lembrete"}
+                      </button>
+                      <p className="lead" style={{ marginTop: 10 }}>Cada registro ajuda a Sofia a sugerir ajustes mais precisos para a próxima semana.</p>
                     </div>
                   </aside>
                 </div>
