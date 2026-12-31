@@ -3,11 +3,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { PainelNav, painelTokensCss } from "@/components/painel/PainelNav";
 import { TempoChip, tempoChipCss } from "@/components/painel/TempoChip";
 import { agPainelCss } from "@/pages/agendaPainelCss";
-import { ChevronLeft, ChevronRight, Plus, Filter, Clock, X, Pencil, Trash2, Sparkles, Printer } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, Clock, X, Pencil, Trash2, Sparkles, Printer } from "lucide-react";
 import { holidayMap } from "@/lib/holidaysBR";
 import { brNow } from "@/lib/datetime";
-import { useSofiaContext } from "@/lib/sofia/sofiaContext";
-import { useSofia } from "@/components/sofia/SofiaProvider";
 import { useAgenda } from "@/hooks/useAgenda";
 import { anotarSaida, useParteDaTela } from "@/lib/admin/registroDeUso";
 import { invocarIA, mensagemAmigavel } from "@/lib/sofia/invocarIA";
@@ -92,34 +90,10 @@ const css = `
 .ag-col-side{display:flex;flex-direction:column;gap:16px;position:sticky;top:18px;}
 @media(max-width:1180px){.ag-content{grid-template-columns:1fr;}.ag-col-side{position:static;}}
 
-.ag-radar{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;}
-@media(max-width:640px){
-  .ag-radar{grid-template-columns:repeat(2,1fr);gap:8px;}
-  .ag-radar-card{padding:10px 12px;border-radius:11px;}
-  .ag-radar-label{font-size:12px;letter-spacing:.4px;}
-  .ag-radar-count{font-size:22px;margin-top:6px;}
-  .ag-radar-count small{font-size:11px;}
-  .ag-radar-desc{font-size:12px;margin-top:3px;}
-}
-.ag-radar-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px 15px;position:relative;overflow:hidden;cursor:pointer;transition:.18s;}
-.ag-radar-card:hover{border-color:#cdd4e0;transform:translateY(-1px);box-shadow:0 6px 18px rgba(20,22,31,.06);}
-.ag-radar-card.urgent{border-color:rgba(239,68,68,.35);background:linear-gradient(135deg,#FFF5F5 0%,#fff 60%);}
-.ag-radar-card.urgent::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--danger),#ff6464);}
-.ag-radar-card.warn{border-color:rgba(245,158,11,.3);}
-.ag-radar-card.warn::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--warn);}
 .ag-vazia{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px;border:1.5px dashed var(--border);border-radius:14px;background:#fff;margin-bottom:12px;}
 .ag-vazia b{font-family:'Sora',sans-serif;font-size:17px;}
 .ag-vazia span{font-size:14px;color:var(--text-mute);}
 .ag-vazia button{margin-top:6px;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;border:2px solid #14161F;background:#0B7A55;color:#fff;font-weight:700;font-family:inherit;cursor:pointer;box-shadow:3px 3px 0 #14161F;}
-.ag-radar-label{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--text-mute);}
-.ag-radar-card.urgent .ag-radar-label{color:var(--danger);}
-.ag-radar-card.warn .ag-radar-label{color:var(--warn);}
-.ag-radar-count{font-family:'Sora',serif;font-size:30px;font-weight:800;line-height:1;letter-spacing:-1px;margin-top:8px;}
-.ag-radar-count small{font-size:14px;color:var(--text-mute);font-weight:500;}
-.ag-radar-card.urgent .ag-radar-count{color:var(--danger);}
-.ag-radar-desc{font-size:12px;color:var(--text-mute);margin-top:4px;line-height:1.4;}
-.ag-radar-desc b{color:var(--text);font-weight:600;}
-.ag-radar-tag{position:absolute;bottom:12px;right:12px;font-size:10px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.5px;}
 
 .ag-cal-card{background:#fff;border:1px solid var(--border);border-radius:16px;overflow:hidden;}
 .ag-cal-head{padding:16px 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);gap:16px;flex-wrap:wrap;}
@@ -161,46 +135,7 @@ const css = `
 @keyframes agpulse{0%,100%{opacity:1}50%{opacity:.4}}
 .ag-cal-day-flag{position:absolute;top:7px;right:7px;font-size:9px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:.5px;}
 
-.ag-sofia-card{background:linear-gradient(135deg,var(--primary) 0%,var(--primary-dark) 100%);border-radius:16px;padding:18px;color:#fff;position:relative;overflow:hidden;}
-.ag-sofia-card::before{content:"";position:absolute;top:-30%;right:-20%;width:240px;height:240px;background:radial-gradient(circle,rgba(11,122,85,.28) 0%,transparent 65%);pointer-events:none;}
-.ag-sofia-head{display:flex;align-items:center;gap:11px;position:relative;margin-bottom:13px;}
-.ag-sofia-avatar{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,var(--accent) 0%,var(--accent-warm) 100%);display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;font-size:15px;position:relative;box-shadow:0 4px 14px rgba(11,122,85,.5);}
-.ag-sofia-avatar::after{content:"";position:absolute;bottom:-1px;right:-1px;width:11px;height:11px;border-radius:50%;background:var(--success);border:2px solid var(--primary-dark);box-shadow:0 0 8px var(--success);}
-.ag-sofia-name{font-weight:700;font-size:14px;}
-.ag-sofia-name small{display:block;font-size:10.5px;color:rgba(255,255,255,.55);font-weight:500;margin-top:1px;}
-.ag-sofia-msg{position:relative;font-size:13px;line-height:1.55;color:rgba(255,255,255,.92);margin-bottom:14px;}
-.ag-sofia-msg b{color:var(--accent-warm);font-weight:600;}
-.ag-sofia-actions{display:flex;flex-direction:column;gap:7px;position:relative;}
-.ag-sofia-action{display:flex;align-items:center;gap:9px;padding:9px 11px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;cursor:pointer;transition:.18s;color:#fff;font-size:12.5px;font-weight:500;text-align:left;width:100%;font-family:inherit;}
-.ag-sofia-action:hover{background:rgba(11,122,85,.15);border-color:rgba(11,122,85,.35);}
-.ag-sofia-action-ic{width:26px;height:26px;border-radius:7px;background:rgba(11,122,85,.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
-.ag-sofia-action b{display:block;font-weight:600;font-size:12.5px;}
-.ag-sofia-action small{font-size:10.5px;color:rgba(255,255,255,.55);font-weight:500;}
-.ag-sofia-arrow{margin-left:auto;color:rgba(255,255,255,.35);font-size:14px;}
 
-.ag-stat-card{background:linear-gradient(135deg,#fff 0%,var(--accent-soft) 100%);border:1px solid rgba(11,122,85,.2);border-radius:14px;padding:14px 16px;}
-.ag-stat-head{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--accent);margin-bottom:6px;}
-.ag-stat-big{font-family:'Sora',serif;font-size:26px;font-weight:800;line-height:1;letter-spacing:-.7px;color:var(--text);}
-.ag-stat-big small{font-size:13px;color:var(--text-mute);font-weight:500;margin-left:4px;}
-.ag-stat-desc{font-size:11.5px;color:var(--text-mute);margin-top:6px;line-height:1.45;}
-.ag-stat-desc b{color:var(--text);font-weight:600;}
-.ag-stat-row{display:flex;align-items:center;justify-content:space-between;margin-top:10px;gap:8px;}
-.ag-stat-pill{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:100px;white-space:nowrap;}
-.ag-stat-pill.ok{background:#D1FAE5;color:#065F46;}
-.ag-stat-pill.warn{background:#FEF3C7;color:#92400E;}
-.ag-stat-pill.crit{background:#FEE2E2;color:#991B1B;}
-.ag-stat-bar-wrap{margin-top:10px;}
-.ag-stat-bar-label{display:flex;justify-content:space-between;font-size:10.5px;color:var(--text-mute);margin-bottom:4px;font-weight:600;}
-.ag-stat-bar-track{height:6px;border-radius:100px;background:rgba(11,122,85,.15);overflow:hidden;}
-.ag-stat-bar-fill{height:100%;border-radius:100px;transition:width .4s ease;}
-.ag-stat-bar-fill.ok{background:linear-gradient(90deg,#10B981,#34D399);}
-.ag-stat-bar-fill.warn{background:linear-gradient(90deg,#F59E0B,#FBBF24);}
-.ag-stat-bar-fill.crit{background:linear-gradient(90deg,#EF4444,#F87171);}
-.ag-stat-deadline{margin-top:10px;padding-top:10px;border-top:1px solid rgba(11,122,85,.15);}
-.ag-stat-deadline-label{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--text-mute);margin-bottom:4px;}
-.ag-stat-deadline-title{font-size:12.5px;font-weight:700;color:var(--text);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.ag-stat-deadline-sub{font-size:11px;color:var(--text-mute);margin-top:2px;}
-.ag-stat-deadline-sub.urgent{color:#DC2626;font-weight:700;}
 
 .ag-up-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:0;overflow:hidden;}
 .ag-up-head{padding:14px 16px 10px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border-soft);}
@@ -281,277 +216,6 @@ const MONTHS_PT = [
   "Janeiro","Fevereiro","Março","Abril","Maio","Junho",
   "Julho","Agosto","Setembro","Outubro","Novembro","Dezembro",
 ];
-
-function AgendaSofiaSide({ onImportM4, m4Count, counts, todayKey, onImportCalendario, importandoCalendario }: {
-  onImportM4: () => void;
-  m4Count: number;
- counts: { todayCount: number; tomorrowCount: number; weekCount: number; weekDaysWithEvents: number; deadlinesCount: number; nextDeadline?: { title: string; date: string; type: string } };
-  todayKey: string;
-  onImportCalendario: () => void;
-  importandoCalendario: boolean;
-}) {
-  const ctx = useSofiaContext();
-  const mes = MONTHS_PT[new Date().getMonth()].toLowerCase();
-  const eventos = ctx.dataState.eventos_agenda_mes;
-  const horas = ctx.user.horas_economizadas_mes;
-  const turma = ctx.entity.turma_atual?.nome;
-  const pcds = ctx.entity.todos_alunos_pcd;
-  const fimBimestre = ctx.temporal.fim_de_bimestre_em_dias;
-  const periodo = ctx.temporal.periodo;
-
-  const diaSemana = ctx.temporal.dia_semana;
-  const hora = new Date().getHours();
-
-  const diffDias = (dateStr: string) => {
-    const diff = Math.round((new Date(dateStr + "T12:00:00").getTime() - new Date(todayKey + "T12:00:00").getTime()) / 86400000);
-    return diff;
-  };
-
-  const msg = (() => {
-    // ── Prazo urgente (≤3 dias) — prioridade máxima ──────────────────────
-    if (counts.nextDeadline) {
-      const dias = diffDias(counts.nextDeadline.date);
-      if (dias <= 3) {
-        return (
-          <>
-            {dias === 0
-              ? <>⚠️ <b>{counts.nextDeadline.title}</b> é <b>hoje</b>. Preparação em dia?</>
-              : dias === 1
-              ? <>⚠️ <b>{counts.nextDeadline.title}</b> é <b>amanhã</b>. Tudo certo?</>
-              : <>⚠️ <b>{counts.nextDeadline.title}</b> em <b>{dias} dias</b>. Quer revisar o que ainda falta?</>
-            }
-          </>
-        );
-      }
-    }
-
-    // ── Segunda de manhã ─────────────────────────────────────────────────
-    if (diaSemana === "seg" && periodo === "manha") {
-      if (counts.weekCount > 0) {
-        return (
-          <>
-            Semana nova! Você tem <b>{counts.weekCount} evento{counts.weekCount > 1 ? "s" : ""}</b> esta semana
-            {counts.deadlinesCount > 0 ? <> e <b>{counts.deadlinesCount} prazo{counts.deadlinesCount > 1 ? "s" : ""}</b> chegando</> : ""}.
-            {" "}Quer que eu destaque o que precisa de preparação?
-          </>
-        );
-      }
-      return (
-        <>
-          Semana nova e a agenda está livre! Boa hora para planejar os marcos do período
-          {turma ? <> para a <b>{turma}</b></> : ""}.
-        </>
-      );
-    }
-
-    // ── Sexta à tarde ────────────────────────────────────────────────────
-    if (diaSemana === "sex" && (periodo === "tarde" || periodo === "noite")) {
-      return (
-        <>
-          Semana quase fechando
-          {turma ? <> na <b>{turma}</b></> : ""}. Faltou registrar algo? Posso te lembrar no próximo mês.
-        </>
-      );
-    }
-
-    // ── Fim do dia (após 17h qualquer dia) ───────────────────────────────
-    if (hora >= 17 && counts.todayCount > 0) {
-      return (
-        <>
-          Fim do dia! Você tinha <b>{counts.todayCount} compromisso{counts.todayCount > 1 ? "s" : ""}</b> hoje. Quer registrar como foi?
-        </>
-      );
-    }
-
-    // ── Véspera de evento importante ─────────────────────────────────────
-    if (counts.tomorrowCount > 0 && counts.nextDeadline) {
-      const dias = diffDias(counts.nextDeadline.date);
-      if (dias === 1) {
-        return (
-          <>
-            Amanhã você tem <b>{counts.nextDeadline.title}</b>. Preparação em dia?
-          </>
-        );
-      }
-    }
-
-    // ── Agenda do mês vazia ──────────────────────────────────────────────
-    if (eventos === 0) {
-      if (m4Count > 0) {
-        return (
-          <>
-            Você tem <b>{m4Count}</b> atividade{m4Count > 1 ? "s" : ""} planejada{m4Count > 1 ? "s" : ""} no M4 ainda não na agenda de <b>{mes}</b>. Quer trazer agora?
-          </>
-        );
-      }
-      if (fimBimestre !== null && fimBimestre !== undefined && fimBimestre <= 30) {
-        return (
-          <>
-            Agenda de <b>{mes}</b> ainda vazia e o bimestre fecha em <b>{fimBimestre} dias</b>. Posso preencher os marcos — fechamento, conselho de classe e reuniões.
-          </>
-        );
-      }
-      if (turma) {
-        return (
-          <>
-            Agenda de <b>{mes}</b> vazia para a <b>{turma}</b>. Posso preencher os marcos do mês — fechamento de bimestre, conselho de classe e reuniões. Leva 30 segundos.
-          </>
-        );
-      }
-      return (
-        <>
-          Sua agenda de <b>{mes}</b> tá em branco. Posso preencher os marcos do mês: reunião pedagógica, fechamento do bimestre, conselho de classe e feriados.
-        </>
-      );
-    }
-
-    // ── Fim de bimestre próximo ──────────────────────────────────────────
-    if (fimBimestre !== null && fimBimestre !== undefined && fimBimestre <= 14) {
-      return (
-        <>
-          Faltam <b>{fimBimestre} dia{fimBimestre !== 1 ? "s" : ""}</b> para o fim do bimestre. Você tem <b>{eventos}</b> evento{eventos > 1 ? "s" : ""} em <b>{mes}</b> — quer revisar o que ainda precisa fechar?
-        </>
-      );
-    }
-
-    // ── Aluno PCD sem destaque recente ───────────────────────────────────
-    if (pcds.length > 0) {
-      const nomePcd = pcds[0].nome.split(" ")[0];
-      return (
-        <>
-          {periodo === "manha" ? "Bom dia" : periodo === "tarde" ? "Boa tarde" : "Boa noite"}! Você tem <b>{eventos}</b> evento{eventos > 1 ? "s" : ""} em <b>{mes}</b>. Lembrei que <b>{nomePcd}</b>{pcds.length > 1 ? ` e mais ${pcds.length - 1}` : ""} tem{pcds.length > 1 ? "têm" : ""} atendimento este mês — está no planejamento?
-        </>
-      );
-    }
-
-    // ── Semana intensa ───────────────────────────────────────────────────
-    if (counts.weekCount >= 4) {
-      return (
-        <>
-          Semana intensa — <b>{counts.weekCount} eventos</b>
-          {counts.deadlinesCount > 0 ? <> e <b>{counts.deadlinesCount} prazo{counts.deadlinesCount > 1 ? "s" : ""}</b></> : ""}. Lembra de reservar tempo para os registros dos alunos.
-        </>
-      );
-    }
-
-    // ── M4 pendente ──────────────────────────────────────────────────────
-    if (m4Count > 0) {
-      return (
-        <>
-          Você tem <b>{eventos}</b> evento{eventos > 1 ? "s" : ""} em <b>{mes}</b> e <b>{m4Count}</b> atividade{m4Count > 1 ? "s" : ""} do planejamento ainda não na agenda. Quer sincronizar?
-        </>
-      );
-    }
-
-    // ── Estado tranquilo — padrão ────────────────────────────────────────
-    return (
-      <>
-        Você tem <b>{eventos}</b> evento{eventos > 1 ? "s" : ""} em <b>{mes}</b>
-        {turma ? <>, <b>{turma}</b></> : ""}. Tudo certo por aqui!
-      </>
-    );
-  })();
-
-  return (
-    <>
-      <div className="ag-sofia-card">
-        <div className="ag-sofia-head">
-          <div className="ag-sofia-avatar">S</div>
-          <div className="ag-sofia-name">Sofia <small>Sua assistente · online</small></div>
-        </div>
-        <>
-          <div className="ag-sofia-msg">{msg}</div>
-         <div className="ag-sofia-actions">
-            <button className="ag-sofia-action" onClick={onImportM4}>
-              <span className="ag-sofia-action-ic">🗂️</span>
-              <b>Trazer atividades agendadas (M4){m4Count > 0 ? ` · ${m4Count}` : ""}</b>
-            </button>
-            <button className="ag-sofia-action" onClick={onImportCalendario} disabled={importandoCalendario}>
-              <span className="ag-sofia-action-ic">{importandoCalendario ? "⏳" : "📅"}</span>
-              <div>
-                <b>{importandoCalendario ? "Lendo calendário…" : "Importar calendário escolar (PDF)"}</b>
-                <small>Máx. 15 MB total · a Sofia lê e cria os eventos automaticamente</small>
-              </div>
-            </button>
-          </div>
-        </>
-      </div>
-     <div className="ag-stat-card">
-        <div className="ag-stat-head"><Clock size={11} style={{ display: "inline", marginRight: 4 }} />Você esta semana</div>
-        {(() => {
-          const w = counts.weekCount;
-          const d = counts.deadlinesCount;
-          const t = counts.todayCount;
-
-          // Carga da semana — Opção A (baseado em dias únicos ocupados, não total de eventos)
-          const diasOcupados = counts.weekDaysWithEvents;
-          const pct = Math.round((diasOcupados / 5) * 100);
-          const tone = pct >= 80 ? "crit" : pct >= 50 ? "warn" : "ok";
-          const cargaLabel = pct >= 80 ? "Semana intensa" : pct >= 50 ? "Semana moderada" : w === 0 ? "Semana livre" : "Semana tranquila";
-          const pillLabel = pct >= 80 ? "⚠️ intensa" : pct >= 50 ? "moderada" : w === 0 ? "livre" : "tranquila";
-
-          // Próximo prazo — Opção B
-          const nd = counts.nextDeadline;
-          const diasPrazo = nd ? Math.round((new Date(nd.date + "T12:00:00").getTime() - new Date(todayKey + "T12:00:00").getTime()) / 86400000) : null;
-          const prazoUrgente = diasPrazo !== null && diasPrazo <= 3;
-
-          return (
-            <>
-              {/* Carga da semana */}
-              <div className="ag-stat-row">
-                <div className="ag-stat-big">
-                  {w} <small>{w === 1 ? "evento" : "eventos"}</small>
-                </div>
-                <span className={`ag-stat-pill ${tone}`}>{pillLabel}</span>
-              </div>
-
-              <div className="ag-stat-bar-wrap">
-                <div className="ag-stat-bar-label">
-                  <span>{cargaLabel}</span>
-                  <span>{t > 0 ? `${t} hoje` : "nenhum hoje"}</span>
-                </div>
-                <div className="ag-stat-bar-track">
-                  <div
-                    className={`ag-stat-bar-fill ${tone}`}
-                    style={{ width: `${Math.max(w === 0 ? 0 : 8, pct)}%` }}
-                  />
-                </div>
-                {d > 0 && (
-                  <div className="ag-stat-desc" style={{ marginTop: 6 }}>
-                    <b>{d} prazo{d > 1 ? "s" : ""}</b> chegando esta semana
-                  </div>
-                )}
-              </div>
-
-              {/* Próximo prazo — Opção B */}
-              {nd && diasPrazo !== null && (
-                <div className="ag-stat-deadline">
-                  <div className="ag-stat-deadline-label">Próximo prazo</div>
-                  <div className="ag-stat-deadline-title">{nd.title}</div>
-                  <div className={`ag-stat-deadline-sub${prazoUrgente ? " urgent" : ""}`}>
-                    {diasPrazo === 0
-                      ? "⚠️ Hoje"
-                      : diasPrazo === 1
-                      ? "⚠️ Amanhã"
-                      : `em ${diasPrazo} dias`}
-                    {" · "}{new Date(nd.date + "T12:00:00").toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}
-                  </div>
-                </div>
-              )}
-
-              {/* Sem prazos e semana livre */}
-              {!nd && w === 0 && (
-                <div className="ag-stat-desc" style={{ marginTop: 8 }}>
-                  Boa janela para adiantar pareceres ou planejar o próximo bimestre.
-                </div>
-              )}
-            </>
-          );
-        })()}
-      </div>
-    </>
-  );
-}
 
 function buildMonthGrid(year: number, month: number, todayKey: string): Day[] {
   // month: 0-11. Semana começa no domingo.
@@ -718,7 +382,6 @@ export function Agenda() {
   const [openDate, setOpenDate] = useState<string | null>(null);
   const ALL_TYPES: EventType[] = ["meeting", "eval", "report", "plan", "pcd", "personal"];
   const [typeFilter, setTypeFilter] = useState<EventType[]>(ALL_TYPES);
-  const [filterOpen, setFilterOpen] = useState(false);
   const filteredEvents = useMemo(
     () => events.filter((e) => typeFilter.includes(e.type)),
     [events, typeFilter]
@@ -747,8 +410,12 @@ export function Agenda() {
     setDraft({ title: "", time: "", type: "meeting", notes: "" });
   };
   const closePanel = () => { setOpenDate(null); setEditing(null); };
+  // Dia escolhido no formulário quando se edita um evento (muda o evento de dia,
+  // inclusive no celular, onde não dá para arrastar).
+  const [moveTo, setMoveTo] = useState("");
   const startEdit = (ev: Event) => {
     setEditing(ev);
+    setMoveTo(ev.date);
     setDraft({ title: ev.title, time: ev.time || "", type: ev.type, notes: ev.notes || "" });
   };
   const cancelEdit = () => {
@@ -759,12 +426,15 @@ export function Agenda() {
     if (!openDate || !draft.title.trim()) return;
     try {
       if (editing) {
+        const novoDia = moveTo && moveTo !== editing.date ? moveTo : null;
         await update(editing.id, {
+          ...(novoDia ? { date: novoDia } : {}),
           title: draft.title.trim(),
           time: draft.time,
           type: draft.type,
           notes: draft.notes,
         });
+        if (novoDia) toast.success(`Evento passado para ${novoDia.split("-").reverse().join("/")}.`);
       } else {
         await create({
           date: openDate,
@@ -1030,7 +700,7 @@ const [modalRevisaoAberto, setModalRevisaoAberto] = useState(false);
       toast.success(
         fail > 0
           ? `${ok} atividade(s) trazida(s); ${fail} não puderam ser importadas — tente novamente.`
-          : `${ok} atividade(s) trazida(s) do calendário M4 para a agenda.`,
+          : `${ok} atividade(s) trazida(s) do planejamento para a Agenda.`,
       );
     } else {
       toast.error("Não foi possível importar as atividades. Tente novamente em instantes.");
@@ -1370,7 +1040,6 @@ const deleteCalendar = async () => {
             </div>
             <h1 className="ag-ptitle">Agenda</h1>
 
-            <h2 className="ag-block-title">O que você quer fazer?</h2>
             <div className="ag-actions">
               <button type="button" className="ag-action main" onClick={() => openDayPanel(todayKey)}>
                 <span className="ic" aria-hidden><Plus size={22} /></span>
@@ -1378,26 +1047,33 @@ const deleteCalendar = async () => {
               </button>
               <button
                 type="button"
-                className="ag-action"
+                className="ag-action mini"
                 onClick={() => calendarFileRef.current?.click()}
                 disabled={importandoCalendario}
+                title="Envie o PDF do calendário da escola e a Sofia cria os eventos."
               >
                 <span className="ic sky" aria-hidden>📅</span>
                 <span className="tx">
-                  <b>{importandoCalendario ? "Lendo calendário…" : "Importar calendário escolar"}</b>
-                  <small>Envie o PDF e a Sofia cria os eventos.</small>
-                </span>
-              </button>
-              <button type="button" className="ag-action" onClick={openM4Import}>
-                <span className="ic sun" aria-hidden>🗂️</span>
-                <span className="tx">
-                  <b>Trazer do planejamento{m4Pending > 0 ? ` · ${m4Pending}` : ""}</b>
-                  <small>Aulas da semana e atividades agendadas no Planejar.</small>
+                  <b>{importandoCalendario ? "Lendo calendário…" : "Importar calendário"}</b>
+                  <small>PDF da escola</small>
                 </span>
               </button>
               <button
                 type="button"
-                className="ag-action"
+                className="ag-action mini"
+                onClick={openM4Import}
+                title="Aulas da semana e atividades agendadas no Planejar."
+              >
+                <span className="ic sun" aria-hidden>🗂️</span>
+                <span className="tx">
+                  <b>Trazer do planejamento{m4Pending > 0 ? ` · ${m4Pending}` : ""}</b>
+                  <small>Aulas e atividades</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="ag-action mini"
+                title="Leva os próximos compromissos para o calendário do celular, com aviso."
                 onClick={() => {
                   const hoje = localDateKey(new Date());
                   const proximos = events.filter((e) => e.date >= hoje);
@@ -1411,82 +1087,18 @@ const deleteCalendar = async () => {
                 }}
               >
                 <span className="ic sky" aria-hidden>🔔</span>
-                <span className="tx"><b>Lembretes no celular</b><small>Leva os próximos compromissos para o calendário do celular, com aviso.</small></span>
+                <span className="tx"><b>Lembretes no celular</b><small>Com aviso</small></span>
               </button>
-              <button type="button" className="ag-action" onClick={openPrintDialog}>
+              <button
+                type="button"
+                className="ag-action mini"
+                onClick={openPrintDialog}
+                title="Lista de compromissos e atividades, do período que você escolher."
+              >
                 <span className="ic coral" aria-hidden><Printer size={22} /></span>
-                <span className="tx"><b>Imprimir</b><small>Lista de compromissos e atividades.</small></span>
+                <span className="tx"><b>Imprimir</b><small>Lista de compromissos</small></span>
               </button>
-                <div style={{ position: "relative" }}>
-                  <button
-                    type="button"
-                    className="ag-action"
-                    onClick={() => setFilterOpen((v) => !v)}
-                    aria-expanded={filterOpen}
-                  >
-                    <span className="ic lilac" aria-hidden><Filter size={22} /></span>
-                    <span className="tx"><b>Filtrar eventos</b><small>Mostre só reuniões, provas, entregas…</small></span>
-                    {typeFilter.length < ALL_TYPES.length && (
-                      <span style={{
-                        marginLeft: 6, background: "var(--primary, #2563eb)", color: "#fff",
-                        borderRadius: 999, padding: "0 6px", fontSize: 11, lineHeight: "16px",
-                      }}>{typeFilter.length}</span>
-                    )}
-                  </button>
-                  {filterOpen && (
-                    <>
-                      <div
-                        onClick={() => setFilterOpen(false)}
-                        style={{ position: "fixed", inset: 0, zIndex: 70 }}
-                      />
-                      <div style={{
-                        position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 71,
-                        background: "#fff", border: "1px solid rgba(20,22,31,.12)",
-                        borderRadius: 10, boxShadow: "0 10px 28px rgba(20,22,31,.14)",
-                        padding: 10, minWidth: 200,
-                      }}>
-                        <div style={{
-                          display: "flex", justifyContent: "space-between", alignItems: "center",
-                          marginBottom: 8, fontSize: 12, color: "#5b6478", fontWeight: 600,
-                        }}>
-                          <span>Tipos de evento</span>
-                          <button
-                            className="ag-btn"
-                            style={{ padding: "2px 8px", fontSize: 11 }}
-                            onClick={() => setTypeFilter(
-                              typeFilter.length === ALL_TYPES.length ? [] : ALL_TYPES
-                            )}
-                          >
-                            {typeFilter.length === ALL_TYPES.length ? "Limpar" : "Todos"}
-                          </button>
-                        </div>
-                        {ALL_TYPES.map((t) => (
-                          <label
-                            key={t}
-                            style={{
-                              display: "flex", alignItems: "center", gap: 8,
-                              padding: "6px 4px", cursor: "pointer", fontSize: 13,
-                            }}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={typeFilter.includes(t)}
-                              onChange={() => toggleType(t)}
-                            />
-                            <span style={{
-                              width: 10, height: 10, borderRadius: 3,
-                              background: TYPE_COLOR[t], display: "inline-block",
-                            }} />
-                            {TYPE_LABEL[t]}
-                          </label>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
             </div>
-
-            <h2 className="ag-block-title">Situação da agenda</h2>
           </div>
 
           <div className="ag-content">
@@ -1510,49 +1122,65 @@ const deleteCalendar = async () => {
                   </button>
                 </div>
               ) : (
-              <div className="ag-radar">
-                <div className="ag-radar-card" onClick={() => openDayPanel(todayKey)}>
-                  <span className="ag-radar-label">Hoje</span>
-                  <div className="ag-radar-count">{counts.todayCount}</div>
-                  <div className="ag-radar-desc">
-                    {counts.todayCount === 0
-                      ? "Nenhum evento cadastrado para hoje."
-                      : `${counts.todayCount} ${counts.todayCount === 1 ? "evento" : "eventos"} hoje.`}
-                  </div>
-                </div>
-                <div className="ag-radar-card" onClick={() => openDayPanel(tomorrowKey)}>
-                  <span className="ag-radar-label">Amanhã</span>
-                  <div className="ag-radar-count">{counts.tomorrowCount}</div>
-                  <div className="ag-radar-desc">
-                    {counts.tomorrowCount === 0
-                      ? "Sem compromissos previstos."
-                      : `${counts.tomorrowCount} ${counts.tomorrowCount === 1 ? "evento" : "eventos"} amanhã.`}
-                  </div>
-                </div>
-                <div className="ag-radar-card" onClick={() => setView("semana")}>
-                  <span className="ag-radar-label">Esta semana</span>
-                  <div className="ag-radar-count">{counts.weekCount} <small>eventos</small></div>
-                  <div className="ag-radar-desc">
-                    {counts.weekCount === 0 ? "Cadastre eventos para visualizar aqui." : "Domingo a sábado."}
-                  </div>
-                </div>
-                <div className="ag-radar-card" onClick={() => counts.nextDeadline && openDayPanel(counts.nextDeadline.date)}>
-                  <span className="ag-radar-label">Próximos prazos</span>
-                  <div className="ag-radar-count">{counts.deadlinesCount}</div>
-                  <div className="ag-radar-desc">
+              <div className="ag-sit" aria-label="Situação da agenda">
+                <button type="button" className="ag-sit-card" onClick={() => openDayPanel(todayKey)}>
+                  <span className="ag-sit-label">Hoje</span>
+                  <span className="ag-sit-count">{counts.todayCount}</span>
+                </button>
+                <button type="button" className="ag-sit-card" onClick={() => openDayPanel(tomorrowKey)}>
+                  <span className="ag-sit-label">Amanhã</span>
+                  <span className="ag-sit-count">{counts.tomorrowCount}</span>
+                </button>
+                <button
+                  type="button"
+                  className="ag-sit-card"
+                  onClick={() => { setCursor(new Date(today.getFullYear(), today.getMonth(), today.getDate())); setView("semana"); }}
+                  title="Domingo a sábado. Abre a visão da semana."
+                >
+                  <span className="ag-sit-label">Semana</span>
+                  <span className="ag-sit-count">{counts.weekCount}</span>
+                </button>
+                <button
+                  type="button"
+                  className="ag-sit-card prazo"
+                  onClick={() => counts.nextDeadline && openDayPanel(counts.nextDeadline.date)}
+                >
+                  <span className="ag-sit-label">Prazos</span>
+                  <span className="ag-sit-count">{counts.deadlinesCount}</span>
+                  <span className="ag-sit-desc">
                     {counts.nextDeadline
-                      ? <><b>{counts.nextDeadline.title}</b><br />{formatShortBR(counts.nextDeadline.date)}</>
+                      ? <>Próximo: <b>{counts.nextDeadline.title}</b> · {formatShortBR(counts.nextDeadline.date)}</>
                       : "Nenhum prazo próximo."}
-                  </div>
-                </div>
+                  </span>
+                </button>
               </div>
-
               )}
-              {/* Arrastar só funciona bem com mouse: no celular a dica não aparece. */}
-              {events.length > 0 && !isMobile && (
-                <div className="ag-drag-hint" role="note">
-                  <span className="ag-drag-hint-ic">↔</span>
-                  Evento mudou? Arraste!
+              {events.length > 0 && (
+                <div className="ag-filtro" role="group" aria-label="Mostrar no calendário">
+                  <span className="ag-filtro-tit">Mostrar:</span>
+                  {ALL_TYPES.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      className="ag-filtro-chip"
+                      aria-pressed={typeFilter.includes(t)}
+                      onClick={() => toggleType(t)}
+                    >
+                      <span className="dot" style={{ background: TYPE_COLOR[t] }} />
+                      {TYPE_LABEL[t]}
+                    </button>
+                  ))}
+                  <span className="ag-filtro-chip fixo" title="Feriados nacionais aparecem sempre.">
+                    <span className="dot" style={{ background: "var(--holiday)" }} />
+                    Feriado
+                  </span>
+                  {typeFilter.length < ALL_TYPES.length && (
+                    <button type="button" className="ag-filtro-todos" onClick={() => setTypeFilter(ALL_TYPES)}>
+                      Mostrar todos
+                    </button>
+                  )}
+                  {/* Arrastar só funciona bem com mouse: no celular a dica não aparece. */}
+                  {!isMobile && <span className="ag-filtro-dica">↔ Arraste um evento para mudar o dia</span>}
                 </div>
               )}
               <div className="ag-cal-card">
@@ -1616,15 +1244,6 @@ const deleteCalendar = async () => {
                     <button className={"ag-cal-view" + (view === "semana" ? " active" : "")} onClick={() => setView("semana")}>Semana</button>
                     <button className={"ag-cal-view" + (view === "mes" ? " active" : "")} onClick={() => setView("mes")}>Mês</button>
                     <button className={"ag-cal-view" + (view === "ano" ? " active" : "")} onClick={() => setView("ano")}>Ano</button>
-                  </div>
-                  <div className="ag-cal-legend">
-                    <span className="ag-legend-item"><span className="ag-legend-dot" style={{ background: "var(--meeting)" }} />Reunião</span>
-                    <span className="ag-legend-item"><span className="ag-legend-dot" style={{ background: "var(--eval)" }} />Avaliação</span>
-                    <span className="ag-legend-item"><span className="ag-legend-dot" style={{ background: "var(--report)" }} />Entrega</span>
-                    <span className="ag-legend-item"><span className="ag-legend-dot" style={{ background: "var(--plan)" }} />Planejamento</span>
-                    <span className="ag-legend-item"><span className="ag-legend-dot" style={{ background: "var(--pcd)" }} />Inclusão</span>
-                    <span className="ag-legend-item"><span className="ag-legend-dot" style={{ background: "var(--personal)" }} />Pessoal</span>
-                    <span className="ag-legend-item"><span className="ag-legend-dot" style={{ background: "var(--holiday)" }} />Feriado</span>
                   </div>
                 </div>
 
@@ -1938,18 +1557,17 @@ const deleteCalendar = async () => {
                   </label>
                   <div className="ag-form-row">
                     <label>
-                      Tipo
-                      <select
-                        value={draft.type}
-                        onChange={(e) => setDraft({ ...draft, type: e.target.value as EventType })}
-                      >
-                        <option value="meeting">Reunião</option>
-                        <option value="eval">Avaliação</option>
-                        <option value="report">Entrega</option>
-                        <option value="plan">Planejamento</option>
-                        <option value="pcd">Inclusão</option>
-                        <option value="personal">Pessoal</option>
-                      </select>
+                      Dia
+                      <input
+                        type="date"
+                        value={editing ? moveTo : openDate}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (!v) return;
+                          if (editing) setMoveTo(v);
+                          else setOpenDate(v);
+                        }}
+                      />
                     </label>
                     <label>
                       Horário
@@ -1959,6 +1577,23 @@ const deleteCalendar = async () => {
                         onChange={(e) => setDraft({ ...draft, time: e.target.value })}
                       />
                     </label>
+                  </div>
+                  <div className="ag-tipo" role="group" aria-label="Tipo">
+                    <span className="ag-tipo-tit">Tipo</span>
+                    <div className="ag-tipo-lista">
+                      {ALL_TYPES.map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          className="ag-tipo-btn"
+                          aria-pressed={draft.type === t}
+                          onClick={() => setDraft({ ...draft, type: t })}
+                        >
+                          <span className="dot" style={{ background: TYPE_COLOR[t] }} />
+                          {TYPE_LABEL[t]}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   <label>
                     Observações
@@ -2047,10 +1682,10 @@ const deleteCalendar = async () => {
             <div className="ag-panel" onClick={(e) => e.stopPropagation()}>
               <div className="ag-panel-head">
                 <div style={{ minWidth: 0 }}>
-                  <div className="ag-panel-title">Atividades agendadas (M4)</div>
+                  <div className="ag-panel-title">Trazer do planejamento</div>
                   <div className="ag-panel-sub">
                     {m4Items.length === 0
-                      ? "Nada novo para importar — todas as atividades já estão na agenda."
+                      ? "Nada novo para trazer: tudo do planejamento já está na Agenda."
                       : `Selecione o que a Sofia deve trazer para a agenda (${m4Items.filter((i) => i.selected).length}/${m4Items.length}).`}
                   </div>
                 </div>
@@ -2059,8 +1694,8 @@ const deleteCalendar = async () => {
               <div className="ag-panel-body">
                 {m4Items.length === 0 ? (
                   <div className="ag-empty">
-                    Use o módulo de Atividades (M1/M2) para agendar planos no calendário M4.
-                    Quando agendar, eles aparecerão aqui para importar para a Agenda Escolar.
+                    Monte as aulas da semana ou agende atividades no Planejar.
+                    Elas aparecem aqui para você trazer para a Agenda.
                   </div>
                 ) : (
                   <>
@@ -2211,10 +1846,12 @@ const deleteCalendar = async () => {
                 <div key={i} className="flex items-center justify-between p-2 border rounded-lg text-sm">
                   <div>
                     <p className="font-medium">{ev.titulo}</p>
-                    <p className="text-muted-foreground">{ev.data}{ev.hora ? ` · ${ev.hora}` : ""}</p>
+                    <p className="text-muted-foreground">{ev.data.split("-").reverse().join("/")}{ev.hora ? ` · ${ev.hora}` : ""}</p>
                   </div>
                   <button
                     onClick={() => setEventosPendentes((prev) => prev.filter((_, idx) => idx !== i))}
+                    aria-label={`Não importar ${ev.titulo}`}
+                    title="Não importar este"
                     className="text-destructive hover:opacity-70 ml-2 text-lg leading-none"
                   >✕</button>
                 </div>
