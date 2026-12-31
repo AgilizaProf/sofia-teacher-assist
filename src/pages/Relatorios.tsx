@@ -1775,7 +1775,7 @@ ${parecerHtml}
             : `Avaliação BNCC · ${nome}`;
         return (
           <div className="rel-modal-bg" role="dialog" aria-modal="true" onClick={() => setBnccOpen(null)}>
-            <div className="rel-modal" style={{ maxWidth: 760, width: "100%", maxHeight: "90vh", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
+            <div className="rel-modal rel-bncc-modal" style={{ maxWidth: 760, width: "100%", maxHeight: "90vh", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
               <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "18px 20px", borderBottom: "1px solid var(--line-soft)" }}>
                 <div style={{ flex: 1 }}>
                   <h3 style={{ margin: 0, fontSize: 18 }}>{tituloModal}</h3>
@@ -2359,9 +2359,10 @@ ${parecerHtml}
                   <button
                     onClick={() => { setAlunoModal(null); abrirEditarAluno(a.id); }}
                     title="Editar dados do aluno"
+                    aria-label="Editar dados do aluno"
                     style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "transparent", border: "1px solid var(--line-soft)", borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", color: "var(--primary-dark)" }}
                   >
-                    <Edit3 size={13} /> Editar dados
+                    <Edit3 size={13} /> <span className="rel-so-largo">Editar dados</span>
                   </button>
                   <button onClick={() => setAlunoModal(null)} aria-label="Fechar" style={{ background: "transparent", border: 0, cursor: "pointer", color: "var(--text-soft)" }}><X size={18} /></button>
                 </div>
@@ -2372,7 +2373,7 @@ ${parecerHtml}
                   const { pctPreenchido, resumo } = computeProgress(a.id, a.turma, a.pcd);
                   return (
                     <div style={{ marginTop: 14 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700, color: "var(--text)" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "2px 10px", fontSize: 12, fontWeight: 700, color: "var(--text)" }}>
                         <span>{isEiAluno(a.turma, a.id) ? "Avaliação dos campos de experiência" : "Avaliação BNCC"}</span>
                         <span>{pctPreenchido}% avaliado · {resumo}</span>
                       </div>

@@ -21,6 +21,7 @@ const ACOES = [
 for (const [nome, tela] of [
   ["computador", { width: 1280, height: 800 }],
   ["celular", { width: 390, height: 800 }],
+  ["celular estreito", { width: 360, height: 780 }],
 ] as const) {
   test(`pareceres no ${nome}: todas as ações, abas com a contagem e lista logo no começo`, async ({
     browser,
@@ -48,6 +49,15 @@ for (const [nome, tela] of [
 
     const { conteudo, janela } = await larguras(page);
     expect(conteudo).toBeLessThanOrEqual(janela);
+    // Nenhuma aba fica cortada para o lado: as cinco cabem na tela.
+    for (const abaDaLista of await page.getByRole("tab").all()) {
+      const c = await abaDaLista.boundingBox();
+      expect(c!.x).toBeGreaterThanOrEqual(0);
+      expect(c!.x + c!.width).toBeLessThanOrEqual(tela.width);
+    }
+    // O selo PCD fica numa linha só, sem quebrar letra por letra.
+    const selo = await page.locator(".rel-badge.pcd").first().boundingBox();
+    expect(selo!.height).toBeLessThan(30);
 
     // O período continua podendo ser mudado: geral (ação) e por aluno (janela do aluno).
     await primeiro.click();
@@ -74,6 +84,11 @@ for (const [nome, tela] of [
     // A lista de itens ocupa a maior parte da janela (antes sobrava uma faixa pequena no celular).
     const lista = await page.locator(".rel-bncc-lista").boundingBox();
     expect(lista!.height).toBeGreaterThan(tela.height * 0.4);
+    // Cada opção cabe no seu botão, sem quebrar a palavra no meio.
+    const estouro = await item.locator(".rel-bncc-btns button").evaluateAll((bs) =>
+      bs.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.clientHeight > 60).length,
+    );
+    expect(estouro).toBe(0);
     await context.close();
   });
 }
