@@ -102,3 +102,60 @@ html.pn #aprof-cab ~ main#painel > h2.pn-bloco:first-child{margin-top:0;}
 @media (max-width:860px){
   html.pn #aprof-cab ~ .topo:has(.abas[hidden]) .wrap{padding-top:16px;}
 }
+
+/* ===== Página de Questões mais fácil (mesmas funções, menos coisa na tela) ===== */
+
+/* Início: ferramentas em lista compacta, uma linha por ferramenta, em dois grupos */
+html.pn .inicio-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-bottom:22px;}
+html.pn .card-ini.ini-item{display:flex;flex-direction:row;align-items:center;gap:14px;min-height:0;padding:14px 16px;text-align:left;
+  background:var(--superficie);color:var(--texto);border:1.5px solid var(--linha);border-radius:16px;box-shadow:none;}
+html.pn .card-ini.ini-item:hover{transform:none;border-color:var(--texto);box-shadow:none;}
+html.pn .card-ini.ini-item:active{transform:translate(1px,1px);box-shadow:none;}
+html.pn .card-ini.ini-item:first-child{background:var(--superficie);color:var(--texto);}
+html.pn .ini-ico{flex:none;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--texto);font-size:1.3rem;}
+html.pn .ini-item .corpo{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+html.pn .ini-item b{font-size:1rem;display:flex;align-items:center;gap:6px;}
+html.pn .ini-item .cont{position:static;font-style:normal;font-size:.7rem;font-weight:700;background:var(--texto);color:#fff;border-radius:999px;padding:1px 7px;}
+html.pn .ini-desc{font-size:.84rem;line-height:1.35;color:var(--texto-2);}
+html.pn .ini-seta{flex:none;color:var(--texto-2);}
+
+/* Novidade: uma faixa mais leve */
+html.pn .ini-novidade{margin-top:0;padding:12px 16px;border-radius:14px;}
+html.pn .ini-novidade p{font-size:.84rem;margin-top:2px;}
+
+/* Situação do banco: números menores, no fim */
+html.pn .ini-resumo div{padding:8px 12px;}
+html.pn .ini-resumo b{font-size:1.15rem;}
+html.pn .ini-resumo span{font-size:.72rem;}
+
+/* Seções: o nome já está no título, a linha "← Início" fica só com o botão; título e ícone menores */
+html.pn .abas .onde{display:none;}
+html.pn .cab-pag{gap:12px;margin-bottom:14px;}
+html.pn .cab-pag h1{font-size:1.45rem;margin:0;}
+html.pn .cab-pag .icone-pag{width:2.8rem;height:2.8rem;border-radius:12px;font-size:1.3rem;box-shadow:2px 2px 0 var(--texto);}
+html.pn .cab-mais{margin-top:2px;}
+html.pn .cab-mais summary{cursor:pointer;font-size:.84rem;font-weight:700;color:var(--laranja);width:max-content;}
+html.pn .cab-mais .sub{margin-top:4px;}
+
+/* Banco: Ano e Buscar à vista; dificuldade, tipo e ordem em "Mais filtros" */
+html.pn .filtros-base{grid-template-columns:minmax(150px,220px) 1fr;}
+html.pn .filtros-base .f-disc-campo{display:none;}
+html.pn .mais-filtros{margin:-4px 0 4px;}
+html.pn .mais-filtros summary{cursor:pointer;font-size:.88rem;font-weight:700;width:max-content;padding:4px 0;}
+html.pn .mais-filtros summary .cont{font-style:normal;font-size:.7rem;background:var(--texto);color:#fff;border-radius:999px;padding:1px 7px;margin-left:4px;}
+
+@media (max-width:640px){
+  html.pn .inicio-lista{grid-template-columns:minmax(0,1fr);gap:8px;}
+  html.pn .card-ini.ini-item{flex-direction:row;align-items:center;padding:12px 14px;gap:12px;}
+  html.pn .ini-ico{width:40px;height:40px;}
+  html.pn .ini-resumo{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+  html.pn .ini-resumo b{font-size:1rem;}
+  html.pn .cab-pag{align-items:center;}
+  html.pn .cab-pag h1{font-size:1.3rem;}
+  html.pn .cab-pag .icone-pag{width:2.4rem;height:2.4rem;}
+  /* no celular os componentes viram uma caixa de escolha (sem rolar para o lado) */
+  html.pn .pilulas-disc{display:none;}
+  html.pn .filtros-base .f-disc-campo{display:flex;}
+  html.pn .filtros-base{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+  html.pn .filtros-base .f-busca-campo{grid-column:1 / -1;}
+}

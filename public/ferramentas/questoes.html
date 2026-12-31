@@ -1156,7 +1156,10 @@ function montarAbas(){
 }
 function irPara(k){S.aba=k;salvar();montarAbas();RENDER[k]();window.scrollTo({top:0});}
 const ICO={banco:'<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>',redacao:'<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',gerador:'<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',leitor:'<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><path d="M17 7v4M13 17h4M13 13h1"/></svg>',resultados:'<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17v-9"/></svg>',alunos:'<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',minhas:'<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></svg>',sofia:'<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',relatos:'<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>'};
-function cabecalho(icone,titulo,sub,roxo){return `<div class="cab-pag"><div class="icone-pag${roxo?" roxo":""}" aria-hidden="true">${icone}</div><div><h1>${titulo}</h1>${sub?`<p class="sub">${sub}</p>`:""}</div></div>`;}
+// Cabeçalho de cada seção: só a primeira frase da explicação fica à vista; o resto abre em "Como funciona".
+function cabecalho(icone,titulo,sub,roxo){
+  const i=sub?sub.search(/[.!?]\s/):-1,curta=i<0?sub:sub.slice(0,i+1),resto=i<0?"":sub.slice(i+2).trim();
+  return `<div class="cab-pag"><div class="icone-pag${roxo?" roxo":""}" aria-hidden="true">${icone}</div><div><h1>${titulo}</h1>${sub?`<p class="sub">${curta}</p>`:""}${resto?`<details class="cab-mais"><summary>Como funciona</summary><p class="sub">${resto}</p></details>`:""}</div></div>`;}
 function aplicarZoom(){const de=document.documentElement;de.style.setProperty("--zoom",de.classList.contains("embed")?1:(S.zoom||1));}
 $("#marca-ini").onclick=()=>irPara("inicio");
 $("#z-menos").onclick=()=>{S.zoom=Math.max(.85,Math.round(((S.zoom||1)-.1)*100)/100);aplicarZoom();salvar();};
@@ -1165,19 +1168,22 @@ $("#z-mais").onclick=()=>{S.zoom=Math.min(1.5,Math.round(((S.zoom||1)+.1)*100)/1
 /* ============ INÍCIO ============ */
 function renderInicio(){
   const nFig=todas().filter(q=>q.fig||q.img).length,nSaeb=todas().filter(q=>q.saeb).length;
-  const cards=[["banco",ICO.banco,"Banco de questões",`${todas().length.toLocaleString("pt-BR")} questões do 1º ao 9º ano, com texto-base, descritores SAEB e BNCC`,"#C9DBFF,#8DB2FF"],
-    ["redacao",ICO.redacao,"Produção textual",`${REDACOES.length} propostas de redação com folha pautada e critérios de correção`,"#FFE0EC,#FF9EC1"],
-    ["gerador",ICO.gerador,"Gerador de simulados","Provas tipo A, B, C e D com QR code, ou só o cartão-resposta da sua prova","#FFD3C0,#FF9A70"],
-    ["leitor",ICO.leitor,"Leitor QR","Fotografe o cartão e veja os acertos de cada prova","#BDEFD8,#5FD3A0"],
-    ["resultados",ICO.resultados,"Resultados e reforço","Notas da turma, desempenho por habilidade e o reforço para quem precisa","#C6EEF5,#6CCFE0"],
-    ["alunos",ICO.alunos,"Alunos e turmas","Cadastre os nomes que saem nas provas","#F9D0DD,#F28AA8"],
-    ["minhas",ICO.minhas,"Minhas questões","Questões suas e da Sofia, com imagem própria","#DDE3EE,#AEB9CF"]];
+  // Início mais fácil: as ferramentas em duas listas curtas (montar a prova; corrigir e acompanhar),
+  // uma linha por ferramenta. Os mesmos destinos de antes (data-ir), nada saiu.
+  const grupos=[["Montar a prova",[["banco",ICO.banco,"Banco de questões",`${todas().length.toLocaleString("pt-BR")} questões do 1º ao 9º ano, BNCC e SAEB`,"#DCE9FF"],
+    ["gerador",ICO.gerador,"Gerador de simulados","Provas A, B, C e D com QR code, ou só o cartão-resposta","#FFE3D6"],
+    ["redacao",ICO.redacao,"Produção textual",`${REDACOES.length} propostas com folha pautada e critérios`,"#FFE0EC"],
+    ["minhas",ICO.minhas,"Minhas questões","Questões suas e da Sofia, com imagem própria","#E6EAF2"]]],
+   ["Corrigir e acompanhar",[["leitor",ICO.leitor,"Leitor QR","Fotografe o cartão e veja os acertos","#CDEFE2"],
+    ["resultados",ICO.resultados,"Resultados e reforço","Notas da turma e o reforço de quem precisa","#D3F1F6"],
+    ["alunos",ICO.alunos,"Alunos e turmas","Os nomes que saem nas provas","#F9D9E3"]]]];
   const cont={minhas:S.minhas.length,resultados:S.resultados.length,relatos:relatosAbertos().length};
-  $("#painel").innerHTML=`<h2 class="pn-bloco">O que você quer fazer?</h2>
-   <div class="inicio-cards">${cards.map(([k,ic,t,d,g])=>`<button class="card-ini" data-ir="${k}"><div class="faixa-c" style="background:linear-gradient(135deg,${g})"><span>${ic}</span>${cont[k]?`<em class="cont">${cont[k]}</em>`:""}</div><div class="corpo"><b>${t}</b><p>${d}</p></div></button>`).join("")}</div>
-   <div class="novidade"><div><b>Novo: banco ampliado para ${(todas().length-S.minhas.length).toLocaleString("pt-BR")} questões</b><p>${(BANCO.length-N_ORIG).toLocaleString("pt-BR")} questões novas de Língua Portuguesa, Matemática, Geometria, Ciências, História e Geografia, todas com texto-base ou situação-problema.${BANCO.length>N_R1?` As ${(BANCO.length-N_R1).toLocaleString("pt-BR")} mais recentes reforçam os simulados SAEB do 2º, 5º e 9º ano.`:""}</p></div><div class="linha-acoes"><button class="btn peq prim" id="ver-novas">Ver as novas</button>${BANCO.length>N_R1?`<button class="btn peq" id="ver-novas2">Novas para SAEB</button>`:""}</div></div>
+  const seta='<svg class="ini-seta" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+  $("#painel").innerHTML=grupos.map(([g,itens])=>`<h2 class="pn-bloco">${g}</h2>
+   <div class="inicio-lista">${itens.map(([k,ic,t,d,cor])=>`<button class="card-ini ini-item" data-ir="${k}"><span class="ini-ico" style="background:${cor}">${ic}</span><span class="corpo"><b>${t}${cont[k]?` <em class="cont">${cont[k]}</em>`:""}</b><span class="ini-desc">${d}</span></span>${seta}</button>`).join("")}</div>`).join("")+`
+   <div class="novidade ini-novidade"><div><b>Novo: banco ampliado para ${(todas().length-S.minhas.length).toLocaleString("pt-BR")} questões</b><p>${(BANCO.length-N_ORIG).toLocaleString("pt-BR")} questões novas, todas com texto-base ou situação-problema.${BANCO.length>N_R1?` As ${(BANCO.length-N_R1).toLocaleString("pt-BR")} mais recentes reforçam os simulados SAEB do 2º, 5º e 9º ano.`:""}</p></div><div class="linha-acoes"><button class="btn peq prim" id="ver-novas">Ver as novas</button>${BANCO.length>N_R1?`<button class="btn peq" id="ver-novas2">Novas para SAEB</button>`:""}</div></div>
    <div class="pn-bloco-linha"><h2 class="pn-bloco">Situação do banco</h2>${RPODE?`<button class="btn peq relatar" data-ir="relatos">⚠️ Relatos de erro${cont.relatos?` (${cont.relatos})`:""}</button>`:""}</div>
-   <div class="resumo-num"><div><b>${todas().length.toLocaleString("pt-BR")}</b><span>questões disponíveis</span></div><div><b>${nSaeb.toLocaleString("pt-BR")}</b><span>itens SAEB com descritor</span></div><div><b>${nFig.toLocaleString("pt-BR")}</b><span>questões com figura</span></div><div><b>${nAval(1)}</b><span>marcadas com 👍 Gostei</span></div><div><b>${S.simulados.length}</b><span>simulados gerados</span></div><div><b>${S.resultados.length}</b><span>provas corrigidas</span></div></div>`;
+   <div class="resumo-num ini-resumo"><div><b>${todas().length.toLocaleString("pt-BR")}</b><span>questões disponíveis</span></div><div><b>${nSaeb.toLocaleString("pt-BR")}</b><span>itens SAEB com descritor</span></div><div><b>${nFig.toLocaleString("pt-BR")}</b><span>questões com figura</span></div><div><b>${nAval(1)}</b><span>marcadas com 👍 Gostei</span></div><div><b>${S.simulados.length}</b><span>simulados gerados</span></div><div><b>${S.resultados.length}</b><span>provas corrigidas</span></div></div>`;
   $("#painel").querySelectorAll("[data-ir]").forEach(b=>b.onclick=()=>irPara(b.dataset.ir));
   $("#ver-novas").onclick=()=>{F=Object.assign(F,{tipo:"novas",pag:0});irPara("banco");};
   if($("#ver-novas2"))$("#ver-novas2").onclick=()=>{F=Object.assign(F,{tipo:"novas2",pag:0});irPara("banco");};
@@ -1216,14 +1222,18 @@ function renderBanco(){
   const pag=lista.slice(F.pag*POR,F.pag*POR+POR);
   const cont={};todas().forEach(q=>cont[q.disc]=(cont[q.disc]||0)+1);
   $("#painel").innerHTML=cabecalho(ICO.banco,"Banco de questões",`${todas().length.toLocaleString("pt-BR")} questões alinhadas à BNCC e ao SAEB, do 1º ao 9º ano, em ${Object.keys(DISC).length} componentes. Marque 👍 Gostei ou 👎 Não gostei: as questões parecidas com as que você gosta passam a aparecer mais, aqui e no sorteio dos simulados.`)+`
-   <div class="pilulas" style="margin-bottom:12px"><button class="pilula" data-disc="" aria-pressed="${!F.disc}">Todas <small>${todas().length}</small></button>${Object.entries(DISC).map(([k,v])=>`<button class="pilula" data-disc="${k}" aria-pressed="${F.disc===k}">${v} <small>${cont[k]||0}</small></button>`).join("")}</div>
-   <div class="grade-filtros" style="margin-bottom:12px">
+   <div class="pilulas pilulas-disc" style="margin-bottom:12px"><button class="pilula" data-disc="" aria-pressed="${!F.disc}">Todas <small>${todas().length}</small></button>${Object.entries(DISC).map(([k,v])=>`<button class="pilula" data-disc="${k}" aria-pressed="${F.disc===k}">${v} <small>${cont[k]||0}</small></button>`).join("")}</div>
+   <div class="grade-filtros filtros-base" style="margin-bottom:12px">
+    <label class="campo f-disc-campo">Componente<select id="f-disc">${opcoes(Object.fromEntries(Object.entries(DISC).map(([k,v])=>[k,`${v} (${cont[k]||0})`])),F.disc,`Todos (${todas().length})`)}</select></label>
     <label class="campo">Ano<select id="f-ano">${opcoes(ANOS,F.ano,"Todos os anos")}</select></label>
+    <label class="campo f-busca-campo">Buscar<input id="f-busca" type="search" value="${esc(F.busca)}" placeholder="Tema, habilidade (EF05MA08), descritor (D3)…"></label>
+   </div>
+   <details class="mais-filtros" id="f-mais"${F.mais||F.nivel||F.tipo||F.ordem!=="rec"?" open":""}><summary>Mais filtros${[F.nivel,F.tipo,F.ordem!=="rec"].filter(Boolean).length?` <em class="cont">${[F.nivel,F.tipo,F.ordem!=="rec"].filter(Boolean).length}</em>`:""}</summary>
+   <div class="grade-filtros" style="margin:10px 0 12px">
     <label class="campo">Dificuldade<select id="f-nivel">${opcoes(NIVEL,F.nivel,"Todas")}</select></label>
     <label class="campo">Tipo<select id="f-tipo">${opcoes({saeb:"Itens SAEB (com descritor)",novas:"Novas da ampliação",novas2:"Novas para simulados SAEB (2ª ampliação)",fig:"Com figura",bncc:"Questões BNCC",semfig:"Sem figura",sofia:"Criadas pela Sofia",minhas:"Minhas questões e da Sofia",fav:"Favoritas ★",gostei:"Gostei 👍",naogostei:"Não gostei 👎"},F.tipo,"Todos")}</select></label>
     <label class="campo">Ordem<select id="f-ordem">${opcoes({rec:"Recomendadas para você",banco:"Ordem do banco",novas:"Mais recentes primeiro"},F.ordem)}</select></label>
-    <label class="campo" style="grid-column:span 2">Buscar<input id="f-busca" type="search" value="${esc(F.busca)}" placeholder="Tema, habilidade (EF05MA08), descritor (D3)…"></label>
-   </div>
+   </div></details>
    <div class="linha-acoes" style="margin-bottom:12px;justify-content:space-between">
     <span><b>${lista.length}</b> questões encontradas${nAval(1)+nAval(-1)?` · <span class="fonte">${nAval(1)} 👍 · ${nAval(-1)} 👎</span>`:""}</span>
     <span class="linha-acoes"><label class="opc"><input type="checkbox" id="f-gab"${F.gab?" checked":""}> Mostrar gabarito</label>
@@ -1234,8 +1244,9 @@ function renderBanco(){
    ${barraSel()}`;
   const upd=(k,v)=>{F[k]=v;F.pag=0;renderBanco();};
   $("#painel").querySelectorAll("[data-disc]").forEach(b=>b.onclick=()=>upd("disc",b.dataset.disc));
-  $("#f-ano").onchange=e=>upd("ano",e.target.value);$("#f-nivel").onchange=e=>upd("nivel",e.target.value);$("#f-tipo").onchange=e=>upd("tipo",e.target.value);$("#f-ordem").onchange=e=>upd("ordem",e.target.value);
+  $("#f-disc").onchange=e=>upd("disc",e.target.value);  $("#f-ano").onchange=e=>upd("ano",e.target.value);$("#f-nivel").onchange=e=>upd("nivel",e.target.value);$("#f-tipo").onchange=e=>upd("tipo",e.target.value);$("#f-ordem").onchange=e=>upd("ordem",e.target.value);
   $("#f-gab").onchange=e=>{F.gab=e.target.checked;renderBanco();};
+  $("#f-mais").ontoggle=e=>{F.mais=e.target.open;};
   let tb;$("#f-busca").oninput=e=>{clearTimeout(tb);tb=setTimeout(()=>{F.busca=e.target.value;F.pag=0;registrarBusca(F.busca,F.ano,F.disc);renderBanco();const i=$("#f-busca");i.focus();i.setSelectionRange(i.value.length,i.value.length);},350);};
   if($("#pg-ant"))$("#pg-ant").onclick=()=>{F.pag--;renderBanco();window.scrollTo({top:0});};
   if($("#pg-prox"))$("#pg-prox").onclick=()=>{F.pag++;renderBanco();window.scrollTo({top:0});};
