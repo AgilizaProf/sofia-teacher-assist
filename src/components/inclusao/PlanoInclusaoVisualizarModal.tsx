@@ -50,7 +50,7 @@ export function PlanoInclusaoVisualizarModal({ open, plano, onClose, onSave }: P
           <button className="inc-modal-close" onClick={onClose} aria-label="Fechar"><X size={16} /></button>
         </div>
         <div className="inc-modal-body plain" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 160px 140px", gap: 10 }}>
+          <div className="plano-ed-topo">
             <div>
               <label style={labelStyle}>Título</label>
               <input style={inputStyle} value={form.titulo} onChange={(e) => set("titulo", e.target.value)} />

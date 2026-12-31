@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { leisCurtoInclusao } from "@/lib/inclusao/leisInclusao";
-import { X, Save, Printer, Plus, Trash2, Sparkles, Wand2, CheckCircle2, FileText } from "lucide-react";
+import { X, Save, Printer, Plus, Trash2, Sparkles, Wand2, CheckCircle2, FileText, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { anotarSaida } from "@/lib/admin/registroDeUso";
 import { usePersistentState } from "@/lib/persist/usePersistentState";
@@ -377,6 +377,8 @@ function CheckGroup({
           <button
             key={opt}
             type="button"
+            className="pei-opcao"
+            aria-pressed={isOn}
             onClick={() => {
               if (multi) {
                 const arr = selected.includes(opt) ? selected.filter((x) => x !== opt) : [...selected, opt];
@@ -403,15 +405,15 @@ function CheckGroup({
 
 // ============== Tabs ==============
 type TabKey = "ident" | "perfil" | "aval" | "objetivos" | "adapt" | "ta" | "familia" | "revisao";
-const TABS: { key: TabKey; label: string }[] = [
-  { key: "ident", label: "📋 Identificação" },
-  { key: "perfil", label: "👤 Perfil" },
-  { key: "aval", label: "📚 Avaliação" },
-  { key: "objetivos", label: "🎯 Objetivos" },
-  { key: "adapt", label: "🔧 Adaptações" },
-  { key: "ta", label: "📱 Tec. Assistiva" },
-  { key: "familia", label: "🤝 Apoios e Família" },
-  { key: "revisao", label: "📅 Revisão" },
+const TABS: { key: TabKey; label: string; nome: string }[] = [
+  { key: "ident", label: "📋 Identificação", nome: "Identificação" },
+  { key: "perfil", label: "👤 Perfil", nome: "Perfil" },
+  { key: "aval", label: "📚 Avaliação", nome: "Avaliação" },
+  { key: "objetivos", label: "🎯 Objetivos", nome: "Objetivos" },
+  { key: "adapt", label: "🔧 Adaptações", nome: "Adaptações" },
+  { key: "ta", label: "📱 Tec. Assistiva", nome: "Tec. Assistiva" },
+  { key: "familia", label: "🤝 Apoios e Família", nome: "Apoios e Família" },
+  { key: "revisao", label: "📅 Revisão", nome: "Revisão" },
 ];
 
 // preenchimento por aba (para indicador 6/8 etc.)
@@ -509,6 +511,11 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
   const [peiByStudent, setPeiByStudent] = usePersistentState<Record<string, PEIData>>("inc_pei", {});
   const [draft, setDraft] = useState<PEIData>(blankPEI());
   const [tab, setTab] = useState<TabKey>("ident");
+  // Trocar de parte (pela lista, pelos botões ou por Anterior/Próxima) mostra a parte nova do começo.
+  const corpoRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (corpoRef.current) corpoRef.current.scrollTop = 0;
+  }, [tab]);
   const [savedAt, setSavedAt] = useState<string>("");
   const autosaveTimer = useRef<number | null>(null);
   // O PEI como foi aberto ou guardado pela última vez. Enquanto a professora
@@ -639,6 +646,10 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
   };
 
   const totalPreenchidas = useMemo(() => TABS.filter((t) => tabPreenchida(t.key, draft)).length, [draft]);
+  const posicao = TABS.findIndex((t) => t.key === tab);
+  const anterior = posicao > 0 ? TABS[posicao - 1] : null;
+  const proxima = posicao >= 0 && posicao < TABS.length - 1 ? TABS[posicao + 1] : null;
+  const protocoloELeis = `Protocolo ${draft.protocolo} · ${leisCurtoInclusao({ cid: draft.cid, diag: draft.diagnostico })}`;
 
   const imprimir = () => {
     printPEIDocument({
@@ -653,49 +664,77 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
 
   return (
     <div className="inc-modal-overlay open" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="inc-modal" ref={modalRef} style={{ maxWidth: 980 }}>
+      <div className="inc-modal pei-janela" ref={modalRef} style={{ maxWidth: 980 }}>
         <div className="inc-modal-bar" />
         <div className="inc-modal-head">
-          <div>
-            <h2>Plano Educacional Individualizado{aluno ? ` · ${aluno.name}` : ""}</h2>
-            <span className="meta" style={{ display: "block", marginTop: 4 }}>
-              Protocolo {draft.protocolo} · {leisCurtoInclusao({ cid: draft.cid, diag: draft.diagnostico })} · <b>{totalPreenchidas} de {TABS.length} seções preenchidas</b>
-              {savedAt && <span style={{ color: "var(--success)", marginLeft: 8 }}> · <CheckCircle2 size={11} style={{ verticalAlign: -1 }} /> salvo automaticamente</span>}
-            </span>
+          <div className="pei-topo">
+            {/* No celular o título é curto, para o nome do aluno caber numa linha. */}
+            <h2>
+              <span className="pei-so-largo">Plano Educacional Individualizado</span>
+              <span className="pei-so-estreito">PEI</span>
+              {aluno ? ` · ${aluno.name}` : ""}
+            </h2>
+            <div className="meta pei-meta">
+              <span className="pei-meta-item pei-so-largo">{protocoloELeis}</span>
+              <span className="pei-meta-item"><b>{totalPreenchidas} de {TABS.length} partes preenchidas</b></span>
+              {savedAt && (
+                <span className="pei-meta-item pei-salvo">
+                  <CheckCircle2 size={12} aria-hidden="true" />
+                  <span>salvo<span className="pei-so-largo"> automaticamente</span></span>
+                </span>
+              )}
+            </div>
           </div>
           <button className="inc-modal-close" onClick={onClose} aria-label="Fechar"><X size={16} /></button>
         </div>
 
-        {/* Tabs */}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 4, padding: "8px 14px", borderBottom: "1px solid var(--border)", background: "#fff" }}>
-          {TABS.map((t) => {
-            const filled = tabPreenchida(t.key, draft);
-            const active = tab === t.key;
-            return (
-              <button
-                key={t.key}
-                onClick={() => setTab(t.key)}
-                style={{
-                  fontSize: 12, padding: "6px 11px", borderRadius: 8,
-                  border: `1px solid ${active ? "var(--accent)" : "var(--border)"}`,
-                  background: active ? "var(--accent-soft)" : (filled ? "#F0FDF4" : "#fff"),
-                  color: active ? "#096746" : "var(--text)",
-                  fontWeight: 700, cursor: "pointer",
-                  display: "inline-flex", alignItems: "center", gap: 5,
-                }}
-              >
-                {t.label}{filled && <CheckCircle2 size={11} color={active ? "#096746" : "#16A34A"} />}
-              </button>
-            );
-          })}
+        {/* As oito partes: botões no computador, uma lista de uma linha só no celular. */}
+        <div className="pei-partes">
+          <div className="pei-partes-botoes">
+            {TABS.map((t) => {
+              const filled = tabPreenchida(t.key, draft);
+              const active = tab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTab(t.key)}
+                  style={{
+                    fontSize: 12, padding: "6px 11px", borderRadius: 8,
+                    border: `1px solid ${active ? "var(--accent)" : "var(--border)"}`,
+                    background: active ? "var(--accent-soft)" : (filled ? "#F0FDF4" : "#fff"),
+                    color: active ? "#096746" : "var(--text)",
+                    fontWeight: 700, cursor: "pointer",
+                    display: "inline-flex", alignItems: "center", gap: 5,
+                  }}
+                >
+                  {t.label}{filled && <CheckCircle2 size={11} color={active ? "#096746" : "#16A34A"} />}
+                </button>
+              );
+            })}
+          </div>
+          <label className="pei-partes-lista">
+            <span>Parte</span>
+            <select aria-label="Parte do PEI" value={tab} onChange={(e) => setTab(e.target.value as TabKey)}>
+              {TABS.map((t) => (
+                <option key={t.key} value={t.key}>{t.label}{tabPreenchida(t.key, draft) ? " ✓" : ""}</option>
+              ))}
+            </select>
+          </label>
+          <div className="pei-partes-barra" aria-hidden="true">
+            {TABS.map((t) => (
+              <span key={t.key} className={(tabPreenchida(t.key, draft) ? "feita" : "") + (tab === t.key ? " atual" : "")} />
+            ))}
+          </div>
         </div>
 
-        <div className="inc-modal-body" style={{ background: "var(--bg)" }}>
+        <div className="inc-modal-body" ref={corpoRef} style={{ background: "var(--bg)" }}>
           {/* TAB IDENT */}
           {tab === "ident" && (
             <div style={sectionCss}>
               <div style={sectionTitleCss}><span style={sectionBadge}>1</span>Identificação e contexto</div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <p className="pei-protocolo pei-so-estreito">{protocoloELeis}</p>
+              <div className="pei-grade">
                 <div>
                   <label style={labelCss}>Nome completo</label>
                   <input style={inputCss} value={aluno?.name || ""} disabled />
@@ -856,9 +895,9 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
                 placeholder="O que se espera que o aluno desenvolva até o final do ano letivo..." />
               <PEISuggestions {...doCid} fieldKey="objetivosLongoPrazo" prefix={etapaPrefix} bncc={bnccDe("objetivosLongoPrazo")} onPick={(t) => set("objetivosLongoPrazo", appendText(draft.objetivosLongoPrazo, t))} />
 
-              <div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 8 }}>
+              <div className="pei-metas-topo">
                 <div style={{ fontWeight: 700, fontSize: 13 }}>Metas de curto prazo com indicadores</div>
-                <button onClick={addMeta} className="inc-btn-ghost" style={{ marginLeft: "auto" }}>
+                <button type="button" onClick={addMeta} className="inc-btn-ghost pei-adicionar">
                   <Plus size={12} /> Adicionar meta
                 </button>
               </div>
@@ -867,22 +906,22 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
               )}
               {draft.metasCurtoPrazo.map((m, i) => (
                 <div key={m.id} style={{ border: "1px dashed var(--border)", borderRadius: 10, padding: 10, marginTop: 8 }}>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-                    <span style={{ ...sectionBadge, background: "#E9F0FF", color: "#1F4FB8" }}>#{i + 1}</span>
-                    <select value={m.area} onChange={(e) => updMeta(m.id, { area: e.target.value })} style={{ ...inputCss, width: "auto" }}>
+                  <div className="pei-meta-linha">
+                    <span style={{ ...sectionBadge, background: "#E9F0FF", color: "#1F4FB8", whiteSpace: "nowrap" }}>#{i + 1}</span>
+                    <select aria-label={`Área da meta ${i + 1}`} value={m.area} onChange={(e) => updMeta(m.id, { area: e.target.value })} style={{ ...inputCss, width: "auto" }}>
                       <option>Cognitiva/Pedagógica</option>
                       <option>Social e emocional</option>
                       <option>Motora</option>
                       <option>Comunicação e linguagem</option>
                       <option>Autonomia e independência</option>
                     </select>
-                    <button onClick={() => delMeta(m.id)} style={{ marginLeft: "auto", background: "transparent", border: "none", color: "#C62B2B", cursor: "pointer" }}><Trash2 size={14} /></button>
+                    <button type="button" className="pei-meta-apagar" onClick={() => delMeta(m.id)} aria-label={`Apagar a meta ${i + 1}`} title="Apagar esta meta"><Trash2 size={14} /></button>
                   </div>
                   <label style={labelCss}>Meta</label>
                   <textarea style={{ ...inputCss, minHeight: 50, marginBottom: 6 }} value={m.meta} onChange={(e) => updMeta(m.id, { meta: e.target.value })}
                     placeholder="O que se quer alcançar..." />
                   <PEISuggestions {...doCid} fieldKey={`meta_texto:${m.area}`} fallbackKey="meta_texto" prefix={etapaPrefix} bncc={bnccDe(`meta_texto:${m.area}`)} label={`Sugestões — ${m.area}${etapa ? ` · ${etapaLabel[etapa]}` : ""}`} onPick={(t) => updMeta(m.id, { meta: appendText(m.meta, t) })} />
-                  <label style={labelCss}>Como saber que foi atingida (indicador)</label>
+                  <label style={{ ...labelCss, marginTop: 10 }}>Como saber que foi atingida (indicador)</label>
                   <input style={inputCss} value={m.indicador} onChange={(e) => updMeta(m.id, { indicador: e.target.value })}
                     placeholder="Critério observável para considerar a meta atingida" />
                   <PEISuggestions {...doCid} fieldKey="meta_indicador" onPick={(t) => updMeta(m.id, { indicador: appendText(m.indicador, t) })} />
@@ -899,6 +938,8 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
                         <button
                           key={s.v}
                           type="button"
+                          className="pei-opcao"
+                          aria-pressed={on}
                           onClick={() => updMeta(m.id, { status: s.v })}
                           style={{
                             fontSize: 11, padding: "4px 10px", borderRadius: 999,
@@ -1025,7 +1066,7 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
           {tab === "revisao" && (
             <div style={sectionCss}>
               <div style={sectionTitleCss}><span style={sectionBadge}>11</span>Avaliação e revisão do PEI</div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div className="pei-grade">
                 <div>
                   <label style={labelCss}>Data prevista para revisão</label>
                   <input type="date" style={inputCss} value={draft.dataRevisao} onChange={(e) => set("dataRevisao", e.target.value)} />
@@ -1042,9 +1083,23 @@ export function PEIFormModal({ open, onClose, aluno }: Props) {
             </div>
           )}
 
-          <p style={{ fontSize: 11, color: "var(--muted)", textAlign: "center", margin: "10px 0 0" }}>
-            <Sparkles size={11} style={{ verticalAlign: -1 }} /> Apenas seções preenchidas serão enviadas no prompt da Sofia. ·{" "}
-            <Wand2 size={11} style={{ verticalAlign: -1 }} /> Salvamento automático ativo.
+          {/* Fim de cada parte: seguir para a próxima sem voltar ao topo da janela. */}
+          <div className="pei-passos">
+            {anterior && (
+              <button type="button" className="inc-btn-ghost pei-anterior" onClick={() => setTab(anterior.key)} title={`Voltar para ${anterior.nome}`}>
+                <ChevronLeft size={16} aria-hidden="true" /> Anterior
+              </button>
+            )}
+            {proxima && (
+              <button type="button" className="btn btn-primary pei-proxima" onClick={() => setTab(proxima.key)}>
+                Próxima: {proxima.nome} <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <p className="pei-nota">
+            <Sparkles size={11} aria-hidden="true" /> A Sofia usa só as partes preenchidas. ·{" "}
+            <Wand2 size={11} aria-hidden="true" /> Salvamento automático ativo.
           </p>
         </div>
 
