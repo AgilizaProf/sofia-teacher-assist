@@ -6,9 +6,9 @@ import { PainelNav, painelTokensCss, ICONS } from "@/components/painel/PainelNav
 // Cadernos prontos: conteúdo do plano PRO. Quem não tem o PRO pago (inclusive
 // quem está no período grátis) vê a prévia desfocada (3 miniaturas reais das
 // fichas, em public/cadernos/previa-N.jpg) e os botões para assinar. Com o PRO,
-// e sempre para o admin, a página vira a busca real: disciplina, código da
-// BNCC ou assunto, com cada atividade e todos os PDFs onde ela aparece (ver
-// CadernosBusca e lib/cadernos/catalogo).
+// e sempre para o admin, a página mostra os cartões por ano e disciplina (como
+// na tela de Vídeos) e a busca por assunto ou código da BNCC, com cada
+// atividade e todos os PDFs onde ela aparece (ver CadernosBusca).
 
 import { TIPOS_FOLHA } from "@/lib/cadernos/folhas";
 import { CadernosBusca } from "@/components/cadernos/CadernosBusca";
@@ -104,8 +104,8 @@ function CadernosAbertos({ admin }: { admin: boolean }) {
         <span className="cd-eyebrow">Cadernos prontos</span>
         <h1 className="cd-title">Atividades prontas para imprimir</h1>
         <p className="cd-sub">
-          Procure pela disciplina, pelo código da BNCC ou pelo assunto. Cada atividade mostra todos
-          os cadernos onde ela está e abre só a ficha, pronta para imprimir.
+          Escolha o ano e a disciplina, ou busque pelo assunto. Cada ficha mostra todos os cadernos
+          onde ela está e abre só a página certa, pronta para imprimir.
         </p>
         {admin && (
           <div className="cd-lock" role="note">
