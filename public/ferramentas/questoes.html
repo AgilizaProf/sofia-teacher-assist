@@ -1224,6 +1224,7 @@ function renderBanco(){
   $("#painel").innerHTML=cabecalho(ICO.banco,"Banco de questões",`${todas().length.toLocaleString("pt-BR")} questões alinhadas à BNCC e ao SAEB, do 1º ao 9º ano, em ${Object.keys(DISC).length} componentes. Marque 👍 Gostei ou 👎 Não gostei: as questões parecidas com as que você gosta passam a aparecer mais, aqui e no sorteio dos simulados.`)+`
    <div class="pilulas pilulas-disc" style="margin-bottom:12px"><button class="pilula" data-disc="" aria-pressed="${!F.disc}">Todas <small>${todas().length}</small></button>${Object.entries(DISC).map(([k,v])=>`<button class="pilula" data-disc="${k}" aria-pressed="${F.disc===k}">${v} <small>${cont[k]||0}</small></button>`).join("")}</div>
    <div class="grade-filtros filtros-base" style="margin-bottom:12px">
+    <label class="campo f-disc-campo">Componente<select id="f-disc">${opcoes(Object.fromEntries(Object.entries(DISC).map(([k,v])=>[k,`${v} (${cont[k]||0})`])),F.disc,`Todos (${todas().length})`)}</select></label>
     <label class="campo">Ano<select id="f-ano">${opcoes(ANOS,F.ano,"Todos os anos")}</select></label>
     <label class="campo f-busca-campo">Buscar<input id="f-busca" type="search" value="${esc(F.busca)}" placeholder="Tema, habilidade (EF05MA08), descritor (D3)…"></label>
    </div>
@@ -1243,7 +1244,7 @@ function renderBanco(){
    ${barraSel()}`;
   const upd=(k,v)=>{F[k]=v;F.pag=0;renderBanco();};
   $("#painel").querySelectorAll("[data-disc]").forEach(b=>b.onclick=()=>upd("disc",b.dataset.disc));
-  $("#f-ano").onchange=e=>upd("ano",e.target.value);$("#f-nivel").onchange=e=>upd("nivel",e.target.value);$("#f-tipo").onchange=e=>upd("tipo",e.target.value);$("#f-ordem").onchange=e=>upd("ordem",e.target.value);
+  $("#f-disc").onchange=e=>upd("disc",e.target.value);  $("#f-ano").onchange=e=>upd("ano",e.target.value);$("#f-nivel").onchange=e=>upd("nivel",e.target.value);$("#f-tipo").onchange=e=>upd("tipo",e.target.value);$("#f-ordem").onchange=e=>upd("ordem",e.target.value);
   $("#f-gab").onchange=e=>{F.gab=e.target.checked;renderBanco();};
   $("#f-mais").ontoggle=e=>{F.mais=e.target.open;};
   let tb;$("#f-busca").oninput=e=>{clearTimeout(tb);tb=setTimeout(()=>{F.busca=e.target.value;F.pag=0;registrarBusca(F.busca,F.ano,F.disc);renderBanco();const i=$("#f-busca");i.focus();i.setSelectionRange(i.value.length,i.value.length);},350);};

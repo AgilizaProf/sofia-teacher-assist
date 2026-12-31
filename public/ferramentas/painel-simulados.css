@@ -139,6 +139,7 @@ html.pn .cab-mais .sub{margin-top:4px;}
 
 /* Banco: Ano e Buscar à vista; dificuldade, tipo e ordem em "Mais filtros" */
 html.pn .filtros-base{grid-template-columns:minmax(150px,220px) 1fr;}
+html.pn .filtros-base .f-disc-campo{display:none;}
 html.pn .mais-filtros{margin:-4px 0 4px;}
 html.pn .mais-filtros summary{cursor:pointer;font-size:.88rem;font-weight:700;width:max-content;padding:4px 0;}
 html.pn .mais-filtros summary .cont{font-style:normal;font-size:.7rem;background:var(--texto);color:#fff;border-radius:999px;padding:1px 7px;margin-left:4px;}
@@ -152,9 +153,9 @@ html.pn .mais-filtros summary .cont{font-style:normal;font-size:.7rem;background
   html.pn .cab-pag{align-items:center;}
   html.pn .cab-pag h1{font-size:1.3rem;}
   html.pn .cab-pag .icone-pag{width:2.4rem;height:2.4rem;}
-  /* componentes numa linha só, rolando para o lado */
-  html.pn .pilulas-disc{flex-wrap:nowrap;overflow-x:auto;padding:2px 2px 6px;margin-left:-2px;scrollbar-width:none;}
-  html.pn .pilulas-disc::-webkit-scrollbar{display:none;}
-  html.pn .pilulas-disc .pilula{flex:none;}
-  html.pn .filtros-base{grid-template-columns:minmax(0,1fr);}
+  /* no celular os componentes viram uma caixa de escolha (sem rolar para o lado) */
+  html.pn .pilulas-disc{display:none;}
+  html.pn .filtros-base .f-disc-campo{display:flex;}
+  html.pn .filtros-base{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+  html.pn .filtros-base .f-busca-campo{grid-column:1 / -1;}
 }

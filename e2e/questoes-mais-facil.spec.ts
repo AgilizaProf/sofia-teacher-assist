@@ -87,12 +87,26 @@ for (const [nome, tela] of [
     await expect(frame.locator("#f-nivel")).toBeVisible();
     await expect(frame.locator("#f-nivel")).toHaveValue("3");
     await expect(frame.locator("#f-mais summary .cont")).toHaveText("1");
-    await frame.locator('[data-disc="MAT"]').click();
-    await expect(frame.locator('[data-disc="MAT"]')).toHaveAttribute("aria-pressed", "true");
+    if (nome === "celular") {
+      // No celular, sem rolar para o lado: os componentes viram uma caixa de escolha.
+      await expect(frame.locator(".pilulas-disc")).toBeHidden();
+      await frame.locator("#f-disc").selectOption("MAT");
+      await expect(frame.locator("#f-disc")).toHaveValue("MAT");
+    } else {
+      await expect(frame.locator("#f-disc")).toBeHidden();
+      await frame.locator('[data-disc="MAT"]').click();
+      await expect(frame.locator('[data-disc="MAT"]')).toHaveAttribute("aria-pressed", "true");
+    }
     await expect(frame.locator(".questao").first()).toBeVisible();
 
     const { conteudo, janela } = await larguras(page);
     expect(conteudo).toBeLessThanOrEqual(janela);
+    // nada rola para o lado dentro da ferramenta
+    const dentro = await page.frames().find((f) => f.url().includes("questoes.html"))!.evaluate(() => ({
+      conteudo: document.documentElement.scrollWidth,
+      janela: document.documentElement.clientWidth,
+    }));
+    expect(dentro.conteudo).toBeLessThanOrEqual(dentro.janela);
     await context.close();
   });
 }
