@@ -250,4 +250,25 @@ export const painelCss = `
   .rel-bncc-prog{font-size:12px;}
   .rel-bncc-prog span{max-width:70%;}
 }
+/* Celular: nada passa do seu espaço (abas, selo PCD, janelas e opções da avaliação) */
+.pn.rel-root .rel-badge{flex:none;white-space:nowrap;}
+.pn.rel-root .rel-stu{min-width:0;}
+.pn.rel-root .rel-stu b{overflow-wrap:break-word;}
+@media (max-width:640px){
+  .pn.rel-root .rel-tabs{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible!important;width:100%;}
+  .pn.rel-root .rel-tab{grid-column:span 2;justify-content:center;padding:7px 2px;gap:4px;min-width:0;}
+  .pn.rel-root .rel-tab:nth-child(n+4){grid-column:span 3;}
+  .rel-so-largo{display:none;}
+  .pn.rel-root .rel-modal-bg{padding:10px;}
+  .pn.rel-root .rel-modal.rel-bncc-modal{padding:0;max-height:94dvh!important;}
+  .rel-bncc-modal > div:first-child{padding:14px!important;}
+  .rel-bncc-lista{padding-left:14px!important;padding-right:14px!important;}
+  .rel-bncc-area-acoes{flex-wrap:wrap;}
+  .rel-bncc-area-acoes select{flex:1 1 100%;}
+  .rel-bncc-area-acoes button{flex:1 1 auto;}
+  .rel-bncc-btns button{font-size:12px;padding:4px 2px;overflow-wrap:normal;word-break:keep-all;hyphens:none;}
+}
+@media (max-width:340px){
+  .rel-bncc-btns button{font-size:11px;letter-spacing:-.01em;}
+}
 `;
