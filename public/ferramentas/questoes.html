@@ -130,6 +130,16 @@ label.opc{display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-size:.
 .disc-qtd{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 14px}.disc-qtd label.opc{align-items:center}.disc-qtd input[type=number]{width:62px;margin-left:auto;padding:4px 6px}
 label.opc input{margin-top:3px;accent-color:var(--laranja);width:1.05rem;height:1.05rem}
 .tabela-wrap{overflow-x:auto;border-radius:12px;box-shadow:inset 0 0 0 2px var(--linha)}
+.sims-cartoes{display:none;flex-direction:column;gap:12px}
+.sim-card{background:var(--superficie);border-radius:16px;box-shadow:inset 0 0 0 2px var(--linha);padding:14px;display:flex;flex-direction:column;gap:6px}
+.sim-topo{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sim-cod{font-size:1.05rem;letter-spacing:.03em}
+.sim-tit{font-weight:700;overflow-wrap:anywhere}
+.sim-meta{color:var(--texto-2);font-size:.85rem}
+.sim-nums{display:flex;gap:16px;font-size:.9rem;font-variant-numeric:tabular-nums}
+.sim-acoes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
+.sim-acoes2{display:flex;gap:8px}.sim-acoes2>.btn{flex:1 1 0}
+@media (max-width:760px){.sims-cartoes{display:flex}.sims-tabela{display:none}}
 table{border-collapse:collapse;width:100%;font-size:.87rem}
 th,td{padding:8px 10px;border-bottom:1px solid var(--linha);text-align:left;white-space:nowrap}
 th{background:var(--superficie-2);font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--texto-2)}
@@ -1965,7 +1975,16 @@ function mostrarGerado(sim){
 }
 function listaSimulados(){
   if(!S.simulados.length)return `<div class="vazio">Os simulados que você gerar aparecem aqui, prontos para baixar de novo ou corrigir.</div>`;
-  return `<div class="tabela-wrap"><table><thead><tr><th>Código</th><th>Título</th><th>Disciplina</th><th>Turma</th><th>Data</th><th>Provas</th><th>Questões</th><th>Corrigidas</th><th></th></tr></thead><tbody>${S.simulados.map(s=>{const c=S.resultados.filter(r=>r.simId===s.id).length;return `<tr><td><b>${s.id}</b></td><td>${esc(s.titulo)}</td><td><b>${esc(simDisc(s))}</b></td><td>${esc(s.turma)}</td><td>${s.data}</td><td>${modoTxt(s)}</td><td class="num">${s.base.length}</td><td class="num">${c}/${s.versoes.length}</td><td><span class="linha-acoes"><button class="btn peq" data-ver="${s.id}">Abrir</button><button class="btn peq" data-baixar="${s.id}">Baixar</button><button class="btn peq" data-lersim="${s.id}">Corrigir</button>${nuvem()&&nuvem().guardar?`<button class="btn peq" data-biblio="${s.id}" title="Guardar na Minha Biblioteca do app">📚 Guardar</button>`:""}<button class="btn peq perigo" data-apagar="${s.id}">Apagar</button></span></td></tr>`;}).join("")}</tbody></table></div>`;
+  const bib=nuvem()&&nuvem().guardar;
+  const cartoes=`<div class="sims-cartoes">${S.simulados.map(s=>{const c=S.resultados.filter(r=>r.simId===s.id).length,tot=s.versoes.length;return `<article class="sim-card">
+   <div class="sim-topo"><b class="sim-cod">${s.id}</b>${simDisc(s)?`<span class="chip">${esc(simDisc(s))}</span>`:""}</div>
+   <div class="sim-tit">${esc(s.titulo)}</div>
+   <div class="sim-meta">${[s.turma&&`Turma ${esc(s.turma)}`,s.data,modoTxt(s)].filter(Boolean).join(" · ")}</div>
+   <div class="sim-nums"><span><b>${s.base.length}</b> questões</span><span><b>${c}/${tot}</b> corrigidas</span></div>
+   <div class="sim-acoes"><button class="btn peq prim" data-ver="${s.id}">Abrir</button><button class="btn peq" data-baixar="${s.id}">Baixar</button><button class="btn peq" data-lersim="${s.id}">Corrigir</button></div>
+   <div class="sim-acoes2">${bib?`<button class="btn peq" data-biblio="${s.id}" title="Guardar na Minha Biblioteca do app">📚 Guardar</button>`:""}<button class="btn peq perigo" data-apagar="${s.id}">Apagar</button></div>
+  </article>`;}).join("")}</div>`;
+  return cartoes+`<div class="tabela-wrap sims-tabela"><table><thead><tr><th>Código</th><th>Título</th><th>Disciplina</th><th>Turma</th><th>Data</th><th>Provas</th><th>Questões</th><th>Corrigidas</th><th></th></tr></thead><tbody>${S.simulados.map(s=>{const c=S.resultados.filter(r=>r.simId===s.id).length;return `<tr><td><b>${s.id}</b></td><td>${esc(s.titulo)}</td><td><b>${esc(simDisc(s))}</b></td><td>${esc(s.turma)}</td><td>${s.data}</td><td>${modoTxt(s)}</td><td class="num">${s.base.length}</td><td class="num">${c}/${s.versoes.length}</td><td><span class="linha-acoes"><button class="btn peq" data-ver="${s.id}">Abrir</button><button class="btn peq" data-baixar="${s.id}">Baixar</button><button class="btn peq" data-lersim="${s.id}">Corrigir</button>${nuvem()&&nuvem().guardar?`<button class="btn peq" data-biblio="${s.id}" title="Guardar na Minha Biblioteca do app">📚 Guardar</button>`:""}<button class="btn peq perigo" data-apagar="${s.id}">Apagar</button></span></td></tr>`;}).join("")}</tbody></table></div>`;
 }
 function ligarListaSimulados(raiz=$("#painel")){
   const achar=id=>S.simulados.find(x=>x.id===id);

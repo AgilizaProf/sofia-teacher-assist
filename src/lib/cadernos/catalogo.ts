@@ -27,12 +27,15 @@ export const NOME_TIPO: Record<TipoCaderno, string> = {
   jogos: "Jogos",
 };
 
+// Ordem das fichas na tela e na impressão (pedido do Pedro, 30/12): conceito,
+// aprofundamento (quando houver), atividade, adaptado (PCD) e fixação. O
+// caderno do professor fica por último.
 export const ORDEM_TIPO: TipoCaderno[] = [
-  "atividades",
   "conceito",
-  "fixacao",
   "aprofundamento",
+  "atividades",
   "pcd",
+  "fixacao",
   "caderno_professor",
   "jogos",
 ];

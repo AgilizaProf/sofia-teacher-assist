@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { lerChave, ordenarVideos } from "./catalogo";
+import {
+  lerChave,
+  ordenarVideos,
+  pedeVideo,
+  videoCabeNaConversa,
+  videosDaConversa,
+} from "./catalogo";
 
 describe("vídeos: o caminho no R2 vira ano, disciplina, tipo e título", () => {
   it("ano / disciplina / arquivo", () => {
@@ -129,5 +135,48 @@ describe("vídeos no chat (estrito)", () => {
       videosDoConteudo(vs, { texto: "planejamento do 3º ano de matemática", estrito: true }),
     ).toEqual([]);
     expect(videosDoConteudo(vs, { texto: "aula de frações", estrito: true })).toHaveLength(1);
+  });
+});
+
+describe("vídeos na conversa com a Sofia", () => {
+  const videos = [
+    lerChave("5º ano/Ciências/ciencias_5ano_caminho_agua.mp4"),
+    lerChave("3º ano/Matemática/Aulas no quadro/Frações equivalentes.mp4"),
+    lerChave("3º ano/Matemática/Aulas no quadro/Multiplicação por 2.mp4"),
+  ];
+  it("reconhece o pedido de vídeo", () => {
+    expect(pedeVideo("Tem vídeo de frações?")).toBe(true);
+    expect(pedeVideo("me manda o documentário da água")).toBe(true);
+    expect(pedeVideo("quero uma videoaula de multiplicação")).toBe(true);
+    expect(pedeVideo("atividade de frações 3º ano")).toBe(false);
+  });
+  it("acha o vídeo nosso pelo assunto, mesmo com 'nosso' e 'manda' no pedido", () => {
+    const r = videosDaConversa(videos, "Sofia, manda o vídeo nosso de frações");
+    expect(r.peloAssunto).toBe(true);
+    expect(r.videos.map((v) => v.titulo)).toEqual(["Frações equivalentes"]);
+  });
+  it("pediu vídeo sem assunto que combine: os do ano e da disciplina", () => {
+    const r = videosDaConversa(videos, "quero um vídeo de matemática do 3º ano sobre geometria");
+    expect(r.peloAssunto).toBe(false);
+    expect(r.videos).toHaveLength(2);
+  });
+  it("sem pedir vídeo, só pelo assunto", () => {
+    expect(videosDaConversa(videos, "plano de aula de matemática 3º ano").videos).toEqual([]);
+  });
+});
+
+describe("vídeo só em atividade e planejamento", () => {
+  it("aparece em atividade, plano de aula e pedido de vídeo", () => {
+    expect(videoCabeNaConversa("atividade sobre o ciclo da água 5º ano")).toBe(true);
+    expect(videoCabeNaConversa("plano de aula de frações")).toBe(true);
+    expect(videoCabeNaConversa("planejamento da semana sobre os indígenas")).toBe(true);
+    expect(videoCabeNaConversa("tem vídeo do sistema solar?")).toBe(true);
+  });
+  it("não aparece em parecer, PEI, relatório ou bilhete", () => {
+    expect(videoCabeNaConversa("parecer do João sobre frações")).toBe(false);
+    expect(videoCabeNaConversa("PEI da Maria, atividades de leitura")).toBe(false);
+    expect(videoCabeNaConversa("relatório da turma no ciclo da água")).toBe(false);
+    expect(videoCabeNaConversa("bilhete para os pais sobre a aula de ciências")).toBe(false);
+    expect(videoCabeNaConversa("o que é o ciclo da água?")).toBe(false);
   });
 });

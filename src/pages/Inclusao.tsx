@@ -2194,7 +2194,7 @@ ${ident}
                   </button>
                   <Link to="/inclusao/pei" className="inc-action">
                     <span className="ic sky" aria-hidden><FileText size={22} /></span>
-                    <span className="tx"><b>PEI / PDI</b><small>A Sofia monta o plano individual de cada aluno.</small></span>
+                    <span className="tx"><b>PEI / PDI</b><small>Acesse o aluno e escreva o PEI com a Sofia.</small></span>
                   </Link>
                   <Link to="/planejamento" search={{ m: "pcd" } as never} className="inc-action">
                     <span className="ic sun" aria-hidden><Sparkles size={22} /></span>
