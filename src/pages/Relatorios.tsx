@@ -499,8 +499,7 @@ export function Relatorios() {
     if (!routeSearch.focus) return;
     const targetId =
       routeSearch.focus === "horas" ? "rel-kpi-horas" :
-      routeSearch.focus === "pareceres" ? "rel-kpi-pareceres" :
-      "rel-filters-anchor";
+            "rel-filters-anchor";
     const el = document.getElementById(targetId);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [routeSearch.focus]);
@@ -718,13 +717,9 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
   type AlunoModalData = { id: string; nome: string; turma: string; pcd: string; status: "todo" | "draft" | "review" | "done"; statusLabel: string };
   const [alunoModal, setAlunoModal] = useState<AlunoModalData | null>(null);
 
-  // Modal de status (A FAZER / EM RASCUNHO / FINALIZADOS) acionado nos KPIs
-  const [statusModal, setStatusModal] = useState<"todo" | "draft" | "done" | null>(null);
   const isMobile = useIsMobile();
   // Cards de aluno começam recolhidos no mobile; expandir adiciona o id ao set.
   const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
-  // Alunos em que a pessoa abriu o seletor de período (por padrão fica escondido).
-  const [periodoAberto, setPeriodoAberto] = useState<Set<string>>(new Set());
   const toggleCard = (id: string) =>
     setExpandedCards((prev) => {
       const next = new Set(prev);
@@ -1334,7 +1329,6 @@ ${parecerHtml}
           </div>
           <h1 className="rel-title">{isEi ? "Relatórios de desenvolvimento" : "Pareceres"}</h1>
 
-          <h2 className="rel-block-title">O que você quer fazer?</h2>
           <div className="rel-actions">
             <button
               type="button"
@@ -1348,74 +1342,28 @@ ${parecerHtml}
                 <small>A Sofia escreve de todos os alunos que ainda faltam.</small>
               </span>
             </button>
-            <button type="button" className="rel-action" onClick={abrirNovoAluno}>
+            <button type="button" className="rel-action mini" onClick={abrirNovoAluno} title="Adicione um aluno e escolha a turma.">
               <span className="ic sky"><UserPlus size={22} /></span>
               <span className="tx"><b>Cadastrar aluno</b><small>Adicione um aluno e escolha a turma.</small></span>
             </button>
-            <button type="button" className="rel-action" onClick={abrirImpressaoLote}>
+            <button type="button" className="rel-action mini" onClick={abrirImpressaoLote} title="Escolha vários alunos e baixe de uma vez.">
               <span className="ic sun"><Download size={22} /></span>
               <span className="tx"><b>Imprimir ou baixar PDF</b><small>Escolha vários alunos e baixe de uma vez.</small></span>
             </button>
-            <button type="button" className="rel-action" onClick={() => setEditorOpen(true)}>
+            <button type="button" className="rel-action mini" onClick={() => setEditorOpen(true)} title="Monte um relatório livre, do seu jeito.">
               <span className="ic lilac"><FileText size={22} /></span>
               <span className="tx"><b>Editor de relatório</b><small>Monte um relatório livre, do seu jeito.</small></span>
             </button>
-            <button type="button" className="rel-action" onClick={() => setConfigPeriodoOpen(true)}>
+            <button type="button" className="rel-action mini" onClick={() => setConfigPeriodoOpen(true)} title="Mude o período geral ou por turma.">
               <span className="ic coral"><Settings size={22} /></span>
-              <span className="tx"><b>Período de avaliação</b><small>Agora: {tipoPeriodo}. Mude geral ou por turma.</small></span>
+              <span className="tx"><b>Período de avaliação</b><small>Agora: {tipoPeriodo}</small></span>
             </button>
-            <button type="button" className="rel-action" onClick={() => setTutorialOpen(true)}>
+            <button type="button" className="rel-action mini" onClick={() => setTutorialOpen(true)} title="Veja em 60 segundos como gerar um parecer.">
               <span className="ic ink"><PlayCircle size={22} /></span>
               <span className="tx"><b>Como funciona</b><small>Veja em 60 segundos como gerar um parecer.</small></span>
             </button>
           </div>
           <RelatorioDialog open={editorOpen} onOpenChange={setEditorOpen} />
-
-          <h2 className="rel-block-title">Situação do {periodoNomeLower}</h2>
-          {/* KPIs */}
-          <div className="rel-kpis">
-            <div
-              className="rel-kpi"
-              role="button"
-              tabIndex={0}
-              onClick={() => setStatusModal("todo")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setStatusModal("todo"); } }}
-              style={{ cursor: "pointer" }}
-              aria-label={`Ver ${aFazer} aluno(s) a fazer`}
-            >
-              <div className="rel-kpi-top"><span className="rel-kpi-label">A fazer</span><div className="rel-kpi-icon amber"><Clock size={15} strokeWidth={2.2} /></div></div>
-              <div className="rel-kpi-num">{aFazer}<small> alunos</small></div>
-              <div className="rel-kpi-foot">{aFazer > 0 ? `${aFazer} pendente(s)` : "—"}</div>
-            </div>
-            <div
-              className="rel-kpi"
-              role="button"
-              tabIndex={0}
-              onClick={() => setStatusModal("draft")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setStatusModal("draft"); } }}
-              style={{ cursor: "pointer" }}
-              aria-label={`Ver ${rascunhos} aluno(s) em rascunho`}
-            >
-              <div className="rel-kpi-top"><span className="rel-kpi-label">Em rascunho</span><div className="rel-kpi-icon violet"><Edit3 size={15} strokeWidth={2.2} /></div></div>
-              <div className="rel-kpi-num">{rascunhos}<small> pareceres</small></div>
-              <div className="rel-kpi-foot">{rascunhos > 0 ? "aguardando revisão" : "—"}</div>
-            </div>
-            <div
-              className="rel-kpi"
-              id="rel-kpi-pareceres"
-              role="button"
-              tabIndex={0}
-              onClick={() => setStatusModal("done")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setStatusModal("done"); } }}
-              style={{ cursor: "pointer" }}
-              aria-label={`Ver ${finalizados} aluno(s) finalizados`}
-            >
-              <div className="rel-kpi-top"><span className="rel-kpi-label">Finalizados</span><div className="rel-kpi-icon green"><CheckCircle2 size={15} strokeWidth={2.2} /></div></div>
-              <div className="rel-kpi-num">{finalizados}<small>/{alunosCount}</small></div>
-              <div className="rel-kpi-foot">{pct}% do {periodoNomeLower}</div>
-            </div>
-          </div>
-
 
           {bubbleMsg && (
             <div className="rel-sofia-bubble" style={{ marginTop: 18, background: "#FFE2A8", border: "1.5px solid #14161F", borderRadius: 14, padding: "16px 18px", color: "#14161F", display: "flex", gap: 14, alignItems: "center" }}>
@@ -1429,7 +1377,7 @@ ${parecerHtml}
           <div className="rel-sec-head">
             <div>
               <h2>{isEi ? "Relatórios" : "Pareceres"} deste {periodoNomeLower}</h2>
-              <p>Filtre por status, turma ou aluno. Clique para gerar com a Sofia ou abrir o rascunho.</p>
+              <p>Toque no aluno para avaliar, gerar com a Sofia ou abrir o parecer.</p>
             </div>
           </div>
 
@@ -1450,21 +1398,6 @@ ${parecerHtml}
               })}
             </div>
             <div className="rel-divider" />
-            <div
-              className="rel-pill"
-              role="button"
-              tabIndex={0}
-              aria-haspopup="menu"
-              aria-expanded={openDropdown === "periodo"}
-              onClick={() => setOpenDropdown(openDropdown === "periodo" ? null : "periodo")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenDropdown(openDropdown === "periodo" ? null : "periodo"); } }}
-              title="Período de avaliação usado nos banners e na geração de pareceres"
-              style={{ background: "var(--paper-2)" }}
-            >
-              <Calendar size={13} /> Período · {tipoPeriodo} <ChevronDown size={11} strokeWidth={2.4} />
-              <Dropdown id="periodo" value={tipoPeriodo} onChange={(v) => setTipoPeriodo(v as TipoPeriodo)}
-                options={["Bimestral", "Trimestral", "Semestral", "Anual"]} />
-            </div>
             <div
               className="rel-pill"
               role="button"
@@ -1561,7 +1494,7 @@ ${parecerHtml}
                         <span>{pctPreenchido === 0 ? "Avaliação ainda não começou" : `Avaliação ${pctPreenchido}% feita`}</span>
                         {pctPreenchido > 0 && <span>{resumo}</span>}
                       </div>
-                      <div className="rel-progress"><i style={{ width: `${pctPreenchido}%` }} /></div>
+                      {pctPreenchido > 0 && <div className="rel-progress"><i style={{ width: `${pctPreenchido}%` }} /></div>}
                       {a.status === "done" && pctPreenchido < 50 && (
                         <div style={{ marginTop: 6, fontSize: 11.5, fontWeight: 600, color: "#92400E" }}>
                           Parecer finalizado com só {pctPreenchido}% da avaliação feita. Vale completar e gerar de novo.
@@ -1595,18 +1528,7 @@ ${parecerHtml}
                     };
                     const limparOv = () => setPeriodoByAluno((prev) => { const cp = { ...prev }; delete cp[a.id]; return cp; });
                     const labelPeriodo = per.tipo === "Anual" ? "Ano letivo" : `${per.num}º ${per.nome}`;
-                    if (!override && !periodoAberto.has(a.id)) {
-                      return (
-                        <button
-                          type="button"
-                          className="rel-per-link"
-                          onClick={() => setPeriodoAberto((prev) => new Set(prev).add(a.id))}
-                          title="Usar outro período só para este aluno"
-                        >
-                          {labelPeriodo} · <u>mudar</u>
-                        </button>
-                      );
-                    }
+                    if (!override) return null;
                     return (
                       <div style={{ width: "100%", display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", background: "#FBFAF6", border: "1px solid var(--line-soft)", borderRadius: 8, marginBottom: 6 }}>
                         <span style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)" }}>Período</span>
@@ -1706,7 +1628,8 @@ ${parecerHtml}
             ))}
           </div>
 
-          {/* Finalizados recentemente */}
+          {/* Finalizados recentemente: só aparece quando já existe algum */}
+          {finalizados > 0 && (<>
           <div className="rel-sec-head" style={{ marginTop: 34 }}>
             <div>
               <h2>Finalizados recentemente</h2>
@@ -1768,6 +1691,7 @@ ${parecerHtml}
               });
             })()}
           </div>
+          </>)}
         </div>
       </main>
 
@@ -2852,57 +2776,6 @@ ${parecerHtml}
         </div>
       )}
 
-      {statusModal && (() => {
-        const labelMap: Record<"todo" | "draft" | "done", { title: string; eyebrow: string; desc: string }> = {
-          todo:  { title: "Alunos a fazer",      eyebrow: "A FAZER",      desc: "Estes alunos ainda não tiveram a BNCC avaliada neste período." },
-          draft: { title: "Pareceres em rascunho", eyebrow: "EM RASCUNHO", desc: "Avaliações iniciadas que ainda não foram concluídas." },
-          done:  { title: "Pareceres finalizados", eyebrow: "FINALIZADOS", desc: "Pareceres já gerados — clique para revisar e exportar." },
-        };
-        const info = labelMap[statusModal];
-        const lista = alunosLista.filter((a) => a.status === statusModal);
-        return (
-          <div className="rel-modal-bg" role="dialog" aria-modal="true" onClick={() => setStatusModal(null)}>
-            <div className="rel-modal" onClick={(e) => e.stopPropagation()}>
-              <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--accent)", marginBottom: 4 }}>{info.eyebrow} · {lista.length}</div>
-                  <h3 style={{ margin: 0 }}>{info.title}</h3>
-                  <div className="rel-modal-meta">{info.desc}</div>
-                </div>
-                <button onClick={() => setStatusModal(null)} aria-label="Fechar" style={{ background: "transparent", border: 0, cursor: "pointer", color: "var(--text-soft)" }}><X size={18} /></button>
-              </div>
-              <div className="rel-modal-body" style={{ padding: 8 }}>
-                {lista.length === 0 ? (
-                  <div style={{ padding: 18, textAlign: "center", color: "var(--muted)", fontSize: 13 }}>Nenhum aluno nesta categoria.</div>
-                ) : (
-                  <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-                    {lista.map((a) => (
-                      <li key={a.id}>
-                        <button
-                          onClick={() => { setStatusModal(null); setAlunoModal({ id: a.id, nome: a.nome, turma: a.turma, pcd: a.pcd, status: a.status, statusLabel: a.statusLabel }); }}
-                          style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--line-soft)", background: "#fff", cursor: "pointer", textAlign: "left" }}
-                        >
-                          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                            <span style={{ fontWeight: 700, fontSize: 13.5, color: "var(--text)" }}>{a.nome}</span>
-                            <span style={{ fontSize: 12, color: "var(--muted)" }}>{a.turma || "Sem turma"}{a.pcd ? ` · PCD: ${a.pcd}` : ""}{a.naoObservadas ? ` · ${a.naoObservadas} não observada(s)` : ""}</span>
-                          </div>
-                          <ArrowRight size={14} strokeWidth={2.2} color="var(--muted)" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <div className="rel-modal-foot">
-                <button className="rel-btn-card" onClick={() => setStatusModal(null)}>Fechar</button>
-                <button className="rel-btn-card dark" onClick={() => { setTab(statusModal); setStatusModal(null); document.getElementById("rel-filters-anchor")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
-                  Ver na lista <ArrowRight size={13} strokeWidth={2.4} />
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
 
       {printSelectOpen && (() => {
         const total = alunosLista.length;

@@ -1,0 +1,57 @@
+import { test, expect } from "@playwright/test";
+import { entrar, larguras, ligar } from "./apoio/inclusao/servidorDeMentira";
+
+/**
+ * E2E — página de Pareceres mais fácil.
+ *
+ * O topo tem uma ação principal e cinco botões pequenos (nada foi tirado), a
+ * contagem por situação fica só nas abas da lista e a lista de alunos aparece
+ * logo abaixo. O banco e a Sofia são de mentira.
+ */
+
+const ACOES = [
+  "Gerar pareceres em lote",
+  "Cadastrar aluno",
+  "Imprimir ou baixar PDF",
+  "Editor de relatório",
+  "Período de avaliação",
+  "Como funciona",
+];
+
+for (const [nome, tela] of [
+  ["computador", { width: 1280, height: 800 }],
+  ["celular", { width: 390, height: 800 }],
+] as const) {
+  test(`pareceres no ${nome}: todas as ações, abas com a contagem e lista logo no começo`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: tela });
+    await ligar(context);
+    const page = await context.newPage();
+    await entrar(page, "/relatorios");
+
+    for (const acao of ACOES) {
+      await expect(page.locator(".rel-action", { hasText: acao })).toBeVisible();
+    }
+    // A contagem fica nas abas; o bloco repetido de situação saiu.
+    await expect(page.getByRole("tab", { name: /^Todos\s*3/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^A fazer\s*3/ })).toBeVisible();
+    await expect(page.locator(".rel-kpis")).toHaveCount(0);
+    // Sem parecer finalizado, o bloco de finalizados não ocupa espaço.
+    await expect(page.getByText("Finalizados recentemente")).toHaveCount(0);
+
+    // O primeiro aluno aparece sem precisar rolar muito.
+    const primeiro = page.locator(".rel-card").first();
+    await expect(primeiro).toBeVisible();
+    const caixa = await primeiro.boundingBox();
+    expect(caixa!.y).toBeLessThan(tela.height);
+
+    const { conteudo, janela } = await larguras(page);
+    expect(conteudo).toBeLessThanOrEqual(janela);
+
+    // O período continua podendo ser mudado: geral (ação) e por aluno (janela do aluno).
+    await primeiro.click();
+    await expect(page.getByText("Período avaliado")).toBeVisible();
+    await context.close();
+  });
+}

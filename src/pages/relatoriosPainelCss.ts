@@ -198,4 +198,23 @@ export const painelCss = `
   .pn.rel-root .rel-action:last-child:nth-child(even){grid-column:1/-1;flex-direction:row;align-items:center;}
   .pn.rel-root .rel-kpi-label{font-size:12px;}
 }
+/* Mais fácil: uma ação principal e as outras em botões pequenos, para a lista de alunos aparecer logo */
+.pn.rel-root .rel-actions{grid-template-columns:minmax(280px,1.7fr) repeat(5,minmax(0,1fr));margin-top:16px;}
+.pn.rel-root .rel-action.mini{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:10px 8px;min-height:84px;}
+.pn.rel-root .rel-action.mini .ic{width:34px;height:34px;border-radius:10px;}
+.pn.rel-root .rel-action.mini .ic svg{width:18px;height:18px;}
+.pn.rel-root .rel-action.mini .tx{align-items:center;gap:1px;}
+.pn.rel-root .rel-action.mini b{font-size:13.5px;}
+.pn.rel-root .rel-action.mini small{display:block;font-size:12px;}
+@media (max-width:1100px){
+  .pn.rel-root .rel-actions{grid-template-columns:repeat(5,minmax(0,1fr));}
+  .pn.rel-root .rel-action.main{grid-column:1/-1;}
+}
+@media (max-width:860px){
+  .pn.rel-root .rel-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+  .pn.rel-root .rel-action.mini,.pn.rel-root .rel-action.mini:last-child:nth-child(even){flex-direction:row;justify-content:flex-start;text-align:left;gap:8px;padding:8px 10px;min-height:52px;}
+  .pn.rel-root .rel-action.mini .tx{align-items:flex-start;}
+  .pn.rel-root .rel-action.mini b{font-size:13.5px;line-height:1.15;}
+  .pn.rel-root .rel-action.mini small{display:none;}
+}
 `;
