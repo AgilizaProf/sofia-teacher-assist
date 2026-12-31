@@ -149,7 +149,7 @@ const css = `
 .hm-cred b{font-variant-numeric:tabular-nums;}
 .hm-cred-eq{font-weight:500;color:var(--pn-muted);}
 .hm-date{margin-left:auto;font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--pn-muted);}
-.hm-hello{margin:14px 0 14px;font-family:var(--pn-display);font-weight:800;font-size:34px;letter-spacing:-.045em;line-height:1.05;text-wrap:balance;}
+.hm-hello{margin:12px 0 12px;font-family:var(--pn-display);font-weight:800;font-size:30px;letter-spacing:-.045em;line-height:1.05;text-wrap:balance;}
 .hm-skel{display:inline-block;width:5em;height:.8em;margin-left:.3em;border-radius:8px;background:linear-gradient(90deg,#E4E8F0,#F2F4F8,#E4E8F0);background-size:200% 100%;animation:hmSkel 1.2s ease-in-out infinite;vertical-align:baseline;}
 @keyframes hmSkel{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @media (prefers-reduced-motion:reduce){.hm-skel{animation:none;}}
@@ -161,7 +161,7 @@ const css = `
 .hm-sofia-h .ic{width:28px;height:28px;border-radius:8px;background:var(--pn-ink);color:var(--pn-sun);display:flex;align-items:center;justify-content:center;}
 .hm-sofia-h .ic svg{width:16px;height:16px;}
 .hm-box{margin-top:10px;background:#fff;border:2px solid var(--pn-ink);border-radius:14px;padding:12px 12px 10px;}
-.hm-box textarea{width:100%;min-height:64px;border:0;resize:vertical;font-family:inherit;font-size:16px;line-height:1.45;color:var(--pn-ink);background:transparent;outline:none;}
+.hm-box textarea{width:100%;min-height:52px;border:0;resize:vertical;font-family:inherit;font-size:16px;line-height:1.45;color:var(--pn-ink);background:transparent;outline:none;}
 .hm-box-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .hm-pill{display:inline-flex;align-items:center;height:32px;padding:0 10px;border-radius:8px;background:var(--pn-bg);font-size:13px;font-weight:700;color:var(--pn-ink);border:0;font-family:inherit;}
 .hm-pill.curr{background:var(--pn-blue-soft);text-decoration:none;}
@@ -171,7 +171,7 @@ select.hm-pill{cursor:pointer;padding-right:6px;}
 .hm-icbtn.on{background:var(--pn-coral);border-color:var(--pn-ink);color:#fff;}
 .hm-send{margin-left:auto;height:40px;font-size:14px;}
 .hm-sugs{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;}
-.hm-sugs button{height:36px;padding:0 12px;border-radius:8px;border:1.5px solid var(--pn-line);background:#fff;font-family:inherit;font-size:14px;font-weight:600;color:var(--pn-ink);cursor:pointer;}
+.hm-sugs button{height:32px;padding:0 12px;border-radius:999px;border:1.5px solid rgba(20,22,31,.25);background:rgba(255,255,255,.55);font-family:inherit;font-size:13.5px;font-weight:600;color:var(--pn-ink);cursor:pointer;}
 .hm-sugs button:hover{border-color:var(--pn-ink);}
 
 .hm-app{margin-top:16px;display:inline-flex;align-items:center;gap:6px;padding:4px 2px;border:0;background:none;cursor:pointer;
@@ -193,10 +193,23 @@ select.hm-pill{cursor:pointer;padding-right:6px;}
   font-family:inherit;font-size:13.5px;font-weight:700;color:var(--pn-ink);cursor:pointer;white-space:nowrap;}
 .hm-add:hover{border-color:var(--pn-ink);border-style:solid;}
 
-.hm-sec{display:flex;justify-content:space-between;align-items:baseline;margin:24px 0 12px;}
+.hm-sec{display:flex;justify-content:space-between;align-items:baseline;margin:24px 0 10px;}
 .hm-sec h2{margin:0;font-family:var(--pn-display);font-weight:700;font-size:18px;}
 .hm-sec span{font-size:13.5px;color:var(--pn-muted);}
-.hm-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+.hm-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+.hm-tool{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--pn-surface);border:1.5px solid var(--pn-line);border-radius:14px;text-decoration:none;color:var(--pn-ink);
+  transition:border-color .15s,box-shadow .15s,transform .15s;min-width:0;}
+a.hm-tool:hover{border-color:var(--pn-ink);box-shadow:3px 3px 0 var(--pn-ink);transform:translate(-1px,-1px);}
+.hm-tool .hm-badge{width:40px;height:40px;border-radius:11px;}
+.hm-tool .hm-badge svg{width:20px;height:20px;}
+.hm-tool-txt{flex:1;min-width:0;}
+.hm-tool h3{margin:0;display:flex;align-items:center;gap:6px;font-family:var(--pn-display);font-weight:700;font-size:15.5px;letter-spacing:-.01em;}
+.hm-tool p{margin:2px 0 0;font-size:13px;line-height:1.35;color:var(--pn-muted);}
+.hm-tool .hm-tag{padding:2px 6px;font-size:10.5px;background:var(--pn-sun);}
+.hm-tool .hm-conta{min-width:26px;height:26px;font-size:13px;}
+.hm-tool-seta{flex-shrink:0;width:16px;height:16px;color:var(--pn-muted);}
+.hm-conta-sec{margin:26px 0 10px;font-family:var(--pn-display);font-weight:700;font-size:16px;}
+.hm-extras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
 .hm-card{display:flex;flex-direction:column;gap:10px;padding:16px;background:var(--pn-surface);border:1.5px solid var(--pn-line);border-radius:18px;text-decoration:none;color:var(--pn-ink);
   transition:border-color .15s,box-shadow .15s,transform .15s;min-width:0;}
 a.hm-card:hover,button.hm-card:hover{border-color:var(--pn-ink);box-shadow:4px 4px 0 var(--pn-ink);transform:translate(-2px,-2px);}
@@ -220,6 +233,15 @@ a.hm-card:hover,button.hm-card:hover{border-color:var(--pn-ink);box-shadow:4px 4
 .hm-card p{margin:3px 0 0;font-size:13.5px;line-height:1.4;color:var(--pn-muted);}
 .hm-go{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:700;color:var(--pn-green);margin-top:auto;}
 .hm-go svg{width:14px;height:14px;}
+.hm-extras .hm-card{flex-direction:row;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;}
+.hm-extras .hm-card .hm-tag{display:none;}
+.hm-extras .hm-card .hm-badge{width:40px;height:40px;border-radius:11px;}
+.hm-extras .hm-card .hm-badge svg{width:20px;height:20px;}
+.hm-extras .hm-card > span:nth-child(2){flex:1;min-width:0;}
+.hm-extras .hm-card h3{font-size:15.5px;}
+.hm-extras .hm-card p{font-size:13px;line-height:1.35;}
+.hm-extras .hm-go{margin-top:0;white-space:nowrap;}
+.hm-extras .hm-assinar-bts{flex:0 0 190px;flex-direction:column;margin-top:0;}
 
 .hm-modal-bg{position:fixed;inset:0;z-index:70;background:rgba(20,22,31,.5);display:flex;align-items:center;justify-content:center;padding:16px;}
 .hm-modal{width:100%;max-width:760px;max-height:90vh;overflow:auto;background:var(--pn-surface);border:2px solid var(--pn-ink);border-radius:20px;box-shadow:6px 6px 0 var(--pn-ink);padding:22px;}
@@ -231,7 +253,7 @@ a.hm-card:hover,button.hm-card:hover{border-color:var(--pn-ink);box-shadow:4px 4
   .hm{padding-bottom:110px;}
   .hm-wrap{padding:16px max(16px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));}
   .hm-date{display:none;}
-  .hm-hello{font-size:28px;margin:14px 0 10px;}
+  .hm-hello{font-size:25px;margin:12px 0 10px;}
   .hm-sofia{padding:14px;}
   .hm-time .lbl{display:none;}
   .hm-cred .bar{width:40px;}
@@ -241,7 +263,17 @@ a.hm-card:hover,button.hm-card:hover{border-color:var(--pn-ink);box-shadow:4px 4
   .hm-curr .hm-badge{width:36px;height:36px;}
   .hm-curr-txt{min-width:0;flex:1 1 200px;}
   .hm-slot,.hm-add{width:100%;justify-content:flex-start;}
-  .hm-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+  .hm-cards{grid-template-columns:1fr;gap:6px;}
+  .hm-tool{padding:10px 12px;gap:10px;border-radius:12px;}
+  .hm-tool .hm-badge{width:36px;height:36px;border-radius:10px;}
+  .hm-tool .hm-badge svg{width:18px;height:18px;}
+  .hm-tool h3{font-size:15px;}
+  .hm-tool p{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .hm-extras{grid-template-columns:1fr;gap:8px;}
+  .hm-extras .hm-card{padding:10px 12px;gap:10px;border-radius:12px;}
+  .hm-extras .hm-card .hm-badge{width:36px;height:36px;}
+  .hm-extras .hm-assinar{flex-wrap:wrap;}
+  .hm-extras .hm-assinar-bts{flex:1 1 100%;flex-direction:row;}
   .hm-card{padding:12px;gap:8px;}
   .hm-card .hm-badge{width:36px;height:36px;}
   .hm-card .hm-badge svg{width:18px;height:18px;}
@@ -334,34 +366,32 @@ export function Home() {
   const cardWa = (
     <Link
       to="/confirmar"
-      className="hm-card hm-card-wa"
+      className="hm-tool hm-card-wa"
       aria-label={
         pendentes > 0
           ? `${textoParaConfirmar(pendentes)}: mensagens do WhatsApp`
           : "Para confirmar: nada esperando do WhatsApp"
       }
     >
-      <span className="hm-card-top">
-        <span className="hm-badge" style={{ background: "#D9FDD3", color: "#0B7A55" }}>
-          <WhatsappLogo size={24} />
-        </span>
-        <span className={"hm-conta" + (pendentes > 0 ? " on" : "")} aria-hidden>
-          {pendentes}
-        </span>
+      <span className="hm-badge" style={{ background: "#D9FDD3", color: "#0B7A55" }}>
+        <WhatsappLogo size={22} />
       </span>
-      <span>
-        <h3>Para confirmar</h3>
+      <span className="hm-tool-txt">
+        <h3>
+          Para confirmar
+          <span className={"hm-conta" + (pendentes > 0 ? " on" : "")} aria-hidden>
+            {pendentes}
+          </span>
+        </h3>
         <p>
           {pendentes > 0
             ? "O que chegou pelo WhatsApp e espera seu sim"
             : "Nada esperando do WhatsApp"}
         </p>
       </span>
-      <span className="hm-go">
-        Abrir
+      <span className="hm-tool-seta" aria-hidden>
         <Svg w={2.5}>
-          <line x1="5" y1="12" x2="19" y2="12" />
-          <polyline points="12 5 19 12 12 19" />
+          <polyline points="9 6 15 12 9 18" />
         </Svg>
       </span>
     </Link>
@@ -571,29 +601,26 @@ export function Home() {
 
         <div className="hm-sec">
           <h2>Suas ferramentas</h2>
-          <span>{CARDS.length + 1 + (pendentes > 0 ? 1 : 0)} funções</span>
         </div>
         <nav className="hm-cards" aria-label="Funcionalidades">
           {pendentes > 0 && cardWa}
           {CARDS.map((c) => {
             const inner = (
               <>
-                <span className="hm-card-top">
-                  <span className="hm-badge" style={{ background: c.bg }}>
-                    <Svg>{c.icon}</Svg>
-                  </span>
-                  {c.tag && <span className="hm-tag">{c.tag}</span>}
+                <span className="hm-badge" style={{ background: c.bg }}>
+                  <Svg>{c.icon}</Svg>
                 </span>
-                <span>
-                  <h3>{c.title}</h3>
+                <span className="hm-tool-txt">
+                  <h3>
+                    {c.title}
+                    {c.tag && <span className="hm-tag">{c.tag}</span>}
+                  </h3>
                   <p>{c.desc}</p>
                 </span>
                 {c.to && (
-                  <span className="hm-go">
-                    Abrir
+                  <span className="hm-tool-seta" aria-hidden>
                     <Svg w={2.5}>
-                      <line x1="5" y1="12" x2="19" y2="12" />
-                      <polyline points="12 5 19 12 12 19" />
+                      <polyline points="9 6 15 12 9 18" />
                     </Svg>
                   </span>
                 )}
@@ -603,17 +630,23 @@ export function Home() {
               <Link
                 key={c.title}
                 to={c.to}
-                className="hm-card"
+                className="hm-tool"
                 data-track={alvoDeRota("inicio", c.to)}
               >
                 {inner}
               </Link>
             ) : (
-              <div key={c.title} className="hm-card soon" aria-disabled="true">
+              <div key={c.title} className="hm-tool soon" aria-disabled="true">
                 {inner}
               </div>
             );
           })}
+          {/* Sem mensagens esperando, o "Para confirmar" fica só no topo e no menu.
+              "Indique e ganhe" também fica no topo. */}
+        </nav>
+
+        <h2 className="hm-conta-sec">Sua conta</h2>
+        <div className="hm-extras">
           <button
             type="button"
             className="hm-card hm-card-btn"
@@ -716,9 +749,7 @@ export function Home() {
               </span>
             </div>
           )}
-          {/* Sem mensagens esperando, o "Para confirmar" fica só no topo e no menu,
-              e a grade fecha em linhas completas. "Indique e ganhe" também fica no topo. */}
-        </nav>
+        </div>
 
         {!app.instalado && (
           <button

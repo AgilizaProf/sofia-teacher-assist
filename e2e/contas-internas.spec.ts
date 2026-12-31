@@ -659,7 +659,7 @@ test.describe("Registro de uso: o app anota só categorias, números e sim/não"
       uso.filter((e) => e.event_type === "uso_clique").map((e) => `${e.route} ${e.metadata.alvo}`);
 
     // O atalho leva para outra tela: o toque fica na tela onde o botão está.
-    await page.locator('a.hm-card[href="/planejamento"]').first().click();
+    await page.locator('a.hm-tool[href="/planejamento"]').first().click();
     await expect(page).toHaveURL(/\/planejamento(\?|$)/);
     await expect.poll(toques).toEqual(["/ inicio.planejamento"]);
 
