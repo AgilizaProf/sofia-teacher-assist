@@ -59,7 +59,9 @@ const css = `
 .fs-item-pdfs button:hover{background:#CDEFE2;}
 .fs-todas{display:inline-block;margin-top:12px;font-weight:700;color:#0B7A55;font-size:14.5px;}
 @media (max-width:1100px){.fs-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
-@media (max-width:520px){.fs{padding:14px;border-radius:18px;box-shadow:3px 3px 0 #14161F;}.fs-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (max-width:520px){.fs{padding:14px;border-radius:18px;box-shadow:3px 3px 0 #14161F;}
+  .fs-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;padding-bottom:4px;}
+  .fs-card{flex:0 0 42%;scroll-snap-align:start;}}
 `;
 
 function Cadeado() {
@@ -216,8 +218,7 @@ function FolhasTrancadas(props: PropsFolhas) {
       <span className="fs-eyebrow">Complemento</span>
       <h2 id="fs-h">Atividades em folha (PDF)</h2>
       <p className="fs-sub">
-        Junto com a atividade da BNCC, o app sugere as folhas prontas para imprimir. Aparecem só as
-        que estão de acordo com a sua busca.
+        Folhas prontas para imprimir, de acordo com a sua busca.
       </p>
       <ul className="fs-chips" aria-label="Sua busca">
         {chips.map((c) => (

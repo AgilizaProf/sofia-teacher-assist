@@ -106,4 +106,47 @@ export const planPainelCss = `
   .pn.pl-root .pl-tool{padding:10px 12px;}
   .pn.pl-root :is(.pl-panel,.pl-cal-card,.pl-chain-card,.pl-chat-card,.pl-diary-card,.pl-d6-card,.atv-toolbar,.atv-hist){box-shadow:3px 3px 0 var(--pn-ink);border-radius:16px;}
 }
+
+/* Topo mais curto: título e contador na mesma linha, as quatro entradas
+   viram abas baixas (a explicação da aba escolhida fica logo abaixo). */
+.pl-title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.pl-title-row .pl-title{margin:0!important;}
+.pl-sr-only{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+.pn.pl-root .pl-tools-grid{margin-top:16px;}
+.pn.pl-root .pl-tool{min-height:0;padding:8px 12px;gap:10px;border-radius:14px;box-shadow:2px 2px 0 var(--pn-ink);}
+.pn.pl-root .pl-tool .ic{width:32px;height:32px;font-size:16px;border-radius:9px;}
+.pn.pl-root .pl-mode-head{margin-top:14px;}
+.pn.pl-root .pl-mode-head .pl-visoes{margin-top:0;}
+@media(max-width:1100px){.pl-tools-grid{grid-template-columns:repeat(4,minmax(0,1fr));}}
+@media(max-width:860px){
+  .pl-title{font-size:26px;}
+  .pn.pl-root .pl-tools-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px;}
+  .pn.pl-root .pl-tool{flex-direction:row;align-items:center;gap:8px;padding:8px 10px;}
+  .pn.pl-root .pl-tool .ic{width:30px;height:30px;font-size:15px;}
+  .pn.pl-root .pl-tool b{font-size:14px;}
+}
+
+/* Atividade: dica curta no lugar do quadro vazio grande */
+.pn.pl-root .atv-empty-dica{display:flex;align-items:center;gap:8px;margin:12px 2px 0;font-size:14px;line-height:1.45;color:var(--pn-muted);}
+.pn.pl-root .atv-empty-dica svg{flex:none;color:var(--pn-green);}
+@media(max-width:860px){
+  /* No celular: tema primeiro e os campos curtos dois por linha */
+  .pn.pl-root .atv-toolbar-row:not(.second){grid-template-columns:1fr 1fr;}
+  .pn.pl-root .atv-toolbar-row:not(.second) > .atv-field:first-child{grid-column:1/-1;}
+  .pn.pl-root .atv-toolbar-row:not(.second) > .atv-field.grow{grid-column:1/-1;order:-1;}
+  .pn.pl-root .atv-toolbar-row:not(.second) select{padding-right:24px;}
+}
+
+/* Semana: focos extras abrem num botão */
+.pn.pl-root .pl-pill.pl-pill-mais{border-style:dashed;background:transparent;font-weight:700;}
+/* Diário: humor com nome embaixo e um cartão só de resumo */
+.pn.pl-root .pl-d6-emojis button{width:auto;min-width:64px;height:auto;padding:6px 8px 5px;display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1;}
+.pn.pl-root .pl-d6-emojis button small{font-size:11px;font-weight:600;color:var(--pn-muted);white-space:nowrap;}
+.pn.pl-root .pl-d6-resumo .pl-d6-linha{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0 6px;font-size:14px;}
+.pn.pl-root .pl-d6-resumo .pl-d6-linha b{font-family:var(--pn-display);font-size:17px;}
+@media(max-width:860px){
+  .pn.pl-root .pl-d6-emojis{gap:6px;}
+  .pn.pl-root .pl-d6-emojis button{min-width:0;flex:1 1 0;padding:6px 2px 5px;}
+  .pn.pl-root .pl-d6-emojis button small{font-size:10px;white-space:normal;text-align:center;}
+}
 `;
