@@ -7847,6 +7847,30 @@ Maior planeta; J\xFApiter`}),React.createElement("div",{className:"dm-botoes"},R
 window.__aprofTentarJogos&&window.__aprofTentarJogos();
 </script>
 <script>
+/* Celular: as categorias ficam recolhidas atrás de um botão que mostra a categoria
+   escolhida. Tocar no botão abre as categorias; escolher uma fecha de novo.
+   O botão fica fora do que o React desenha (entra antes da lista de categorias). */
+(function(){var html=document.documentElement;
+ function rotulo(cats){var a=cats.querySelector('.jg-cat.ativo');if(!a)return"Todos";var n=a.querySelector('small');var t=a.textContent.trim();
+   if(n){var c=n.textContent.trim();t=t.slice(0,t.length-c.length).trim()+" \u00b7 "+c;}return t;}
+ function montar(){var cats=document.querySelector('.jg-seletor > .jg-cats');var btn=document.querySelector('.jg-cats-botao');
+   if(!cats){return;}
+   if(!btn||btn.nextElementSibling!==cats){if(btn)btn.remove();btn=document.createElement('button');btn.type='button';btn.className='jg-cats-botao';
+     btn.setAttribute('aria-controls','jg-cats-lista');
+     btn.innerHTML='<span class="jg-cats-botao-tit">Categoria</span><span class="jg-cats-botao-val"></span><span class="jg-cats-botao-seta" aria-hidden="true"></span>';
+     btn.addEventListener('click',function(){html.classList.toggle('jg-cats-aberto');atualizar();});
+     cats.id='jg-cats-lista';cats.parentNode.insertBefore(btn,cats);
+     cats.addEventListener('click',function(e){if(e.target.closest('.jg-cat')){html.classList.remove('jg-cats-aberto');setTimeout(atualizar,0);}});}
+   atualizar();}
+ function atualizar(){var cats=document.querySelector('.jg-seletor > .jg-cats');var btn=document.querySelector('.jg-cats-botao');if(!cats||!btn)return;
+   var v=rotulo(cats);var el=btn.querySelector('.jg-cats-botao-val');if(el.textContent!==v)el.textContent=v;
+   var ab=html.classList.contains('jg-cats-aberto')?"true":"false";if(btn.getAttribute('aria-expanded')!==ab)btn.setAttribute('aria-expanded',ab);
+   var lbl=(ab==="true"?"Fechar categorias. ":"Mostrar categorias. ")+"Categoria escolhida: "+v;if(btn.getAttribute('aria-label')!==lbl)btn.setAttribute('aria-label',lbl);}
+ var agendado=0;new MutationObserver(function(){if(agendado)return;agendado=requestAnimationFrame(function(){agendado=0;montar();});})
+   .observe(document.getElementById('root'),{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class']});
+ montar();})();
+</script>
+<script>
 /* Dentro do app: avisa a página quando um jogo está aberto, para o jogo ocupar a tela inteira. */
 (function(){if(window.parent===window)return;var ult=null;
  function av(){var on=!!(document.querySelector('.dm-jogando'));if(on!==ult){ult=on;try{window.parent.postMessage({aprofFerramenta:"imersivo",on:on},location.origin);}catch(e){}}}
