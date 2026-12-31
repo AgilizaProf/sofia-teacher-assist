@@ -15,6 +15,18 @@
 - Como combinado com o Pedro antes de publicar ("desfaço se piorar"), as regras do chat voltaram ao texto de 29/12, o da segunda leva. A seção de 29/12 abaixo fica como registro do que foi tentado.
 - A versão corrigida fica para uma quarta leva, a publicar só com aprovação e nova medição no ar.
 
+### Quarta leva: a terceira de volta, com as correções da medição de 30/12
+
+- Voltam os ajustes da terceira leva (seção de 29/12 abaixo) e entra o que a medição de 30/12 pediu.
+- A Sofia não gera imagens: questão que precisa de figura traz a figura descrita no enunciado (o exemplo da regra usa fração unitária, como pede a EF04MA09) ou pede que o(a) estudante desenhe. Nada de espaço reservado entre colchetes no lugar de figura ou de resposta. A tarefa do chat, no fim do prompt, repete a proibição (`buildSystemPrompt` em `src/server/sofia-chat.server.ts`, agora com teste).
+- "Gabarito" com a resposta escrita de cada questão; em questão de desenhar, o que o desenho deve mostrar.
+- Plano de aula com cada parte em uma linha, sem subitens: materiais separados por vírgula e cada etapa do passo a passo em até duas frases.
+- Atividade prática e da Educação Infantil com ordem própria: título, habilidade BNCC em uma linha, materiais em uma linha, até 5 passos de uma linha cada, uma linha com o que observar, uma linha de adaptação e o bloco final.
+- Uma habilidade BNCC por documento (outra só se o documento tratar de dois temas). Antes eram até duas, e cada descrição oficial tem de 100 a 320 caracteres.
+- "Apoio teórico" com autores da lista do princípio 5.
+- O texto fixo passa de 24.036 para 25.361 caracteres, cerca de 370 tokens a mais de entrada por mensagem. Na medição de 30/12, a saída menor compensou a entrada maior e o custo ficou igual; conferir de novo os créditos na próxima medição.
+- Critério para manter no ar, combinado antes de publicar: nenhuma das cinco respostas com defeito (espaço reservado, gabarito em branco, caminho errado, oferta do que a Sofia não faz, resposta cortada) e total das cinco não maior que o de 29/12 (8.549 caracteres).
+
 ## Chat — 2026-12-29 (Constituição continua v1.3)
 
 ### Medição da leva de 28/12 no ar (29/12, 6h08)

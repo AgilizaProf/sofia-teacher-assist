@@ -51,16 +51,65 @@ describe("Constituição da Sofia: app e edge functions iguais (N10)", () => {
     for (const t of [
       "Atividade com tema e ano (ou turma) informados: entregue na hora, sem perguntar",
       "Sem próxima ação óbvia, termine sem oferta",
-      "sem alunos PCD cadastrados, só uma linha geral",
+      "Sem aluno PCD cadastrado, só UMA linha geral",
       "cada célula com no máximo 10 palavras",
-      "Rubrica: a habilidade BNCC avaliada em uma linha (com código)",
-      "avaliação e o bloco final (📎)",
+      "Rubrica: primeiro UMA linha com a habilidade BNCC avaliada",
+      "avaliação e o bloco final.",
       'no formato "| Critério | Ótimo |" com o separador "|---|---|"',
     ]) {
       expect(p).toContain(t);
     }
     // O exemplo antigo era repetido até onde não fazia sentido (rubrica "para imprimir").
     expect(p).not.toContain("Quer que eu transforme em atividade para imprimir?");
+  });
+
+  it("regras da segunda medição: atividade é folha do estudante, documento sem abertura, bloco final inteiro", () => {
+    const p = app.buildSofiaPrompt("teste");
+    for (const t of [
+      "é a folha do(a) estudante, não um plano de aula",
+      '"Gabarito" com a resposta escrita de cada questão, uma linha por questão',
+      "em vez de questões, uma proposta prática",
+      "Documento começa pelo título, sem saudação nem frase de abertura",
+      "você não cadastra nem altera nada no app",
+      "sem lista por tipo de deficiência",
+      "Nada depois da tabela: nem lista de habilidades, nem observações",
+      "curtas e sempre completas (nunca só o emoji)",
+    ]) {
+      expect(p).toContain(t);
+    }
+    // O bloco final tem um nome só nas regras e as quatro linhas, nesta ordem.
+    expect(p).not.toContain("bloco de transparência");
+    expect(p).not.toContain("bloco final (📎)");
+    const ordem = ["📎 Fontes:", "🎯 Habilidades BNCC:", "📚 Apoio teórico:", "⚖️ Base legal:"].map(
+      (t) => p.indexOf(t),
+    );
+    expect(ordem.every((i) => i > 0)).toBe(true);
+    expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
+  });
+
+  it("regras da terceira medição: figura descrita em palavras, gabarito preenchido, uma linha por parte", () => {
+    const p = app.buildSofiaPrompt("teste");
+    for (const t of [
+      // A folha de frações veio com "[Espaço para imagens…]" no lugar de duas questões e do gabarito.
+      "Você NÃO gera imagens",
+      "descreva a figura no enunciado",
+      "Nunca deixe espaço reservado entre colchetes no lugar de figura ou de resposta",
+      "em questão de desenhar, o que o desenho deve mostrar",
+      // Plano e atividade prática cresceram: passos com subitens, duas habilidades com descrição.
+      "Cada parte em UMA linha, sem subitens",
+      "até 5 passos de uma linha cada (sem subitens)",
+      "uma linha com o que observar",
+      "só a principal (outra, só se o documento tratar de dois temas)",
+      // "Autores ligados ao tema" trouxe divulgadores científicos, fora da lista do princípio 5.
+      "📚 Apoio teórico: [1-2 autores da lista do princípio 5]",
+    ]) {
+      expect(p).toContain(t);
+    }
+    expect(p).not.toContain("autores ligados ao tema");
+    expect(p).not.toContain("Cada parte em uma ou duas linhas");
+    expect(p).not.toContain("a principal (no máximo 2)");
+    // O exemplo de figura descrita usa fração unitária, como pede a habilidade do 4º ano (EF04MA09).
+    expect(p).toContain("dividido em 4 partes iguais e 1 foi pintada");
   });
 
   it("mapa do app manda cadastrar aluno onde o botão existe de verdade", () => {

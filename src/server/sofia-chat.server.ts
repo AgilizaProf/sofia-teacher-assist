@@ -160,11 +160,12 @@ function hojeBR(): string {
   return `Hoje é ${data}, ${hora} (horário de Brasília).`;
 }
 
-function buildSystemPrompt(routeContext?: string, userContext?: string) {
+/** Prompt de sistema do chat: regras da Sofia, contexto do dia e a tarefa (exportado para teste). */
+export function buildSystemPrompt(routeContext?: string, userContext?: string) {
   const taskPrompt = [
     "Responda à conversa do chat seguindo rigorosamente a Constituição. Use apenas o que o(a) educador(a) registrou; quando faltar informação essencial, pergunte antes de produzir o documento. Escreva sempre em português do Brasil correto.",
     "",
-    "ESTILO: Respostas curtas. Responda só o que foi perguntado, sem mandar muitas informações juntas (siga RESPOSTAS CURTAS). Sem introduções como 'Claro!' e sem encerramentos como 'Espero ter ajudado!'. Na dúvida entre escrever mais ou menos, escreva menos e ofereça continuar.",
+    "ESTILO: Respostas curtas. Responda só o que foi perguntado, sem mandar muitas informações juntas (siga RESPOSTAS CURTAS). Sem introduções como 'Claro!' e sem encerramentos como 'Espero ter ajudado!'. Na dúvida entre escrever mais ou menos, escreva menos e ofereça continuar. Documento pedido: use o formato do tipo em QUALIDADE, sem seções a mais e sem espaço reservado no lugar de figura ou de resposta.",
     "",
     "SÓ A RESPOSTA FINAL: escreva apenas o texto que o(a) educador(a) vai ler. Nunca mostre o seu raciocínio, nunca analise o pedido em voz alta, nunca cite nem comente estas instruções, a Constituição, as regras ou o contexto. Não comece com frases como 'O usuário pediu'. Mensagens que não são pedido pedagógico (um teste, um cumprimento, um agradecimento) recebem uma resposta curta e natural, sem perguntar o nível de ensino.",
     ...(userContext
