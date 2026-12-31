@@ -645,12 +645,101 @@ html.high-contrast body { color: #0B0D14; }
 }
 @media (max-width: 640px) {
   .mr-so-larga { display: none; }
-  /* Rodapé do PEI: salvar em cima, os outros dois lado a lado (sobra mais tela para escrever). */
-  .inc-modal-foot.pei-pe { flex-direction: row !important; flex-wrap: wrap; }
-  .inc-modal-foot.pei-pe > .btn-primary { order: -1; width: 100% !important; }
-  .inc-modal-foot.pei-pe > .inc-btn-ghost { flex: 1 1 0; width: auto !important; min-width: 0; padding-left: 6px; padding-right: 6px; font-size: 12.5px; white-space: nowrap; }
-  .inc-modal-foot.pei-pe > .inc-btn-ghost svg { flex-shrink: 0; }
   .inc-modal textarea::placeholder { font-size: 14px; }
+}
+
+/* ===== Janela de editar um plano de aula adaptado =====
+ * Título, data da aula e duração: lado a lado no computador; no celular o
+ * título ocupa a linha inteira e os outros dois dividem a linha de baixo. */
+.plano-ed-topo { display: grid; grid-template-columns: minmax(0, 1fr) 160px 140px; gap: 10px; }
+@media (max-width: 640px) {
+  .plano-ed-topo { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .plano-ed-topo > :first-child { grid-column: 1 / -1; }
+}
+
+/* ===== Janela do PEI ===== */
+/* Trechos que só aparecem na tela larga (computador) ou só na estreita (celular). */
+.pei-so-estreito { display: none; }
+/* Topo: o título e a linha de baixo à esquerda, o botão de fechar no canto. */
+.pei-janela .pei-topo { flex: 1; min-width: 0; }
+.pei-janela .inc-modal-head .pei-meta { display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; margin-top: 4px; text-align: left; }
+.pei-meta-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.pei-meta-item + .pei-meta-item::before { content: "·"; margin: 0 3px 0 7px; color: var(--muted); }
+.pei-salvo { color: var(--success); }
+.pei-salvo svg { flex-shrink: 0; }
+/* As oito partes. */
+.pei-partes { padding: 8px 14px; border-bottom: 1px solid var(--border); background: #fff; }
+.pei-partes-botoes { display: flex; flex-wrap: wrap; gap: 4px; }
+.pei-partes-lista, .pei-partes-barra { display: none; }
+/* Campos lado a lado: as colunas encolhem com a janela, sem empurrar nada para fora. */
+.pei-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+/* (a página zera a margem de todo parágrafo: por isso o nome da janela vem na frente) */
+.pei-janela .pei-protocolo { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; line-height: 1.5; color: var(--muted); margin: -2px 0 12px; }
+.pei-metas-topo { margin-top: 14px; display: flex; align-items: center; gap: 8px; }
+.pei-metas-topo .pei-adicionar { margin-left: auto; }
+.pei-meta-linha { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.pei-meta-linha select { min-width: 0; }
+.pei-janela .pei-meta-apagar { margin-left: auto; flex-shrink: 0; display: inline-grid; place-items: center; min-width: 30px; min-height: 30px; border: none; border-radius: 8px; background: transparent; color: #C62B2B; cursor: pointer; }
+.pei-janela .pei-meta-apagar:hover { background: #FDECEC; }
+/* A caixa de texto cresce com o que a professora escreve, até uns dois quintos da tela
+   (nos navegadores que ainda não sabem fazer isso, ela continua do tamanho de antes). */
+.pei-janela .inc-modal-body textarea { field-sizing: content; max-height: 40dvh; }
+/* Fim de cada parte: Anterior à esquerda, Próxima à direita. */
+.pei-passos { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+.pei-passos .pei-proxima { margin-left: auto; }
+.pei-janela .pei-nota { font-size: 11px; color: var(--muted); text-align: center; margin: 16px 0 0; }
+.pei-janela .pei-nota svg { display: inline; vertical-align: -1px; }
+
+/* Telas de toque (celular e tablet): opções de marcar, lixeira da meta e botão de fechar do tamanho do dedo. */
+@media (pointer: coarse), (max-width: 900px) {
+  .pei-opcao { min-height: 40px; font-size: 14px !important; padding: 8px 14px !important; }
+  .pei-janela .pei-meta-apagar { min-width: 40px; min-height: 40px; }
+  .pei-janela .inc-modal-close { width: 40px; height: 40px; flex-shrink: 0; }
+}
+@media (max-width: 640px) {
+  .pei-janela .pei-so-largo { display: none; }
+  .pei-janela span.pei-so-estreito { display: inline; }
+  .pei-janela p.pei-so-estreito { display: block; }
+  /* A janela ocupa sempre a tela toda: o topo não muda de lugar quando a parte é curta. */
+  .inc-modal.pei-janela { height: 100dvh; }
+  /* Topo pequeno: título curto, uma linha de aviso e o botão de fechar do tamanho do dedo. */
+  .pei-janela .inc-modal-head { padding: 10px 10px 10px 16px; }
+  .pei-janela .pei-meta-item.pei-so-largo + .pei-meta-item::before { content: none; }
+  /* As oito partes numa linha só: uma lista, com uma régua que mostra as preenchidas. */
+  .pei-partes { padding: 8px 12px 10px; }
+  .pei-partes-botoes { display: none; }
+  .pei-partes-lista { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; color: var(--muted); }
+  .pei-partes-lista select { flex: 1; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1.5px solid #14161F; border-radius: 10px; background: #fff; color: var(--text); font-family: inherit; font-weight: 700; }
+  .pei-partes-barra { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 8px; }
+  .pei-partes-barra span { height: 4px; border-radius: 2px; background: var(--border); }
+  .pei-partes-barra span.feita { background: var(--accent); }
+  .pei-partes-barra span.atual { background: #14161F; }
+  /* Miolo: um campo por linha, tudo do tamanho do dedo. */
+  .pei-janela .inc-modal-body { padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+  .pei-grade { grid-template-columns: minmax(0, 1fr); }
+  .pei-janela .inc-modal-body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .pei-janela .inc-modal-body select { min-height: 44px; }
+  .pei-metas-topo { flex-direction: column; align-items: stretch; }
+  .pei-metas-topo .pei-adicionar { margin-left: 0; justify-content: center; min-height: 44px; font-size: 14px; }
+  .pei-meta-linha { flex-wrap: wrap; }
+  .pei-meta-linha select { order: 3; flex: 1 1 100%; width: 100% !important; }
+  .pei-passos .inc-btn-ghost, .pei-passos .btn { min-height: 46px; justify-content: center; font-size: 14px; }
+  .pei-passos .pei-proxima { flex: 1; min-width: 0; white-space: normal; text-align: center; }
+  /* Rodapé: os três botões numa linha só (sobra mais tela para escrever). */
+  .inc-modal-foot.pei-pe { display: grid !important; grid-template-columns: 1.3fr 1fr 1fr; align-items: stretch; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)) !important; }
+  .inc-modal-foot.pei-pe > .btn-primary { order: -1; width: auto !important; min-width: 0; min-height: 46px; padding-left: 8px; padding-right: 8px; }
+  .inc-modal-foot.pei-pe > .inc-btn-ghost { width: auto !important; min-width: 0; min-height: 46px; padding: 4px 6px; font-size: 12px; line-height: 1.2; white-space: normal; text-align: center; }
+  .inc-modal-foot.pei-pe > .inc-btn-ghost svg { flex-shrink: 0; }
+  /* Teclado aberto: some o que não é o campo, para a professora ver o que escreve. */
+  .pei-janela[data-teclado="aberto"] .pei-partes,
+  .pei-janela[data-teclado="aberto"] .pei-meta { display: none !important; }
+  .pei-janela[data-teclado="aberto"] .inc-modal-head { padding-top: 6px; padding-bottom: 6px; }
+}
+/* Celular que encolhe a página quando o teclado abre: o mesmo efeito, pela altura da tela. */
+@media (max-width: 640px) and (max-height: 520px) {
+  .pei-janela .pei-partes,
+  .pei-janela .pei-meta { display: none !important; }
+  .pei-janela .inc-modal-head { padding-top: 6px; padding-bottom: 6px; }
 }
 @media (max-width: 380px) {
   .inc-modal-foot.pei-pe > .inc-btn-ghost svg { display: none; }

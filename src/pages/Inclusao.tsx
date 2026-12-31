@@ -187,8 +187,9 @@ const css = `
 .panel.active{display:flex;}
 
 .section{background:#fff;border:1px solid var(--border);border-radius:13px;padding:18px 20px;}
+/* Topo de cada aba da ficha: o título numa linha, a etiqueta e os botões embaixo, separados uns dos outros e do que vem depois. */
+.section-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px;}
 .section-head h3{font-family:'Sora',serif;font-weight:700;font-size:18px;letter-spacing:-.2px;flex:1 1 100%;min-width:0;overflow-wrap:break-word;word-break:normal;}
-.section-head h3{font-family:'Sora',serif;font-weight:700;font-size:18px;letter-spacing:-.2px;flex:1;}
 .section-head .legal{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--muted);background:var(--bg);padding:4px 8px;border-radius:6px;font-weight:500;}
 
 .simple{background:#fff;border:1px solid var(--border);border-radius:13px;padding:18px 20px;}
@@ -244,7 +245,9 @@ const css = `
   .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;overflow-x:visible;}
   .tab{flex:none;width:100%;}
   .inc-modal{max-width:100% !important;max-height:94dvh;height:auto;border-radius:20px 20px 0 0;border-bottom:0;box-shadow:none;}
-  .inc-modal-head{padding:14px 16px;gap:10px;}
+  /* Topo da janela: o título ocupa a largura toda, com o X ao lado, e o detalhe vai para a linha de baixo. */
+  .inc-modal-head{padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:2px;}
+  .inc-modal-head > .meta{grid-column:1 / -1;grid-row:2;text-align:left;}
   .inc-modal-head h2{font-size:17px;line-height:1.25;}
   .inc-modal-body{padding:16px;-webkit-overflow-scrolling:touch;padding-bottom:calc(16px + env(safe-area-inset-bottom));}
   .inc-modal-foot{padding:12px 16px calc(12px + env(safe-area-inset-bottom)) !important;flex-direction:column-reverse;align-items:stretch;gap:8px;position:sticky;bottom:0;background:#fff;z-index:5;border-top:1px solid var(--border);}
@@ -316,6 +319,15 @@ const css = `
 .plan-strat b{display:block;color:var(--accent-warm);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px;}
 .plan-strat span{color:rgba(255,255,255,.85);font-size:12.5px;line-height:1.45;}
 .plan-list{display:flex;flex-direction:column;gap:10px;margin-top:14px;}
+/* Barra da lista de planos: quando não cabe numa linha, o que sobra desce inteiro para a linha de baixo. */
+.plan-barra{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 2px;}
+.plan-barra > *{white-space:nowrap;}
+.plan-modo{margin-left:auto;display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+@media(max-width:640px){
+  .plan-barra > button{min-height:40px;}
+  .plan-modo{margin-left:0;flex:1 1 100%;}
+  .plan-modo button{flex:1;min-height:40px;}
+}
 .plan-item{background:#fff;border:1px solid var(--border);border-radius:11px;padding:14px 16px;display:grid;grid-template-columns:80px 1fr auto;gap:14px;align-items:center;}
 @media(max-width:720px){.plan-item{grid-template-columns:1fr;}}
 .plan-item .when{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;}
@@ -397,7 +409,8 @@ const css = `
 .anam-summary{width:100%;display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:12px 14px;background:#fff;cursor:pointer;text-align:left;border:none;}
 .anam-summary:hover{background:#FAFBFE;}
 .anam-summary .label{display:flex;flex-direction:column;gap:6px;min-width:0;}
-.anam-summary .label b{font-weight:600;font-size:13px;color:var(--text);display:flex;align-items:center;gap:8px;}
+.anam-summary .label b{font-weight:600;font-size:13px;color:var(--text);display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;}
+.anam-summary .label b span{white-space:nowrap;}
 .anam-summary .label .bar{height:5px;background:var(--bg);border-radius:99px;overflow:hidden;width:100%;max-width:280px;}
 .anam-summary .label .bar > div{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-warm));transition:width .25s;}
 .anam-summary .label .bar > div.ok{background:linear-gradient(90deg,#10B981,#34D399);}
@@ -3046,14 +3059,14 @@ ${ident}
                     ) : (
                       <div className="plan-list">
                         {studentPlans.length > 0 && (
-                          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 2px" }}>
+                          <div className="plan-barra">
                             <button type="button" className="inc-btn-ghost" onClick={toggleSelTodos}>
                               {todosSelecionados ? "Desmarcar todos" : "Selecionar todos"}
                             </button>
                             <span style={{ fontSize: 12, color: "var(--muted)" }}>
                               {selecionadosCount} de {studentPlans.length} selecionado(s)
                             </span>
-                            <div style={{ marginLeft: "auto", display: "inline-flex", border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden" }}>
+                            <div className="plan-modo">
                               {(["completo", "topicos"] as const).map((m) => (
                                 <button
                                   key={m}
@@ -3299,10 +3312,12 @@ ${ident}
                                   background: it.ok ? "#DCFCE7" : "#F3F4F6",
                                   color: it.ok ? "#166534" : "#9CA3AF",
                                   border: `1px solid ${it.ok ? "#86EFAC" : "#E5E7EB"}`,
-                                  fontWeight: 800, fontSize: 12, lineHeight: 1,
+                                  fontWeight: 800, fontSize: 12, lineHeight: 1, flexShrink: 0,
                                 }}>{it.ok ? "✓" : "—"}</span>
-                                <b style={{ color: it.ok ? "var(--text)" : "var(--muted)" }}>{it.label}</b>
-                                <span style={{ color: "var(--muted)", fontSize: 12 }}>· {it.detail}</span>
+                                <span style={{ minWidth: 0 }}>
+                                  <b style={{ color: it.ok ? "var(--text)" : "var(--muted)" }}>{it.label}</b>
+                                  <span style={{ color: "var(--muted)", fontSize: 12, marginLeft: 10, display: "inline-block" }}>· {it.detail}</span>
+                                </span>
                               </div>
                             ))}
                             {!items.some((i) => i.ok) && (
@@ -3372,7 +3387,7 @@ ${ident}
                       </div>
                       {parecerAtual && (
                         <div style={{ marginTop: 14, padding: 14, background: "#fff", border: "1px solid var(--border)", borderRadius: 10, display: "flex", flexDirection: "column", gap: 10 }}>
-                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 8, rowGap: 2 }}>
                             <b style={{ fontFamily: "'Sora',serif", fontSize: 15 }}>{parecerAtual.titulo || "Parecer descritivo"}</b>
                             <span style={{ fontSize: 11, color: "var(--muted)" }}>
                               {parecerAtual.periodoLabel ? `${parecerAtual.periodoLabel} · ` : ""}Gerado em {parecerAtual.geradoEm}
