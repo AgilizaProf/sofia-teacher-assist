@@ -12,8 +12,20 @@
  */
 export const APROF_PREFIX = "aprof:";
 
+let limpezas = 0;
+
+/**
+ * Quantas vezes este aparelho foi limpo desde que a página abriu. Quem estava
+ * no meio de um envio ou de uma leitura da conta compara antes e depois: se
+ * mudou, ela saiu da conta, e nada pode voltar a ser guardado no aparelho.
+ */
+export function limpezasFeitas(): number {
+  return limpezas;
+}
+
 export function clearLocalAppData() {
   if (typeof window === "undefined") return;
+  limpezas++;
   try {
     const toRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i++) {

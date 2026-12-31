@@ -239,6 +239,12 @@ describe("partes da tela, saídas e falhas", () => {
     expect(nomeParte("inclusao.lista")).toBe("Inclusão: Lista de alunos");
   });
 
+  it("as abas da ficha do aluno aparecem com o nome que a professora vê", () => {
+    expect(nomeParte("inclusao.hoje")).toBe("Inclusão: Resumo");
+    expect(nomeParte("inclusao.pei")).toBe("Inclusão: PEI");
+    expect(nomeParte("inclusao.rel")).toBe("Inclusão: Relatório");
+  });
+
   it("as listas de Pareceres têm nome", () => {
     expect(nomeParte("pareceres.all")).toBe("Pareceres: Todos");
     expect(nomeParte("pareceres.todo")).toBe("Pareceres: A fazer");

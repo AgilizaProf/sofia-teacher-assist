@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   contarPeisPorAluno,
   exAlunosComPei,
+  peiMaisNovoPorAluno,
   peisDoAluno,
   peisSemAluno,
   proximaVersao,
@@ -70,5 +71,13 @@ describe("PEIs salvos por aluno (página PEI / PDI)", () => {
     expect(proximaVersao(salvos, "lucas", "3º bimestre")).toBe(1);
     expect(proximaVersao(salvos, "maria", "1º bimestre")).toBe(2);
     expect(proximaVersao([], "maria", "1º bimestre")).toBe(1);
+  });
+
+  it("o PEI mais novo de cada aluno é o primeiro que veio dele", () => {
+    const maisNovo = peiMaisNovoPorAluno(salvos);
+    expect(maisNovo.get("lucas")?.id).toBe("p3");
+    expect(maisNovo.get("maria")?.id).toBe("p4");
+    expect(maisNovo.has("sem-pei-salvo")).toBe(false);
+    expect(peiMaisNovoPorAluno([]).size).toBe(0);
   });
 });
