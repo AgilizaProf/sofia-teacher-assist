@@ -268,15 +268,6 @@ const css = `
   /* Card proativo da Sofia ("X alunos prontos pra parecer…") oculto no mobile
    * a pedido — ele cobria/quebrava em telas pequenas. Permanece no desktop. */
   .rel-sofia-bubble{display:none!important;}
-  /* Avaliação BNCC: empilha a descrição da habilidade acima dos botões de
-   * status (NO/NA/ED/CO), para o texto não quebrar letra a letra. */
-  .rel-bncc-row{flex-direction:column;align-items:stretch!important;gap:8px!important;}
-  .rel-bncc-btns{justify-content:flex-start;flex-wrap:wrap;}
-  /* Rodapé: botões em largura total, sem esmagar. */
-  .rel-bncc-foot{flex-direction:column;align-items:stretch;}
-  .rel-bncc-foot > button,.rel-bncc-foot > div{width:100%;}
-  .rel-bncc-foot > div{flex-direction:column;}
-  .rel-bncc-foot > div > button{width:100%;justify-content:center;}
 }
 @media (max-width:480px){
   .rel-page{padding:14px 12px;}
@@ -1030,10 +1021,6 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
       for (let j = 0; j < count; j++) delete cur[`${areaIdx}.${j}`];
       return { ...prev, [id]: cur };
     });
-  const cycleStatus = (cur: BnccStatus | undefined): BnccStatus => {
-    const order: BnccStatus[] = ["no", "na", "ed", "co"];
-    return order[(order.indexOf(cur || "no") + 1) % order.length];
-  };
   const computeProgress = (id: string, turma: string, pcd?: string) => {
     const rub = getAlunoRubric(id);
     const keys = competKeysFor(id, turma, pcd);
@@ -1826,29 +1813,14 @@ ${parecerHtml}
                 <button onClick={() => setBnccOpen(null)} aria-label="Fechar" style={{ background: "transparent", border: 0, cursor: "pointer", color: "var(--text-soft)" }}><X size={18} /></button>
               </div>
 
-              <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--line-soft)", background: "#FAF8F2" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700, color: "var(--text)", marginBottom: 6 }}>
-                  <span>Progresso da avaliação</span>
-                  <span>{pctPreenchido}% avaliado · {resumo}</span>
-                </div>
-                <div style={{ height: 8, background: "#EEE9DC", borderRadius: 99, overflow: "hidden" }}>
+              <div className="rel-bncc-prog">
+                <div style={{ height: 8, background: "#EEE9DC", borderRadius: 99, overflow: "hidden", flex: 1 }}>
                   <div style={{ width: `${pctPreenchido}%`, height: "100%", background: "#0B7A55", transition: "width .3s" }} />
                 </div>
-                <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
-                  {STATUS.map((s) => (
-                    <span
-                      key={s.k}
-                      title={s.label}
-                      style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: s.color, background: s.bg, padding: "3px 8px 3px 3px", borderRadius: 99, border: `1px solid ${s.color}22` }}
-                    >
-                      <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 22, height: 18, padding: "0 6px", borderRadius: 99, background: s.color, color: "#fff", fontSize: 10, fontWeight: 800, letterSpacing: ".04em" }}>{s.short}</span>
-                      {s.label}
-                    </span>
-                  ))}
-                </div>
+                <span>{pctPreenchido === 0 ? "Toque em uma opção para cada item" : `${pctPreenchido}% avaliado · ${resumo}`}</span>
               </div>
 
-              <div style={{ overflowY: "auto", padding: "8px 20px 16px" }}>
+              <div className="rel-bncc-lista" style={{ overflowY: "auto", padding: "8px 20px 16px" }}>
                 {!ei && areas.length === 0 && (
                   <div style={{ margin: "16px 0", padding: 14, background: "#FCF1DC", border: "1px solid #E9A23B", borderRadius: 10, fontSize: 13, color: "#7a5a12" }}>
                     Esta turma ainda não tem <b>etapa/ano</b> definidos. Defina em <b>Início → Turmas</b> (Educação Infantil ou o ano do Fundamental) para a avaliação usar a base correta da BNCC.
@@ -1876,32 +1848,28 @@ ${parecerHtml}
                 )}
                 {areas.map((area, ai) => (
                   <div key={area.area} style={{ marginTop: 14 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
-                      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-soft)", flex: "1 1 100%", minWidth: 0, overflowWrap: "break-word", wordBreak: "normal" }}>{area.area}</div>
-                      <div style={{ display: "inline-flex", gap: 4 }}>
-                        <span style={{ fontSize: 10, color: "var(--text-soft)", alignSelf: "center", marginRight: 4 }}>Aplicar a todos:</span>
-                        {STATUS.map((s) => (
-                          <button
-                            key={s.k}
-                            type="button"
-                            onClick={() => setAreaStatus(id, ai, area.comps.length, s.k)}
-                            title={`Marcar todas como ${s.label}`}
-                            style={{ cursor: "pointer", border: `1px dashed ${s.color}`, background: "#fff", color: s.color, borderRadius: 8, padding: "3px 7px", fontSize: 10, fontWeight: 800 }}
-                          >{s.short}</button>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() => clearAreaStatus(id, ai, area.comps.length)}
-                          title="Resetar competências desta área para o estado padrão (não observada)"
-                          style={{ cursor: "pointer", border: "1px dashed var(--line)", background: "#fff", color: "var(--text-soft)", borderRadius: 8, padding: "3px 7px", fontSize: 10, fontWeight: 800 }}
-                        >Limpar área</button>
+                    <div className="rel-bncc-area">
+                      <div className="rel-bncc-area-nome">{area.area}</div>
+                      <div className="rel-bncc-area-acoes">
+                        <select
+                          value=""
+                          aria-label={`Marcar todas de ${area.area}`}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (v === "limpar") clearAreaStatus(id, ai, area.comps.length);
+                            else if (v) setAreaStatus(id, ai, area.comps.length, v as BnccStatus);
+                          }}
+                        >
+                          <option value="">Marcar todas…</option>
+                          {STATUS.map((s) => <option key={s.k} value={s.k}>{s.label}</option>)}
+                          <option value="limpar">Limpar esta área</option>
+                        </select>
                         {colegas.length > 0 && (
                           <button
                             type="button"
                             onClick={() => areaParaTurma(ai, area.comps.length)}
-                            title="Usar as marcas desta área para os colegas da turma, só onde ainda está em branco"
-                            style={{ cursor: "pointer", border: "1px dashed var(--line)", background: "#fff", color: "var(--text)", borderRadius: 8, padding: "3px 7px", fontSize: 10, fontWeight: 800 }}
-                          >Turma toda</button>
+                            title="Usa as marcas desta área para os colegas da turma, só onde ainda está em branco"
+                          >Copiar para a turma</button>
                         )}
                       </div>
                     </div>
@@ -1910,9 +1878,9 @@ ${parecerHtml}
                         const key = `${ai}.${ci}`;
                         const cur = rub[key];
                         return (
-                          <div key={key} className="rel-bncc-row" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", border: "1px solid var(--line-soft)", borderRadius: 10, background: "#fff" }}>
-                            <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--text)", overflowWrap: "break-word", wordBreak: "normal" }}>{comp}</div>
-                            <div className="rel-bncc-btns" style={{ display: "inline-flex", gap: 4 }}>
+                          <div key={key} className="rel-bncc-row">
+                            <div className="rel-bncc-comp">{comp}</div>
+                            <div className="rel-bncc-btns" role="group" aria-label={comp}>
                               {STATUS.map((s) => {
                                 const active = cur === s.k;
                                 return (
@@ -1920,24 +1888,18 @@ ${parecerHtml}
                                     key={s.k}
                                     type="button"
                                     onClick={() => setAlunoStatus(id, key, s.k)}
-                                    title={s.label}
                                     aria-pressed={active}
                                     style={{
-                                      cursor: "pointer", border: `1px solid ${active ? s.color : "var(--line-soft)"}`,
-                                      background: active ? s.color : "#fff", color: active ? "#fff" : s.color,
-                                      borderRadius: 8, padding: "5px 9px", fontSize: 11, fontWeight: 800, minWidth: 38,
-                                      transition: "all .15s",
+                                      border: `1.5px solid ${active ? s.color : "var(--line-soft)"}`,
+                                      background: active ? s.color : "#fff",
+                                      color: active ? "#fff" : "var(--text)",
                                     }}
-                                  >{s.short}</button>
+                                  >
+                                    {!active && <i aria-hidden style={{ background: s.color }} />}
+                                    {s.label}
+                                  </button>
                                 );
                               })}
-                              <button
-                                type="button"
-                                onClick={() => setAlunoStatus(id, key, cycleStatus(cur))}
-                                title="Alternar status"
-                                aria-label="Alternar status"
-                                style={{ cursor: "pointer", border: "1px solid var(--line-soft)", background: "#fff", borderRadius: 8, padding: "5px 7px", color: "var(--text-soft)" }}
-                              >↻</button>
                             </div>
                           </div>
                         );
@@ -1945,9 +1907,7 @@ ${parecerHtml}
                     </div>
                   </div>
                 ))}
-              </div>
-
-              <div style={{ padding: "12px 20px 16px", borderTop: "1px solid var(--line-soft)", background: "#fff" }}>
+              <div className="rel-bncc-obs">
                 {(() => {
                   const obsOpen = bnccObsExpanded.has(id);
                   const obsVal = bnccObsByAluno[id] || "";
@@ -1994,28 +1954,26 @@ ${parecerHtml}
                     </>
                   );
                 })()}
+                <button
+                  type="button"
+                  className="rel-bncc-limpar"
+                  onClick={() => { setBnccByAluno((p) => { const cp = { ...p }; delete cp[id]; return cp; }); }}
+                >Limpar avaliação</button>
+              </div>
               </div>
 
-              <div className="rel-bncc-foot" style={{ display: "flex", gap: 8, justifyContent: "space-between", padding: "14px 20px", borderTop: "1px solid var(--line-soft)", background: "#fff", flexWrap: "wrap" }}>
+              <div className="rel-bncc-foot">
+                <button type="button" className="rel-bncc-fechar" onClick={() => setBnccOpen(null)}>Salvar e fechar</button>
                 <button
-                  onClick={() => { setBnccByAluno((p) => { const cp = { ...p }; delete cp[id]; return cp; }); }}
-                  style={{ background: "transparent", border: "1px solid var(--line-soft)", borderRadius: 8, padding: "8px 12px", fontSize: 12, color: "var(--text-soft)", cursor: "pointer" }}
-                >Limpar avaliação</button>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button
-                    onClick={() => setBnccOpen(null)}
-                    style={{ background: "transparent", border: "1px solid var(--line-soft)", borderRadius: 8, padding: "8px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-                  >Fechar</button>
-                  <button
-                    onClick={() => {
-                      const alunoArg = { id, nome, turma, pcd: pcd || "" };
-                      setBnccOpen(null);
-                      setAlunoModal({ id, nome, turma, pcd: pcd || "", status: "review", statusLabel: "Parecer para revisar" });
-                      void handleGerarParecerSofia(alunoArg);
-                    }}
-                    style={{ background: "#0B7A55", color: "#fff", border: 0, borderRadius: 8, padding: "8px 14px", fontSize: 12, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
-                  ><Sparkles size={13} /> {ei ? "Gerar parecer descritivo com a Sofia" : "Gerar parecer com a Sofia"}</button>
-                </div>
+                  type="button"
+                  className="rel-bncc-gerar"
+                      onClick={() => {
+                        const alunoArg = { id, nome, turma, pcd: pcd || "" };
+                        setBnccOpen(null);
+                        setAlunoModal({ id, nome, turma, pcd: pcd || "", status: "review", statusLabel: "Parecer para revisar" });
+                        void handleGerarParecerSofia(alunoArg);
+                      }}
+                ><Sparkles size={15} /> {ei ? "Gerar parecer descritivo com a Sofia" : "Gerar parecer com a Sofia"}</button>
               </div>
             </div>
           </div>

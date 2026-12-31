@@ -52,6 +52,28 @@ for (const [nome, tela] of [
     // O período continua podendo ser mudado: geral (ação) e por aluno (janela do aluno).
     await primeiro.click();
     await expect(page.getByText("Período avaliado")).toBeVisible();
+
+    // Avaliar BNCC: opções por extenso, marcar a área toda, limpar e copiar para a turma.
+    await page.locator(".rel-modal").getByRole("button", { name: /Avaliar/ }).click();
+    const item = page.locator(".rel-bncc-row").first();
+    for (const opcao of ["Não observada", "Não alcançada", "Em desenvolvimento", "Consolidada"]) {
+      await expect(item.getByRole("button", { name: opcao })).toBeVisible();
+    }
+    await item.getByRole("button", { name: "Consolidada" }).click();
+    await expect(item.getByRole("button", { name: "Consolidada" })).toHaveAttribute("aria-pressed", "true");
+    const area = page.locator(".rel-bncc-area").first();
+    await area.getByRole("combobox").selectOption({ label: "Em desenvolvimento" });
+    await expect(item.getByRole("button", { name: "Em desenvolvimento" })).toHaveAttribute("aria-pressed", "true");
+    await area.getByRole("combobox").selectOption({ label: "Limpar esta área" });
+    await expect(item.locator('button[aria-pressed="true"]')).toHaveCount(0);
+    await expect(area.getByRole("button", { name: "Copiar para a turma" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Observações sobre o aluno/ })).toBeAttached();
+    await expect(page.getByRole("button", { name: "Limpar avaliação" })).toBeAttached();
+    await expect(page.getByRole("button", { name: "Salvar e fechar" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Gerar parecer com a Sofia/ })).toBeVisible();
+    // A lista de itens ocupa a maior parte da janela (antes sobrava uma faixa pequena no celular).
+    const lista = await page.locator(".rel-bncc-lista").boundingBox();
+    expect(lista!.height).toBeGreaterThan(tela.height * 0.4);
     await context.close();
   });
 }
