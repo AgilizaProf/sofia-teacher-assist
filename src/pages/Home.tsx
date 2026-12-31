@@ -161,7 +161,7 @@ const css = `
 .hm-sofia-h .ic{width:28px;height:28px;border-radius:8px;background:var(--pn-ink);color:var(--pn-sun);display:flex;align-items:center;justify-content:center;}
 .hm-sofia-h .ic svg{width:16px;height:16px;}
 .hm-box{margin-top:10px;background:#fff;border:2px solid var(--pn-ink);border-radius:14px;padding:12px 12px 10px;}
-.hm-box textarea{width:100%;min-height:52px;border:0;resize:vertical;font-family:inherit;font-size:16px;line-height:1.45;color:var(--pn-ink);background:transparent;outline:none;}
+.hm-box textarea{display:block;width:100%;min-height:52px;max-height:none;border:0;resize:none;overflow-y:hidden;font-family:inherit;font-size:16px;line-height:1.45;color:var(--pn-ink);background:transparent;outline:none;}
 .hm-box-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .hm-pill{display:inline-flex;align-items:center;height:32px;padding:0 10px;border-radius:8px;background:var(--pn-bg);font-size:13px;font-weight:700;color:var(--pn-ink);border:0;font-family:inherit;}
 .hm-pill.curr{background:var(--pn-blue-soft);text-decoration:none;}
@@ -255,6 +255,7 @@ a.hm-card:hover,button.hm-card:hover{border-color:var(--pn-ink);box-shadow:4px 4
   .hm-date{display:none;}
   .hm-hello{font-size:25px;margin:12px 0 10px;}
   .hm-sofia{padding:14px;}
+  .hm-box textarea{min-height:72px;}
   .hm-time .lbl{display:none;}
   .hm-cred .bar{width:40px;}
   .hm-cred-eq{display:none;}
@@ -350,6 +351,13 @@ export function Home() {
   const taRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => setPodeOuvir(!!getRecognition()), []);
+  // A caixa cresce com o texto: sem barra de rolagem dentro dela, nem no celular.
+  useEffect(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    ta.style.height = `${ta.scrollHeight}px`;
+  }, [texto]);
   useEffect(() => {
     if (!turmaId && turmas.length > 0) setTurmaId(turmas[0].id);
   }, [turmas, turmaId]);
