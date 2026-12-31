@@ -1333,16 +1333,16 @@ function docRedacao(lista){
       ${r.texto?`<div class="sup">${esc(r.texto)}</div>${r.fonte?`<div class="fnt">${esc(r.fonte)}</div>`:""}`:""}${figuraDoc(r)}
       <p class="en">${esc(r.enunciado)}</p><div class="red-or"><b>Orientações</b><ul>${(r.orient||[]).map(o=>`<li>${esc(o)}</li>`).join("")}</ul></div>`;
     // folha pautada: nas propostas longas a altura da linha diminui um pouco para as linhas caberem numa página A4 com margem
-    const alt=Math.min(8.2,Math.floor(2300/Math.max(1,r.linhas))/10);
+    const alt=Math.min(8.2,Math.floor(2150/Math.max(1,r.linhas))/10);
     const linhas=`<div class="red-folha"><div class="red-tit">Título: ______________________________________________</div>${Array.from({length:r.linhas},(_,i)=>`<div class="lin"${r.linhas>12?` style="height:${alt}mm"`:""}><span>${i+1}</span></div>`).join("")}</div>`;
     const tabela=`<table class="red-corr"><tr><th>Critérios de correção</th><th>Nota</th></tr>${(r.criterios||[]).map(c=>`<tr><td>${esc(c)}</td><td></td></tr>`).join("")}<tr><td><b>Total</b></td><td></td></tr></table>`;
     // até 12 linhas cabe tudo numa folha; acima disso, a proposta e os critérios vão na primeira folha e a folha pautada na segunda
     return r.linhas<=12?prop.replace('<section class="folha">','<section class="folha unica">')+linhas+tabela+`</section>`:prop+tabela+`</section><section class="folha"><header class="cab"><div><span class="ap">Agiliza<span>Prof</span></span><br><b>FOLHA DE REDAÇÃO</b> · ${esc(r.genero)}</div><div class="cod-red">${esc(r.id)}</div></header>${ident}${linhas}</section>`;
   };
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Produção textual</title><style>${CSS_DOC}
-   @page{size:A4;margin:12mm 13mm 11mm}
+   @page{size:A4;margin:18mm 18mm 17mm}
    .folha{break-after:page;page-break-after:always}.folha:last-of-type{break-after:auto;page-break-after:auto}
-   @media screen{body{background:#e9e9e9;padding:6mm 0}.folha{width:210mm;min-height:297mm;margin:0 auto 6mm;padding:12mm 13mm 11mm;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}}
+   @media screen{body{background:#e9e9e9;padding:6mm 0}.folha{width:210mm;min-height:297mm;margin:0 auto 6mm;padding:18mm 18mm 17mm;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}}
    .folha .fig{break-inside:avoid;page-break-inside:avoid;margin:2mm 0 3mm}
    .folha .fig svg,.folha .fig img{display:inline-block;width:auto;height:auto;max-width:100%!important;max-height:78mm;object-fit:contain}
    .folha.unica .fig svg,.folha.unica .fig img{max-height:56mm}.folha.unica .lin{height:7.6mm}.folha.unica .red-or{margin-bottom:3mm}.folha.unica .red-corr{margin-top:3mm}
@@ -1352,7 +1352,7 @@ function docRedacao(lista){
    <body>${lista.map(pag).join("")}${AJUSTE_RED_JS}${PRINT_JS}</body></html>`;
 }
 // Antes de imprimir: se alguma folha passar da altura útil do A4 (com margem), a figura diminui um pouco e, se ainda faltar, a pauta aperta.
-const AJUSTE_RED_JS=`<script>(function(){var mm=96/25.4,MAX=270*mm;
+const AJUSTE_RED_JS=`<script>(function(){var mm=96/25.4,MAX=258*mm;
  document.querySelectorAll("section.folha").forEach(function(s){
   function alto(){var a=s.firstElementChild,b=s.lastElementChild;return a&&b?b.getBoundingClientRect().bottom-a.getBoundingClientRect().top:0;}
   var f=s.querySelector(".fig svg,.fig img"),ls=s.querySelectorAll(".lin");
