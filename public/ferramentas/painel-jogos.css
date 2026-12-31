@@ -33,7 +33,7 @@ html.pn .dm-jogo-emoji{border:1.5px solid #14161F;}
 html.pn .jg-formato-grupo h3{font-family:'Sora',system-ui,sans-serif;font-weight:700;font-size:17px;letter-spacing:-.02em;color:#14161F;}
 html.pn .jg-formato-grupo h3 small{font-family:'DM Sans',system-ui,sans-serif;color:#596074;}
 
-/* Busca e categorias: categorias menores; no celular ficam numa linha só, que corre para o lado */
+/* Busca e categorias: categorias menores, em pílulas */
 html.pn .jg-seletor .jg-busca{box-shadow:none;border:1.5px solid #D6DBE5;border-radius:12px;background:#fff;}
 html.pn .jg-seletor .jg-busca:focus{border-color:#14161F;outline:none;}
 html.pn .jg-cats{gap:6px;}
@@ -102,10 +102,10 @@ html.pn .dm-jogar-btn:active{box-shadow:1px 1px 0 #14161F;transform:translate(2p
 }
 @media (max-width:640px){
   html.pn .dm-miolo{padding-inline:16px;padding-top:14px;}
-  /* categorias numa linha só, que corre para o lado */
-  html.pn .jg-cats{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:2px 16px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
-  html.pn .jg-cats::-webkit-scrollbar{display:none;}
-  html.pn .jg-cat{flex:none;}
+  /* categorias menores, quebrando linha (sem rolagem para o lado) */
+  html.pn .jg-cats{gap:5px;}
+  html.pn .jg-cat{min-height:30px;padding:3px 10px;font-size:12.5px;}
+  html.pn .jg-cat small{font-size:10.5px;}
   /* jogos em lista: um por linha, figura ao lado do nome */
   html.pn .jg-formatos{grid-template-columns:1fr;gap:8px;}
   html.pn .jg-formato-op{flex-direction:row;align-items:flex-start;gap:10px;min-height:0;padding:10px 12px;}

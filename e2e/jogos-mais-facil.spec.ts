@@ -6,7 +6,7 @@ import { ligar } from "./apoio/inclusao/servidorDeMentira";
  *
  * Só a aparência da escolha do jogo mudou: cartões leves, o ano e o selo 3D numa
  * linha pequena acima do nome, e no celular os jogos em lista (um por linha) com
- * as categorias numa linha só, que corre para o lado. Todas as categorias, todos
+ * as categorias menores, sem rolagem para o lado. Todas as categorias, todos
  * os jogos, a busca e as etapas de configuração continuam lá. O banco é de mentira.
  */
 
@@ -89,11 +89,11 @@ for (const [nome, tela] of [
     expect(selo!.x + selo!.width).toBeLessThanOrEqual(ano!.x);
 
     if (nome === "celular") {
-      // Categorias numa linha só e jogos um por linha.
-      const cats = jogos.locator(".jg-cat");
-      const y1 = (await cats.first().boundingBox())!.y;
-      const y2 = (await cats.last().boundingBox())!.y;
-      expect(Math.abs(y2 - y1)).toBeLessThan(2);
+      // Sem rolagem para o lado: categorias quebram linha, mais baixas que antes (eram 6 linhas).
+      const cats = jogos.locator(".jg-cats");
+      const rola = await cats.evaluate((el) => el.scrollWidth > el.clientWidth);
+      expect(rola).toBe(false);
+      expect((await cats.boundingBox())!.height).toBeLessThan(200);
       const [a, b] = [await cartoes.nth(0).boundingBox(), await cartoes.nth(1).boundingBox()];
       expect(b!.y).toBeGreaterThan(a!.y + a!.height - 1);
       const largura = await page.evaluate(() => ({
