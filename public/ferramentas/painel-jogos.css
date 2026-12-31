@@ -33,31 +33,42 @@ html.pn .dm-jogo-emoji{border:1.5px solid #14161F;}
 html.pn .jg-formato-grupo h3{font-family:'Sora',system-ui,sans-serif;font-weight:700;font-size:17px;letter-spacing:-.02em;color:#14161F;}
 html.pn .jg-formato-grupo h3 small{font-family:'DM Sans',system-ui,sans-serif;color:#596074;}
 
-/* Busca e categorias */
+/* Busca e categorias: categorias menores; no celular ficam numa linha só, que corre para o lado */
 html.pn .jg-seletor .jg-busca{box-shadow:none;border:1.5px solid #D6DBE5;border-radius:12px;background:#fff;}
 html.pn .jg-seletor .jg-busca:focus{border-color:#14161F;outline:none;}
-html.pn .jg-cat{box-shadow:none;border:1.5px solid #D6DBE5;border-radius:10px;font-family:'DM Sans',system-ui,sans-serif;font-weight:700;color:#14161F;}
+html.pn .jg-cats{gap:6px;}
+html.pn .jg-cat{box-shadow:none;border:1.5px solid #D6DBE5;border-radius:999px;min-height:34px;padding:5px 12px;font-family:'DM Sans',system-ui,sans-serif;font-weight:700;color:#14161F;white-space:nowrap;}
+html.pn .jg-cat small{color:#596074;font-weight:600;}
+html.pn .jg-cat:hover{border-color:#14161F;}
 html.pn .jg-cat.ativo{background:#14161F;border-color:#14161F;color:#fff;box-shadow:none;}
+html.pn .jg-cat.ativo small{color:#C9CEDA;}
+html.pn .jg-formato-grupo h3{margin-top:6px;}
 
-/* Cada jogo: cartão com nome e explicação */
-html.pn .jg-formatos{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;}
-html.pn .jg-formato-op{flex-direction:row;align-items:center;gap:12px;height:auto;min-height:92px;padding:12px;border:2px solid #14161F;border-radius:16px;
-  box-shadow:3px 3px 0 #14161F;font-family:'DM Sans',system-ui,sans-serif;color:#14161F;overflow:visible;}
-html.pn .jg-formato-op:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:5px 5px 0 #14161F;}
-html.pn .jg-formato-op:active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 #14161F;}
-html.pn .jg-formato-op.ativo{box-shadow:3px 3px 0 #0B7A55;border-color:#0B7A55;}
-html.pn .jg-formato-capa{position:static;width:46px;height:46px;border-radius:12px;border:1.5px solid #14161F;overflow:hidden;}
+/* Cada jogo: cartão leve, com figura, nome e explicação curta.
+   O ano indicado e o selo 3D ficam numa linha pequena acima do nome (antes ficavam
+   pendurados na borda do cartão) e o que o jogo pede fica numa etiqueta discreta. */
+html.pn .jg-formatos{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;}
+html.pn .jg-formato-op{flex-direction:row;align-items:flex-start;gap:12px;height:auto;min-height:0;padding:12px 14px;border:1.5px solid #D6DBE5;border-radius:14px;
+  background:#fff;box-shadow:none;font-family:'DM Sans',system-ui,sans-serif;color:#14161F;overflow:hidden;transition:border-color .15s,background .15s;}
+html.pn .jg-formato-op:hover:not(:disabled){transform:none;border-color:#14161F;box-shadow:none;}
+html.pn .jg-formato-op:active:not(:disabled){transform:none;background:#F6F7FA;box-shadow:none;}
+html.pn .jg-formato-op:focus-visible{outline:3px solid rgba(11,122,85,.35);outline-offset:2px;}
+html.pn .jg-formato-op.ativo{border-color:#0B7A55;box-shadow:inset 0 0 0 1px #0B7A55;}
+html.pn .jg-formato-capa{position:static;width:40px;height:40px;flex:none;border-radius:10px;border:0;overflow:hidden;}
 html.pn .jg-formato-capa::before,html.pn .jg-formato-capa::after{display:none;}
-html.pn .jg-formato-op .emoji{width:auto;height:auto;background:none;box-shadow:none;font-size:23px;border-radius:0;}
+html.pn .jg-formato-op .emoji{width:auto;height:auto;background:none;box-shadow:none;font-size:21px;border-radius:0;}
 html.pn .jg-formato-op:hover:not(:disabled) .emoji{transform:none;}
-html.pn .jg-formato-op .txt{padding:0;gap:3px;}
-html.pn .jg-formato-op b{font-family:'Sora',system-ui,sans-serif;font-weight:700;font-size:15px;letter-spacing:-.02em;line-height:1.2;}
-html.pn .jg-formato-op small{font-size:12.5px;color:#596074;line-height:1.35;}
-html.pn .jg-formato-tags{padding-top:4px;}
-html.pn .jg-formato-selo,html.pn .jg-formato-publico{top:-9px;background:#FFB224;color:#14161F;border:1.5px solid #14161F;}
-html.pn .jg-formato-selo{right:10px;}
-html.pn .jg-formato-publico{left:auto;right:10px;background:#fff;color:#14161F;max-width:calc(100% - 20px);}
-html.pn .jg-formato-op:has(.jg-formato-selo) .jg-formato-publico{right:52px;}
+html.pn .jg-formato-op .txt{padding:0;gap:2px;min-width:0;}
+html.pn .jg-formato-op b{font-family:'Sora',system-ui,sans-serif;font-weight:700;font-size:15px;letter-spacing:-.02em;line-height:1.25;}
+html.pn .jg-formato-op small{font-size:12.5px;color:#596074;line-height:1.4;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+html.pn .jg-formato-tags{padding-top:5px;margin-top:0;}
+html.pn .jg-exige{margin-top:0;background:#EDF0F5;color:#596074;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;}
+/* ano e 3D: linha pequena acima do nome */
+html.pn .jg-formato-selo,html.pn .jg-formato-publico{position:absolute;top:11px;right:auto;left:66px;z-index:1;border:0;border-radius:999px;padding:1px 8px;
+  font-size:10.5px;line-height:16px;font-weight:700;background:#EDF0F5;color:#596074;max-width:calc(100% - 80px);}
+html.pn .jg-formato-selo{background:#FFF1D6;color:#7A5200;min-width:28px;text-align:center;}
+html.pn .jg-formato-op:has(.jg-formato-selo) .jg-formato-publico{right:auto;left:100px;max-width:calc(100% - 114px);}
+html.pn .jg-formato-op:has(.jg-formato-selo) .txt,html.pn .jg-formato-op:has(.jg-formato-publico) .txt{padding-top:20px;}
 
 /* Configuração do jogo: etapas, blocos e botões */
 html.pn .cf-etapas{background:#fff;border:1.5px solid #D6DBE5;border-radius:16px;}
@@ -91,11 +102,18 @@ html.pn .dm-jogar-btn:active{box-shadow:1px 1px 0 #14161F;transform:translate(2p
 }
 @media (max-width:640px){
   html.pn .dm-miolo{padding-inline:16px;padding-top:14px;}
-  html.pn .jg-formatos{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
-  html.pn .jg-formato-op{flex-direction:column;align-items:flex-start;gap:8px;min-height:0;}
-  html.pn .jg-formato-capa{width:40px;height:40px;}
-  html.pn .jg-formato-op .emoji{font-size:20px;}
-  html.pn .jg-formato-op b{font-size:14px;}
-  html.pn .jg-formato-op small{font-size:12px;}
+  /* categorias numa linha só, que corre para o lado */
+  html.pn .jg-cats{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:2px 16px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+  html.pn .jg-cats::-webkit-scrollbar{display:none;}
+  html.pn .jg-cat{flex:none;}
+  /* jogos em lista: um por linha, figura ao lado do nome */
+  html.pn .jg-formatos{grid-template-columns:1fr;gap:8px;}
+  html.pn .jg-formato-op{flex-direction:row;align-items:flex-start;gap:10px;min-height:0;padding:10px 12px;}
+  html.pn .jg-formato-capa{width:36px;height:36px;}
+  html.pn .jg-formato-op .emoji{font-size:19px;}
+  html.pn .jg-formato-op b{font-size:14.5px;}
+  html.pn .jg-formato-op small{font-size:12.5px;-webkit-line-clamp:1;}
   html.pn .jg-formato-tags{display:none;}
+  html.pn .jg-formato-selo,html.pn .jg-formato-publico{top:9px;left:58px;}
+  html.pn .jg-formato-op:has(.jg-formato-selo) .jg-formato-publico{left:92px;}
 }
