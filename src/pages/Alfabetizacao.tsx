@@ -330,7 +330,7 @@ export function Alfabetizacao() {
   useEffect(() => {
     if (codigoDeTexto(new URLSearchParams(window.location.search).get("folha")) === null) return;
     setVeioDoQr(true);
-    setAba("cartoes");
+    setAba("leitura");
   }, []);
   const [turma, setTurma] = useState("");
   const [alunoSel, setAlunoSel] = useState<string | undefined>(undefined);
@@ -345,7 +345,9 @@ export function Alfabetizacao() {
         const bruto = s.turma && s.turma !== "Sem turma" ? s.turma : "";
         // "PRÉ 2 · ESCOLA TESTE" é a mesma turma "PRÉ 2" do cadastro: junta as duas.
         const doCadastro = turmas.find(
-          (x) => x.name && (bruto === x.name || bruto.toLowerCase().startsWith(`${x.name.toLowerCase()} · `)),
+          (x) =>
+            x.name &&
+            (bruto === x.name || bruto.toLowerCase().startsWith(`${x.name.toLowerCase()} · `)),
         );
         const t = doCadastro?.name ?? bruto;
         const cls = doCadastro;
@@ -368,6 +370,22 @@ export function Alfabetizacao() {
     () => (turma ? todos.filter((a) => a.turma === turma) : todos),
     [todos, turma],
   );
+  // Com uma turma só, e todos os alunos nela, "Todas" e a turma mostram a mesma
+  // coisa: a escolha de turma some para não confundir.
+  const mostrarTurmas =
+    nomesTurmas.length > 1 ||
+    (nomesTurmas.length === 1 && todos.some((a) => a.turma !== nomesTurmas[0]));
+  useEffect(() => {
+    if (!mostrarTurmas && turma) setTurma("");
+  }, [mostrarTurmas, turma]);
+
+  function irParaAdicionar() {
+    document.getElementById("af-adicionar")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    window.setTimeout(
+      () => document.getElementById("af-novo-nome")?.focus({ preventScroll: true }),
+      350,
+    );
+  }
 
   const linhas = useMemo<Linha[]>(
     () =>
@@ -437,7 +455,8 @@ export function Alfabetizacao() {
       return;
     }
     if (imprimirHtml(htmlAtividades(folhas))) anotarSaida("impressao", "alfabetizacao");
-    else toast.error("O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.");
+    else
+      toast.error("O navegador bloqueou a janela de impressão. Libere os pop-ups e tente de novo.");
   }
 
   async function adicionarAluno() {
@@ -478,6 +497,17 @@ export function Alfabetizacao() {
     }
   }
 
+  const folhaDaTurma = (
+    <FolhaTurma
+      alunos={alunos}
+      turma={turma}
+      dados={dados}
+      salvarFolha={salvarFolha}
+      salvarLeiturasDaFolha={salvarLeiturasDaFolha}
+      pedirFoto={veioDoQr}
+    />
+  );
+
   const ficha = fichaId ? linhas.find((l) => l.aluno.id === fichaId) : undefined;
   const frase = (e: { subiu: number; igual: number; caiu: number }) => {
     const n = e.subiu + e.igual + e.caiu;
@@ -501,7 +531,7 @@ export function Alfabetizacao() {
               Ouça a leitura, corrija o texto pela foto e veja em que nível cada criança está. O app
               sugere e você confirma. Nem o áudio nem a foto ficam guardados.
             </p>
-            {nomesTurmas.length > 0 && (
+            {mostrarTurmas && (
               <div className="af-chips" role="group" aria-label="Turma">
                 <span>Turma:</span>
                 <button type="button" aria-pressed={turma === ""} onClick={() => setTurma("")}>
@@ -587,33 +617,16 @@ export function Alfabetizacao() {
                     <span>com texto corrigido</span>
                   </div>
                 </div>
-                <div className="af-g2">
-                  <Distribuicao
-                    titulo="Leitura: quantos alunos em cada nível"
-                    niveis={NIVEIS_LEITURA}
-                    cores={COR_LEITURA}
-                    contagem={painel.leit}
-                    semAvaliar={painel.semL}
-                  />
-                  <Distribuicao
-                    titulo="Escrita: quantos alunos em cada nível"
-                    niveis={NIVEIS_ESCRITA}
-                    cores={COR_ESCRITA}
-                    contagem={painel.escr}
-                    semAvaliar={painel.semE}
-                  />
-                </div>
                 <div className="af-card">
-                  <h3>Evolução da turma</h3>
-                  <p className="dica" style={{ margin: 0 }}>
-                    <b>Leitura.</b> {frase(painel.evoL)}
-                    <br />
-                    <b>Escrita.</b> {frase(painel.evoE)}
+                  <div className="af-linha" style={{ alignItems: "center", marginBottom: 6 }}>
+                    <h3 style={{ flex: 1, margin: 0 }}>Aluno por aluno</h3>
+                    <button type="button" className="af-mini" onClick={irParaAdicionar}>
+                      + Adicionar aluno
+                    </button>
+                  </div>
+                  <p className="dica" style={{ margin: "0 0 4px" }}>
+                    Toque no nome do aluno para ver a evolução dele.
                   </p>
-                </div>
-
-                <div className="af-card">
-                  <h3>Aluno por aluno</h3>
                   <div className="af-rol">
                     <table className="af-tabela">
                       <thead>
@@ -633,7 +646,13 @@ export function Alfabetizacao() {
                           return (
                             <tr key={l.aluno.id}>
                               <td>
-                                <b>{l.aluno.nome}</b>
+                                <button
+                                  type="button"
+                                  className="af-nome"
+                                  onClick={() => setFichaId(l.aluno.id)}
+                                >
+                                  {l.aluno.nome}
+                                </button>
                                 {!turma && l.aluno.turma && (
                                   <div style={{ fontSize: 12.5, color: "var(--pn-muted)" }}>
                                     {l.aluno.turma}
@@ -742,15 +761,40 @@ export function Alfabetizacao() {
                     </>
                   )}
                 </div>
+                <div className="af-g2">
+                  <Distribuicao
+                    titulo="Leitura: quantos alunos em cada nível"
+                    niveis={NIVEIS_LEITURA}
+                    cores={COR_LEITURA}
+                    contagem={painel.leit}
+                    semAvaliar={painel.semL}
+                  />
+                  <Distribuicao
+                    titulo="Escrita: quantos alunos em cada nível"
+                    niveis={NIVEIS_ESCRITA}
+                    cores={COR_ESCRITA}
+                    contagem={painel.escr}
+                    semAvaliar={painel.semE}
+                  />
+                </div>
+                <div className="af-card">
+                  <h3>Evolução da turma</h3>
+                  <p className="dica" style={{ margin: 0 }}>
+                    <b>Leitura.</b> {frase(painel.evoL)}
+                    <br />
+                    <b>Escrita.</b> {frase(painel.evoE)}
+                  </p>
+                </div>
               </>
             )}
 
-            <div className="af-card">
+            <div className="af-card" id="af-adicionar" style={{ scrollMarginTop: 80 }}>
               <h3>Adicionar aluno</h3>
               <div className="af-linha">
                 <label className="af-campo" style={{ flex: 2 }}>
                   Nome
                   <input
+                    id="af-novo-nome"
                     value={novoNome}
                     onChange={(e) => setNovoNome(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && void adicionarAluno()}
@@ -815,13 +859,22 @@ export function Alfabetizacao() {
         )}
 
         {aba === "leitura" && (
-          <AvaliarLeitura
-            key={`l-${alunoSel || ""}-${turma}`}
-            alunos={alunos}
-            dados={dados}
-            alunoInicial={alunoSel && alunos.some((a) => a.id === alunoSel) ? alunoSel : undefined}
-            salvarLeitura={salvarLeitura}
-          />
+          <>
+            {/* Pelo QR code da folha, a folha vem primeiro: é só enviar a foto. */}
+            {veioDoQr && folhaDaTurma}
+            <AvaliarLeitura
+              key={`l-${alunoSel || ""}-${turma}`}
+              alunos={alunos}
+              dados={dados}
+              alunoInicial={
+                alunoSel && alunos.some((a) => a.id === alunoSel) ? alunoSel : undefined
+              }
+              salvarLeitura={salvarLeitura}
+              // A folha da turma é o outro jeito de avaliar a leitura: fica logo
+              // abaixo, enquanto a professora ainda está escolhendo o aluno.
+              rodape={veioDoQr ? undefined : folhaDaTurma}
+            />
+          </>
         )}
         {aba === "texto" && (
           <CorrigirTexto
@@ -831,19 +884,7 @@ export function Alfabetizacao() {
             salvarEscrita={salvarEscrita}
           />
         )}
-        {aba === "cartoes" && (
-          <>
-            <FolhaTurma
-              alunos={alunos}
-              turma={turma}
-              dados={dados}
-              salvarFolha={salvarFolha}
-              salvarLeiturasDaFolha={salvarLeiturasDaFolha}
-              pedirFoto={veioDoQr}
-            />
-            <CartoesLeitura />
-          </>
-        )}
+        {aba === "cartoes" && <CartoesLeitura />}
       </main>
 
       {ficha && (

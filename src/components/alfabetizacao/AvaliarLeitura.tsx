@@ -1,7 +1,7 @@
 // Avaliar a leitura de um aluno: a criança lê um cartão, a Sofia ouve (ou a
 // professora marca), o app sugere o nível e a professora confirma.
 // O áudio fica só na memória e é apagado ao confirmar ou desistir.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { CUSTOS } from "@/lib/creditos/policy";
 import {
@@ -59,12 +59,15 @@ export function AvaliarLeitura({
   alunoInicial,
   salvarLeitura,
   aoSalvar,
+  rodape,
 }: {
   alunos: AlunoAlfa[];
   dados: AlfaDados;
   alunoInicial?: string;
   salvarLeitura: (l: AvaliacaoLeitura) => void;
   aoSalvar?: () => void;
+  /** Aparece embaixo só enquanto a professora escolhe o aluno (não no meio da leitura). */
+  rodape?: ReactNode;
 }) {
   const [alunoId, setAlunoId] = useState(alunoInicial || alunos[0]?.id || "");
   const aluno = alunos.find((a) => a.id === alunoId);
@@ -469,6 +472,7 @@ export function AvaliarLeitura({
               A gravação não fica guardada. Ela é apagada assim que você confirma o nível.
             </p>
           </div>
+          {rodape}
         </>
       )}
 
