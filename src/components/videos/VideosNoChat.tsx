@@ -17,7 +17,7 @@ import {
 
 const css = `
 .vnc{margin:-4px 0 0 40px;color:#14161F;font-family:'DM Sans',-apple-system,sans-serif;}
-.vnc-p{margin:0;font-size:15px;line-height:1.45;font-weight:700;}
+.vnc-p{display:block;margin:0;font-size:15px;line-height:1.45;font-weight:700;}
 .vnc-lista{display:grid;margin-top:6px;}
 .vnc-item{display:flex;gap:10px;align-items:center;width:100%;padding:10px 0;border:0;border-bottom:1px solid #D6DBE5;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;}
 .vnc-item:last-child{border-bottom:0;}
@@ -34,6 +34,11 @@ const css = `
 .vnc-modal video{width:100%;max-height:62vh;border-radius:12px;background:#000;}
 .vnc-fechar{justify-self:start;height:40px;padding:0 16px;border-radius:11px;border:2px solid #14161F;background:#fff;font:inherit;font-weight:700;cursor:pointer;}
 .vnc.pagina{margin:0 0 18px;background:var(--pn-surface,#fff);border:1.5px solid #D6DBE5;border-radius:16px;padding:14px 16px;}
+.vnc-abrir{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;}
+.vnc-abrir .vnc-p{flex:1;min-width:0;}
+.vnc-abrir-btn{flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:11px;border:2px solid #14161F;background:#CDEFE2;font-size:14px;font-weight:700;}
+.vnc-abrir-btn svg{width:14px;height:14px;transition:transform .15s;}
+.vnc-abrir[aria-expanded="true"] .vnc-abrir-btn svg{transform:rotate(180deg);}
 @media (max-width:860px){.vnc{margin-left:0;}}
 `;
 
@@ -62,6 +67,9 @@ export function VideosNoChat({
     ? naConversa.videos
     : videosDoConteudo(videos, { texto: pedido, ano, disciplina, estrito: false }, 6);
   const [aberto, setAberto] = useState<{ video: Video; url: string | null } | null>(null);
+  // Em Atividades prontas a caixa começa sempre recolhida: só o título e o
+  // botão para mostrar os vídeos, para não empurrar as fichas para baixo.
+  const [expandido, setExpandido] = useState(!naPagina);
   const trancado = acesso.ready && !acesso.aberto;
 
   useEffect(() => {
@@ -85,58 +93,83 @@ export function VideosNoChat({
 
   if (!achados.length) return null;
 
+  const titulo = (
+    <span className="vnc-p">
+      {naConversa && !naConversa.peloAssunto
+        ? achados.length === 1
+          ? "Não achei um vídeo exatamente sobre isso. Este é do mesmo ano e disciplina"
+          : "Não achei um vídeo exatamente sobre isso. Estes são do mesmo ano e disciplina"
+        : achados.length === 1
+          ? "1 vídeo do AgilizaProf sobre isso"
+          : `${achados.length} vídeos do AgilizaProf sobre isso`}
+      {trancado ? " (plano PRO)" : ""}:
+    </span>
+  );
+
   return (
     <section className={"vnc" + (naPagina ? " pagina" : "")} aria-label="Vídeos sobre o assunto">
       <style dangerouslySetInnerHTML={{ __html: css }} />
-      <p className="vnc-p">
-        {naConversa && !naConversa.peloAssunto
-          ? achados.length === 1
-            ? "Não achei um vídeo exatamente sobre isso. Este é do mesmo ano e disciplina"
-            : "Não achei um vídeo exatamente sobre isso. Estes são do mesmo ano e disciplina"
-          : achados.length === 1
-            ? "1 vídeo do AgilizaProf sobre isso"
-            : `${achados.length} vídeos do AgilizaProf sobre isso`}
-        {trancado ? " (plano PRO)" : ""}:
-      </p>
-      <div className="vnc-lista">
-        {achados.map((v) => (
-          <button key={v.chave} type="button" className="vnc-item" onClick={() => assistir(v)}>
-            <span className="vnc-play" aria-hidden>
-              <svg viewBox="0 0 24 24" fill="currentColor">
-                {trancado ? (
-                  <path d="M7 11V8a5 5 0 0 1 10 0v3h1v10H6V11zm2 0h6V8a3 3 0 0 0-6 0z" />
-                ) : (
-                  <polygon points="7 4 20 12 7 20 7 4" />
-                )}
-              </svg>
-            </span>
-            <span className="vnc-tit">
-              <b>{v.titulo}</b>
-              <span>
-                {NOME_TIPO_VIDEO[v.tipo]} · {v.ano} · {v.disciplina}
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
-      <div className="vnc-barra">
-        <Link
-          to="/videos"
-          search={
-            pedido.trim()
-              ? { q: pedido.slice(0, 80) }
-              : { ano: ano || undefined, disciplina: disciplina || undefined }
-          }
+      {naPagina ? (
+        <button
+          type="button"
+          className="vnc-abrir"
+          aria-expanded={expandido}
+          aria-controls="vnc-conteudo"
+          onClick={() => setExpandido((v) => !v)}
         >
-          Ver todos os vídeos
-        </Link>
-        {onFechar && (
-          <button type="button" onClick={onFechar}>
-            Fechar
-          </button>
-        )}
-      </div>
-
+          {titulo}
+          <span className="vnc-abrir-btn">
+            {expandido ? "Esconder vídeos" : "Ver vídeos"}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden>
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </span>
+        </button>
+      ) : (
+        titulo
+      )}
+      {expandido && (
+        <div id="vnc-conteudo">
+          <div className="vnc-lista">
+            {achados.map((v) => (
+              <button key={v.chave} type="button" className="vnc-item" onClick={() => assistir(v)}>
+                <span className="vnc-play" aria-hidden>
+                  <svg viewBox="0 0 24 24" fill="currentColor">
+                    {trancado ? (
+                      <path d="M7 11V8a5 5 0 0 1 10 0v3h1v10H6V11zm2 0h6V8a3 3 0 0 0-6 0z" />
+                    ) : (
+                      <polygon points="7 4 20 12 7 20 7 4" />
+                    )}
+                  </svg>
+                </span>
+                <span className="vnc-tit">
+                  <b>{v.titulo}</b>
+                  <span>
+                    {NOME_TIPO_VIDEO[v.tipo]} · {v.ano} · {v.disciplina}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="vnc-barra">
+            <Link
+              to="/videos"
+              search={
+                pedido.trim()
+                  ? { q: pedido.slice(0, 80) }
+                  : { ano: ano || undefined, disciplina: disciplina || undefined }
+              }
+            >
+              Ver todos os vídeos
+            </Link>
+            {onFechar && (
+              <button type="button" onClick={onFechar}>
+                Fechar
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {aberto && (
         <div className="vnc-bg" onClick={() => setAberto(null)}>
           <div
