@@ -97,14 +97,29 @@ html.pn .dm-barra-voltar,html.pn .dm-barra-proximo{border:2px solid #14161F;bord
 html.pn .dm-jogar-btn{background:#0B7A55;border:2px solid #14161F;border-radius:12px;box-shadow:3px 3px 0 #14161F;font-family:'Sora',system-ui,sans-serif;font-weight:800;font-size:18px;letter-spacing:-.02em;}
 html.pn .dm-jogar-btn:active{box-shadow:1px 1px 0 #14161F;transform:translate(2px,2px);}
 
+/* Botão que recolhe as categorias: só aparece no celular */
+html.pn .jg-cats-botao{display:none;}
+
 @media (max-width:860px){
   html.pn .dm-cab{top:16px;right:16px;}
+  /* sem barra de rolagem aparente no celular (a página continua rolando com o dedo) */
+  html.pn{scrollbar-width:none;}
+  html.pn::-webkit-scrollbar{display:none;}
 }
 @media (max-width:640px){
   html.pn .dm-miolo{padding-inline:16px;padding-top:14px;}
-  /* categorias menores, quebrando linha (sem rolagem para o lado) */
+  /* categorias recolhidas atrás de um botão; abertas, quebram linha (sem rolagem para o lado) */
+  html.pn .jg-cats-botao{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 14px;border:1.5px solid #D6DBE5;border-radius:12px;
+    background:#fff;color:#14161F;font-family:'DM Sans',system-ui,sans-serif;font-size:14px;cursor:pointer;text-align:left;}
+  html.pn .jg-cats-botao-tit{color:#596074;font-weight:600;}
+  html.pn .jg-cats-botao-val{flex:1;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  html.pn .jg-cats-botao-seta{width:8px;height:8px;border-right:2px solid #14161F;border-bottom:2px solid #14161F;transform:rotate(45deg);margin:0 4px 4px 0;transition:transform .15s;}
+  html.pn.jg-cats-aberto .jg-cats-botao-seta{transform:rotate(-135deg);margin:4px 4px 0 0;}
+  html.pn.jg-cats-aberto .jg-cats-botao{border-color:#14161F;}
+  html.pn .jg-seletor > .jg-cats{display:none;}
+  html.pn.jg-cats-aberto .jg-seletor > .jg-cats{display:flex;}
   html.pn .jg-cats{gap:5px;}
-  html.pn .jg-cat{min-height:30px;padding:3px 10px;font-size:12.5px;}
+  html.pn .jg-cat{min-height:32px;padding:3px 10px;font-size:12.5px;}
   html.pn .jg-cat small{font-size:10.5px;}
   /* jogos em lista: um por linha, figura ao lado do nome */
   html.pn .jg-formatos{grid-template-columns:1fr;gap:8px;}

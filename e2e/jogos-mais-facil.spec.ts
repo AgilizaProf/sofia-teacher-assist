@@ -6,7 +6,7 @@ import { ligar } from "./apoio/inclusao/servidorDeMentira";
  *
  * Só a aparência da escolha do jogo mudou: cartões leves, o ano e o selo 3D numa
  * linha pequena acima do nome, e no celular os jogos em lista (um por linha) com
- * as categorias menores, sem rolagem para o lado. Todas as categorias, todos
+ * as categorias recolhidas atrás de um botão e sem barra de rolagem. Todas as categorias, todos
  * os jogos, a busca e as etapas de configuração continuam lá. O banco é de mentira.
  */
 
@@ -65,9 +65,22 @@ for (const [nome, tela] of [
     await expect(jogos.getByRole("heading", { name: "Jogos e atividades interativas" })).toBeVisible({
       timeout: 20_000,
     });
-    for (const cat of CATEGORIAS) {
-      await expect(jogos.getByRole("tab", { name: new RegExp(`^${cat}\\s*\\d+`) })).toBeAttached();
+    const botaoCats = jogos.locator(".jg-cats-botao");
+    if (nome === "celular") {
+      // No celular as categorias ficam recolhidas atrás de um botão com a escolhida.
+      await expect(jogos.locator(".jg-cats")).toBeHidden();
+      await expect(botaoCats).toBeVisible();
+      await expect(botaoCats).toContainText("Todos · 123");
+      await expect(botaoCats).toHaveAttribute("aria-expanded", "false");
+      await botaoCats.click();
+      await expect(botaoCats).toHaveAttribute("aria-expanded", "true");
+    } else {
+      await expect(botaoCats).toBeHidden();
     }
+    for (const cat of CATEGORIAS) {
+      await expect(jogos.getByRole("tab", { name: new RegExp(`^${cat}\\s*\\d+`) })).toBeVisible();
+    }
+    if (nome === "celular") await botaoCats.click();
     const cartoes = jogos.locator(".jg-formato-op");
     expect(await cartoes.count()).toBeGreaterThan(120);
 
@@ -89,11 +102,9 @@ for (const [nome, tela] of [
     expect(selo!.x + selo!.width).toBeLessThanOrEqual(ano!.x);
 
     if (nome === "celular") {
-      // Sem rolagem para o lado: categorias quebram linha, mais baixas que antes (eram 6 linhas).
-      const cats = jogos.locator(".jg-cats");
-      const rola = await cats.evaluate((el) => el.scrollWidth > el.clientWidth);
-      expect(rola).toBe(false);
-      expect((await cats.boundingBox())!.height).toBeLessThan(200);
+      // Sem barra de rolagem aparente na área dos jogos.
+      const barra = await jogos.locator("html").evaluate((el) => getComputedStyle(el).scrollbarWidth);
+      expect(barra).toBe("none");
       const [a, b] = [await cartoes.nth(0).boundingBox(), await cartoes.nth(1).boundingBox()];
       expect(b!.y).toBeGreaterThan(a!.y + a!.height - 1);
       const largura = await page.evaluate(() => ({
@@ -104,9 +115,16 @@ for (const [nome, tela] of [
     }
 
     // Busca e categoria continuam filtrando.
+    if (nome === "celular") await botaoCats.click();
     await jogos.getByRole("tab", { name: /^Matemática/ }).click();
+    if (nome === "celular") {
+      // Escolher uma categoria recolhe de novo e o botão mostra a escolhida.
+      await expect(jogos.locator(".jg-cats")).toBeHidden();
+      await expect(botaoCats).toContainText("Matemática · 20");
+    }
     await expect(jogos.locator(".jg-formato-op", { hasText: "Adição simples" })).toBeVisible();
     await expect(jogos.locator(".jg-formato-op", { hasText: "Forca" })).toHaveCount(0);
+    if (nome === "celular") await botaoCats.click();
     await jogos.getByRole("tab", { name: /^Todos/ }).click();
     await jogos.getByRole("searchbox", { name: "Procurar jogo" }).fill("forca");
     await expect(jogos.locator(".jg-formato-op", { hasText: "Forca" })).toBeVisible();
