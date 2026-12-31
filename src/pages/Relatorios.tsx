@@ -268,15 +268,6 @@ const css = `
   /* Card proativo da Sofia ("X alunos prontos pra parecer…") oculto no mobile
    * a pedido — ele cobria/quebrava em telas pequenas. Permanece no desktop. */
   .rel-sofia-bubble{display:none!important;}
-  /* Avaliação BNCC: empilha a descrição da habilidade acima dos botões de
-   * status (NO/NA/ED/CO), para o texto não quebrar letra a letra. */
-  .rel-bncc-row{flex-direction:column;align-items:stretch!important;gap:8px!important;}
-  .rel-bncc-btns{justify-content:flex-start;flex-wrap:wrap;}
-  /* Rodapé: botões em largura total, sem esmagar. */
-  .rel-bncc-foot{flex-direction:column;align-items:stretch;}
-  .rel-bncc-foot > button,.rel-bncc-foot > div{width:100%;}
-  .rel-bncc-foot > div{flex-direction:column;}
-  .rel-bncc-foot > div > button{width:100%;justify-content:center;}
 }
 @media (max-width:480px){
   .rel-page{padding:14px 12px;}
@@ -499,8 +490,7 @@ export function Relatorios() {
     if (!routeSearch.focus) return;
     const targetId =
       routeSearch.focus === "horas" ? "rel-kpi-horas" :
-      routeSearch.focus === "pareceres" ? "rel-kpi-pareceres" :
-      "rel-filters-anchor";
+            "rel-filters-anchor";
     const el = document.getElementById(targetId);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [routeSearch.focus]);
@@ -718,13 +708,9 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
   type AlunoModalData = { id: string; nome: string; turma: string; pcd: string; status: "todo" | "draft" | "review" | "done"; statusLabel: string };
   const [alunoModal, setAlunoModal] = useState<AlunoModalData | null>(null);
 
-  // Modal de status (A FAZER / EM RASCUNHO / FINALIZADOS) acionado nos KPIs
-  const [statusModal, setStatusModal] = useState<"todo" | "draft" | "done" | null>(null);
   const isMobile = useIsMobile();
   // Cards de aluno começam recolhidos no mobile; expandir adiciona o id ao set.
   const [expandedCards, setExpandedCards] = useState<Set<string>>(new Set());
-  // Alunos em que a pessoa abriu o seletor de período (por padrão fica escondido).
-  const [periodoAberto, setPeriodoAberto] = useState<Set<string>>(new Set());
   const toggleCard = (id: string) =>
     setExpandedCards((prev) => {
       const next = new Set(prev);
@@ -1035,10 +1021,6 @@ const [regByStudent] = usePersistentState<Record<string, Array<{ when: string; c
       for (let j = 0; j < count; j++) delete cur[`${areaIdx}.${j}`];
       return { ...prev, [id]: cur };
     });
-  const cycleStatus = (cur: BnccStatus | undefined): BnccStatus => {
-    const order: BnccStatus[] = ["no", "na", "ed", "co"];
-    return order[(order.indexOf(cur || "no") + 1) % order.length];
-  };
   const computeProgress = (id: string, turma: string, pcd?: string) => {
     const rub = getAlunoRubric(id);
     const keys = competKeysFor(id, turma, pcd);
@@ -1334,7 +1316,6 @@ ${parecerHtml}
           </div>
           <h1 className="rel-title">{isEi ? "Relatórios de desenvolvimento" : "Pareceres"}</h1>
 
-          <h2 className="rel-block-title">O que você quer fazer?</h2>
           <div className="rel-actions">
             <button
               type="button"
@@ -1348,74 +1329,28 @@ ${parecerHtml}
                 <small>A Sofia escreve de todos os alunos que ainda faltam.</small>
               </span>
             </button>
-            <button type="button" className="rel-action" onClick={abrirNovoAluno}>
+            <button type="button" className="rel-action mini" onClick={abrirNovoAluno} title="Adicione um aluno e escolha a turma.">
               <span className="ic sky"><UserPlus size={22} /></span>
               <span className="tx"><b>Cadastrar aluno</b><small>Adicione um aluno e escolha a turma.</small></span>
             </button>
-            <button type="button" className="rel-action" onClick={abrirImpressaoLote}>
+            <button type="button" className="rel-action mini" onClick={abrirImpressaoLote} title="Escolha vários alunos e baixe de uma vez.">
               <span className="ic sun"><Download size={22} /></span>
               <span className="tx"><b>Imprimir ou baixar PDF</b><small>Escolha vários alunos e baixe de uma vez.</small></span>
             </button>
-            <button type="button" className="rel-action" onClick={() => setEditorOpen(true)}>
+            <button type="button" className="rel-action mini" onClick={() => setEditorOpen(true)} title="Monte um relatório livre, do seu jeito.">
               <span className="ic lilac"><FileText size={22} /></span>
               <span className="tx"><b>Editor de relatório</b><small>Monte um relatório livre, do seu jeito.</small></span>
             </button>
-            <button type="button" className="rel-action" onClick={() => setConfigPeriodoOpen(true)}>
+            <button type="button" className="rel-action mini" onClick={() => setConfigPeriodoOpen(true)} title="Mude o período geral ou por turma.">
               <span className="ic coral"><Settings size={22} /></span>
-              <span className="tx"><b>Período de avaliação</b><small>Agora: {tipoPeriodo}. Mude geral ou por turma.</small></span>
+              <span className="tx"><b>Período de avaliação</b><small>Agora: {tipoPeriodo}</small></span>
             </button>
-            <button type="button" className="rel-action" onClick={() => setTutorialOpen(true)}>
+            <button type="button" className="rel-action mini" onClick={() => setTutorialOpen(true)} title="Veja em 60 segundos como gerar um parecer.">
               <span className="ic ink"><PlayCircle size={22} /></span>
               <span className="tx"><b>Como funciona</b><small>Veja em 60 segundos como gerar um parecer.</small></span>
             </button>
           </div>
           <RelatorioDialog open={editorOpen} onOpenChange={setEditorOpen} />
-
-          <h2 className="rel-block-title">Situação do {periodoNomeLower}</h2>
-          {/* KPIs */}
-          <div className="rel-kpis">
-            <div
-              className="rel-kpi"
-              role="button"
-              tabIndex={0}
-              onClick={() => setStatusModal("todo")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setStatusModal("todo"); } }}
-              style={{ cursor: "pointer" }}
-              aria-label={`Ver ${aFazer} aluno(s) a fazer`}
-            >
-              <div className="rel-kpi-top"><span className="rel-kpi-label">A fazer</span><div className="rel-kpi-icon amber"><Clock size={15} strokeWidth={2.2} /></div></div>
-              <div className="rel-kpi-num">{aFazer}<small> alunos</small></div>
-              <div className="rel-kpi-foot">{aFazer > 0 ? `${aFazer} pendente(s)` : "—"}</div>
-            </div>
-            <div
-              className="rel-kpi"
-              role="button"
-              tabIndex={0}
-              onClick={() => setStatusModal("draft")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setStatusModal("draft"); } }}
-              style={{ cursor: "pointer" }}
-              aria-label={`Ver ${rascunhos} aluno(s) em rascunho`}
-            >
-              <div className="rel-kpi-top"><span className="rel-kpi-label">Em rascunho</span><div className="rel-kpi-icon violet"><Edit3 size={15} strokeWidth={2.2} /></div></div>
-              <div className="rel-kpi-num">{rascunhos}<small> pareceres</small></div>
-              <div className="rel-kpi-foot">{rascunhos > 0 ? "aguardando revisão" : "—"}</div>
-            </div>
-            <div
-              className="rel-kpi"
-              id="rel-kpi-pareceres"
-              role="button"
-              tabIndex={0}
-              onClick={() => setStatusModal("done")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setStatusModal("done"); } }}
-              style={{ cursor: "pointer" }}
-              aria-label={`Ver ${finalizados} aluno(s) finalizados`}
-            >
-              <div className="rel-kpi-top"><span className="rel-kpi-label">Finalizados</span><div className="rel-kpi-icon green"><CheckCircle2 size={15} strokeWidth={2.2} /></div></div>
-              <div className="rel-kpi-num">{finalizados}<small>/{alunosCount}</small></div>
-              <div className="rel-kpi-foot">{pct}% do {periodoNomeLower}</div>
-            </div>
-          </div>
-
 
           {bubbleMsg && (
             <div className="rel-sofia-bubble" style={{ marginTop: 18, background: "#FFE2A8", border: "1.5px solid #14161F", borderRadius: 14, padding: "16px 18px", color: "#14161F", display: "flex", gap: 14, alignItems: "center" }}>
@@ -1429,7 +1364,7 @@ ${parecerHtml}
           <div className="rel-sec-head">
             <div>
               <h2>{isEi ? "Relatórios" : "Pareceres"} deste {periodoNomeLower}</h2>
-              <p>Filtre por status, turma ou aluno. Clique para gerar com a Sofia ou abrir o rascunho.</p>
+              <p>Toque no aluno para avaliar, gerar com a Sofia ou abrir o parecer.</p>
             </div>
           </div>
 
@@ -1450,21 +1385,6 @@ ${parecerHtml}
               })}
             </div>
             <div className="rel-divider" />
-            <div
-              className="rel-pill"
-              role="button"
-              tabIndex={0}
-              aria-haspopup="menu"
-              aria-expanded={openDropdown === "periodo"}
-              onClick={() => setOpenDropdown(openDropdown === "periodo" ? null : "periodo")}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenDropdown(openDropdown === "periodo" ? null : "periodo"); } }}
-              title="Período de avaliação usado nos banners e na geração de pareceres"
-              style={{ background: "var(--paper-2)" }}
-            >
-              <Calendar size={13} /> Período · {tipoPeriodo} <ChevronDown size={11} strokeWidth={2.4} />
-              <Dropdown id="periodo" value={tipoPeriodo} onChange={(v) => setTipoPeriodo(v as TipoPeriodo)}
-                options={["Bimestral", "Trimestral", "Semestral", "Anual"]} />
-            </div>
             <div
               className="rel-pill"
               role="button"
@@ -1561,7 +1481,7 @@ ${parecerHtml}
                         <span>{pctPreenchido === 0 ? "Avaliação ainda não começou" : `Avaliação ${pctPreenchido}% feita`}</span>
                         {pctPreenchido > 0 && <span>{resumo}</span>}
                       </div>
-                      <div className="rel-progress"><i style={{ width: `${pctPreenchido}%` }} /></div>
+                      {pctPreenchido > 0 && <div className="rel-progress"><i style={{ width: `${pctPreenchido}%` }} /></div>}
                       {a.status === "done" && pctPreenchido < 50 && (
                         <div style={{ marginTop: 6, fontSize: 11.5, fontWeight: 600, color: "#92400E" }}>
                           Parecer finalizado com só {pctPreenchido}% da avaliação feita. Vale completar e gerar de novo.
@@ -1595,18 +1515,7 @@ ${parecerHtml}
                     };
                     const limparOv = () => setPeriodoByAluno((prev) => { const cp = { ...prev }; delete cp[a.id]; return cp; });
                     const labelPeriodo = per.tipo === "Anual" ? "Ano letivo" : `${per.num}º ${per.nome}`;
-                    if (!override && !periodoAberto.has(a.id)) {
-                      return (
-                        <button
-                          type="button"
-                          className="rel-per-link"
-                          onClick={() => setPeriodoAberto((prev) => new Set(prev).add(a.id))}
-                          title="Usar outro período só para este aluno"
-                        >
-                          {labelPeriodo} · <u>mudar</u>
-                        </button>
-                      );
-                    }
+                    if (!override) return null;
                     return (
                       <div style={{ width: "100%", display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", background: "#FBFAF6", border: "1px solid var(--line-soft)", borderRadius: 8, marginBottom: 6 }}>
                         <span style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)" }}>Período</span>
@@ -1706,7 +1615,8 @@ ${parecerHtml}
             ))}
           </div>
 
-          {/* Finalizados recentemente */}
+          {/* Finalizados recentemente: só aparece quando já existe algum */}
+          {finalizados > 0 && (<>
           <div className="rel-sec-head" style={{ marginTop: 34 }}>
             <div>
               <h2>Finalizados recentemente</h2>
@@ -1768,6 +1678,7 @@ ${parecerHtml}
               });
             })()}
           </div>
+          </>)}
         </div>
       </main>
 
@@ -1902,29 +1813,14 @@ ${parecerHtml}
                 <button onClick={() => setBnccOpen(null)} aria-label="Fechar" style={{ background: "transparent", border: 0, cursor: "pointer", color: "var(--text-soft)" }}><X size={18} /></button>
               </div>
 
-              <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--line-soft)", background: "#FAF8F2" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700, color: "var(--text)", marginBottom: 6 }}>
-                  <span>Progresso da avaliação</span>
-                  <span>{pctPreenchido}% avaliado · {resumo}</span>
-                </div>
-                <div style={{ height: 8, background: "#EEE9DC", borderRadius: 99, overflow: "hidden" }}>
+              <div className="rel-bncc-prog">
+                <div style={{ height: 8, background: "#EEE9DC", borderRadius: 99, overflow: "hidden", flex: 1 }}>
                   <div style={{ width: `${pctPreenchido}%`, height: "100%", background: "#0B7A55", transition: "width .3s" }} />
                 </div>
-                <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
-                  {STATUS.map((s) => (
-                    <span
-                      key={s.k}
-                      title={s.label}
-                      style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: s.color, background: s.bg, padding: "3px 8px 3px 3px", borderRadius: 99, border: `1px solid ${s.color}22` }}
-                    >
-                      <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 22, height: 18, padding: "0 6px", borderRadius: 99, background: s.color, color: "#fff", fontSize: 10, fontWeight: 800, letterSpacing: ".04em" }}>{s.short}</span>
-                      {s.label}
-                    </span>
-                  ))}
-                </div>
+                <span>{pctPreenchido === 0 ? "Toque em uma opção para cada item" : `${pctPreenchido}% avaliado · ${resumo}`}</span>
               </div>
 
-              <div style={{ overflowY: "auto", padding: "8px 20px 16px" }}>
+              <div className="rel-bncc-lista" style={{ overflowY: "auto", padding: "8px 20px 16px" }}>
                 {!ei && areas.length === 0 && (
                   <div style={{ margin: "16px 0", padding: 14, background: "#FCF1DC", border: "1px solid #E9A23B", borderRadius: 10, fontSize: 13, color: "#7a5a12" }}>
                     Esta turma ainda não tem <b>etapa/ano</b> definidos. Defina em <b>Início → Turmas</b> (Educação Infantil ou o ano do Fundamental) para a avaliação usar a base correta da BNCC.
@@ -1952,32 +1848,28 @@ ${parecerHtml}
                 )}
                 {areas.map((area, ai) => (
                   <div key={area.area} style={{ marginTop: 14 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
-                      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--text-soft)", flex: "1 1 100%", minWidth: 0, overflowWrap: "break-word", wordBreak: "normal" }}>{area.area}</div>
-                      <div style={{ display: "inline-flex", gap: 4 }}>
-                        <span style={{ fontSize: 10, color: "var(--text-soft)", alignSelf: "center", marginRight: 4 }}>Aplicar a todos:</span>
-                        {STATUS.map((s) => (
-                          <button
-                            key={s.k}
-                            type="button"
-                            onClick={() => setAreaStatus(id, ai, area.comps.length, s.k)}
-                            title={`Marcar todas como ${s.label}`}
-                            style={{ cursor: "pointer", border: `1px dashed ${s.color}`, background: "#fff", color: s.color, borderRadius: 8, padding: "3px 7px", fontSize: 10, fontWeight: 800 }}
-                          >{s.short}</button>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() => clearAreaStatus(id, ai, area.comps.length)}
-                          title="Resetar competências desta área para o estado padrão (não observada)"
-                          style={{ cursor: "pointer", border: "1px dashed var(--line)", background: "#fff", color: "var(--text-soft)", borderRadius: 8, padding: "3px 7px", fontSize: 10, fontWeight: 800 }}
-                        >Limpar área</button>
+                    <div className="rel-bncc-area">
+                      <div className="rel-bncc-area-nome">{area.area}</div>
+                      <div className="rel-bncc-area-acoes">
+                        <select
+                          value=""
+                          aria-label={`Marcar todas de ${area.area}`}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (v === "limpar") clearAreaStatus(id, ai, area.comps.length);
+                            else if (v) setAreaStatus(id, ai, area.comps.length, v as BnccStatus);
+                          }}
+                        >
+                          <option value="">Marcar todas…</option>
+                          {STATUS.map((s) => <option key={s.k} value={s.k}>{s.label}</option>)}
+                          <option value="limpar">Limpar esta área</option>
+                        </select>
                         {colegas.length > 0 && (
                           <button
                             type="button"
                             onClick={() => areaParaTurma(ai, area.comps.length)}
-                            title="Usar as marcas desta área para os colegas da turma, só onde ainda está em branco"
-                            style={{ cursor: "pointer", border: "1px dashed var(--line)", background: "#fff", color: "var(--text)", borderRadius: 8, padding: "3px 7px", fontSize: 10, fontWeight: 800 }}
-                          >Turma toda</button>
+                            title="Usa as marcas desta área para os colegas da turma, só onde ainda está em branco"
+                          >Copiar para a turma</button>
                         )}
                       </div>
                     </div>
@@ -1986,9 +1878,9 @@ ${parecerHtml}
                         const key = `${ai}.${ci}`;
                         const cur = rub[key];
                         return (
-                          <div key={key} className="rel-bncc-row" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", border: "1px solid var(--line-soft)", borderRadius: 10, background: "#fff" }}>
-                            <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--text)", overflowWrap: "break-word", wordBreak: "normal" }}>{comp}</div>
-                            <div className="rel-bncc-btns" style={{ display: "inline-flex", gap: 4 }}>
+                          <div key={key} className="rel-bncc-row">
+                            <div className="rel-bncc-comp">{comp}</div>
+                            <div className="rel-bncc-btns" role="group" aria-label={comp}>
                               {STATUS.map((s) => {
                                 const active = cur === s.k;
                                 return (
@@ -1996,24 +1888,18 @@ ${parecerHtml}
                                     key={s.k}
                                     type="button"
                                     onClick={() => setAlunoStatus(id, key, s.k)}
-                                    title={s.label}
                                     aria-pressed={active}
                                     style={{
-                                      cursor: "pointer", border: `1px solid ${active ? s.color : "var(--line-soft)"}`,
-                                      background: active ? s.color : "#fff", color: active ? "#fff" : s.color,
-                                      borderRadius: 8, padding: "5px 9px", fontSize: 11, fontWeight: 800, minWidth: 38,
-                                      transition: "all .15s",
+                                      border: `1.5px solid ${active ? s.color : "var(--line-soft)"}`,
+                                      background: active ? s.color : "#fff",
+                                      color: active ? "#fff" : "var(--text)",
                                     }}
-                                  >{s.short}</button>
+                                  >
+                                    {!active && <i aria-hidden style={{ background: s.color }} />}
+                                    {s.label}
+                                  </button>
                                 );
                               })}
-                              <button
-                                type="button"
-                                onClick={() => setAlunoStatus(id, key, cycleStatus(cur))}
-                                title="Alternar status"
-                                aria-label="Alternar status"
-                                style={{ cursor: "pointer", border: "1px solid var(--line-soft)", background: "#fff", borderRadius: 8, padding: "5px 7px", color: "var(--text-soft)" }}
-                              >↻</button>
                             </div>
                           </div>
                         );
@@ -2021,9 +1907,7 @@ ${parecerHtml}
                     </div>
                   </div>
                 ))}
-              </div>
-
-              <div style={{ padding: "12px 20px 16px", borderTop: "1px solid var(--line-soft)", background: "#fff" }}>
+              <div className="rel-bncc-obs">
                 {(() => {
                   const obsOpen = bnccObsExpanded.has(id);
                   const obsVal = bnccObsByAluno[id] || "";
@@ -2070,28 +1954,26 @@ ${parecerHtml}
                     </>
                   );
                 })()}
+                <button
+                  type="button"
+                  className="rel-bncc-limpar"
+                  onClick={() => { setBnccByAluno((p) => { const cp = { ...p }; delete cp[id]; return cp; }); }}
+                >Limpar avaliação</button>
+              </div>
               </div>
 
-              <div className="rel-bncc-foot" style={{ display: "flex", gap: 8, justifyContent: "space-between", padding: "14px 20px", borderTop: "1px solid var(--line-soft)", background: "#fff", flexWrap: "wrap" }}>
+              <div className="rel-bncc-foot">
+                <button type="button" className="rel-bncc-fechar" onClick={() => setBnccOpen(null)}>Salvar e fechar</button>
                 <button
-                  onClick={() => { setBnccByAluno((p) => { const cp = { ...p }; delete cp[id]; return cp; }); }}
-                  style={{ background: "transparent", border: "1px solid var(--line-soft)", borderRadius: 8, padding: "8px 12px", fontSize: 12, color: "var(--text-soft)", cursor: "pointer" }}
-                >Limpar avaliação</button>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button
-                    onClick={() => setBnccOpen(null)}
-                    style={{ background: "transparent", border: "1px solid var(--line-soft)", borderRadius: 8, padding: "8px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-                  >Fechar</button>
-                  <button
-                    onClick={() => {
-                      const alunoArg = { id, nome, turma, pcd: pcd || "" };
-                      setBnccOpen(null);
-                      setAlunoModal({ id, nome, turma, pcd: pcd || "", status: "review", statusLabel: "Parecer para revisar" });
-                      void handleGerarParecerSofia(alunoArg);
-                    }}
-                    style={{ background: "#0B7A55", color: "#fff", border: 0, borderRadius: 8, padding: "8px 14px", fontSize: 12, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
-                  ><Sparkles size={13} /> {ei ? "Gerar parecer descritivo com a Sofia" : "Gerar parecer com a Sofia"}</button>
-                </div>
+                  type="button"
+                  className="rel-bncc-gerar"
+                      onClick={() => {
+                        const alunoArg = { id, nome, turma, pcd: pcd || "" };
+                        setBnccOpen(null);
+                        setAlunoModal({ id, nome, turma, pcd: pcd || "", status: "review", statusLabel: "Parecer para revisar" });
+                        void handleGerarParecerSofia(alunoArg);
+                      }}
+                ><Sparkles size={15} /> {ei ? "Gerar parecer descritivo com a Sofia" : "Gerar parecer com a Sofia"}</button>
               </div>
             </div>
           </div>
@@ -2852,57 +2734,6 @@ ${parecerHtml}
         </div>
       )}
 
-      {statusModal && (() => {
-        const labelMap: Record<"todo" | "draft" | "done", { title: string; eyebrow: string; desc: string }> = {
-          todo:  { title: "Alunos a fazer",      eyebrow: "A FAZER",      desc: "Estes alunos ainda não tiveram a BNCC avaliada neste período." },
-          draft: { title: "Pareceres em rascunho", eyebrow: "EM RASCUNHO", desc: "Avaliações iniciadas que ainda não foram concluídas." },
-          done:  { title: "Pareceres finalizados", eyebrow: "FINALIZADOS", desc: "Pareceres já gerados — clique para revisar e exportar." },
-        };
-        const info = labelMap[statusModal];
-        const lista = alunosLista.filter((a) => a.status === statusModal);
-        return (
-          <div className="rel-modal-bg" role="dialog" aria-modal="true" onClick={() => setStatusModal(null)}>
-            <div className="rel-modal" onClick={(e) => e.stopPropagation()}>
-              <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", color: "var(--accent)", marginBottom: 4 }}>{info.eyebrow} · {lista.length}</div>
-                  <h3 style={{ margin: 0 }}>{info.title}</h3>
-                  <div className="rel-modal-meta">{info.desc}</div>
-                </div>
-                <button onClick={() => setStatusModal(null)} aria-label="Fechar" style={{ background: "transparent", border: 0, cursor: "pointer", color: "var(--text-soft)" }}><X size={18} /></button>
-              </div>
-              <div className="rel-modal-body" style={{ padding: 8 }}>
-                {lista.length === 0 ? (
-                  <div style={{ padding: 18, textAlign: "center", color: "var(--muted)", fontSize: 13 }}>Nenhum aluno nesta categoria.</div>
-                ) : (
-                  <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-                    {lista.map((a) => (
-                      <li key={a.id}>
-                        <button
-                          onClick={() => { setStatusModal(null); setAlunoModal({ id: a.id, nome: a.nome, turma: a.turma, pcd: a.pcd, status: a.status, statusLabel: a.statusLabel }); }}
-                          style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--line-soft)", background: "#fff", cursor: "pointer", textAlign: "left" }}
-                        >
-                          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                            <span style={{ fontWeight: 700, fontSize: 13.5, color: "var(--text)" }}>{a.nome}</span>
-                            <span style={{ fontSize: 12, color: "var(--muted)" }}>{a.turma || "Sem turma"}{a.pcd ? ` · PCD: ${a.pcd}` : ""}{a.naoObservadas ? ` · ${a.naoObservadas} não observada(s)` : ""}</span>
-                          </div>
-                          <ArrowRight size={14} strokeWidth={2.2} color="var(--muted)" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <div className="rel-modal-foot">
-                <button className="rel-btn-card" onClick={() => setStatusModal(null)}>Fechar</button>
-                <button className="rel-btn-card dark" onClick={() => { setTab(statusModal); setStatusModal(null); document.getElementById("rel-filters-anchor")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
-                  Ver na lista <ArrowRight size={13} strokeWidth={2.4} />
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
 
       {printSelectOpen && (() => {
         const total = alunosLista.length;

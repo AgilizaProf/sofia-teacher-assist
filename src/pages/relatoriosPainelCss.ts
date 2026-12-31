@@ -198,4 +198,56 @@ export const painelCss = `
   .pn.rel-root .rel-action:last-child:nth-child(even){grid-column:1/-1;flex-direction:row;align-items:center;}
   .pn.rel-root .rel-kpi-label{font-size:12px;}
 }
+/* Mais fácil: uma ação principal e as outras em botões pequenos, para a lista de alunos aparecer logo */
+.pn.rel-root .rel-actions{grid-template-columns:minmax(280px,1.7fr) repeat(5,minmax(0,1fr));margin-top:16px;}
+.pn.rel-root .rel-action.mini{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:10px 8px;min-height:84px;}
+.pn.rel-root .rel-action.mini .ic{width:34px;height:34px;border-radius:10px;}
+.pn.rel-root .rel-action.mini .ic svg{width:18px;height:18px;}
+.pn.rel-root .rel-action.mini .tx{align-items:center;gap:1px;}
+.pn.rel-root .rel-action.mini b{font-size:13.5px;}
+.pn.rel-root .rel-action.mini small{display:block;font-size:12px;}
+@media (max-width:1100px){
+  .pn.rel-root .rel-actions{grid-template-columns:repeat(5,minmax(0,1fr));}
+  .pn.rel-root .rel-action.main{grid-column:1/-1;}
+}
+@media (max-width:860px){
+  .pn.rel-root .rel-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+  .pn.rel-root .rel-action.mini,.pn.rel-root .rel-action.mini:last-child:nth-child(even){flex-direction:row;justify-content:flex-start;text-align:left;gap:8px;padding:8px 10px;min-height:52px;}
+  .pn.rel-root .rel-action.mini .tx{align-items:flex-start;}
+  .pn.rel-root .rel-action.mini b{font-size:13.5px;line-height:1.15;}
+  .pn.rel-root .rel-action.mini small{display:none;}
+}
+/* Avaliar BNCC: opções escritas por extenso, uma lista só para rolar e dois botões no fim */
+.rel-bncc-prog{display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--line-soft);background:#FAF8F2;font-size:12.5px;font-weight:700;color:var(--pn-ink);}
+.rel-bncc-prog span{flex:none;max-width:60%;text-align:right;}
+.rel-bncc-area{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+.rel-bncc-area-nome{font-family:var(--pn-display);font-weight:800;font-size:15px;letter-spacing:-.01em;color:var(--pn-ink);min-width:0;overflow-wrap:break-word;}
+.rel-bncc-area-acoes{display:flex;gap:6px;flex-wrap:wrap;}
+.rel-bncc-area-acoes select,.rel-bncc-area-acoes button{min-height:34px;padding:0 10px;border:1.5px solid var(--pn-line);border-radius:9px;background:#fff;font:inherit;font-size:12.5px;font-weight:700;color:var(--pn-ink);cursor:pointer;}
+.rel-bncc-row{padding:12px;border:1.5px solid var(--pn-line);border-radius:12px;background:#fff;}
+.rel-bncc-comp{font-size:14.5px;font-weight:600;line-height:1.35;color:var(--pn-ink);overflow-wrap:break-word;}
+.rel-bncc-btns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;}
+.rel-bncc-btns button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:4px 6px;border-radius:10px;font:inherit;font-size:12.5px;font-weight:700;line-height:1.15;text-align:center;cursor:pointer;transition:background .15s,border-color .15s;}
+.rel-bncc-btns button i{flex:none;width:9px;height:9px;border-radius:50%;}
+.rel-bncc-obs{margin-top:18px;padding-top:14px;border-top:1px solid var(--line-soft);}
+.rel-bncc-limpar{display:block;margin:14px auto 0;background:none;border:0;padding:6px 10px;font:inherit;font-size:12.5px;color:var(--pn-muted);text-decoration:underline;cursor:pointer;}
+.rel-bncc-foot{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line-soft);background:#fff;}
+.rel-bncc-foot button{min-height:44px;padding:0 16px;border-radius:10px;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;}
+.rel-bncc-fechar{background:#fff;border:1.5px solid var(--pn-ink);color:var(--pn-ink);}
+.rel-bncc-gerar{background:var(--pn-green);border:1.5px solid var(--pn-ink);color:#fff;}
+@media (max-width:640px){
+  .rel-bncc-btns{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .rel-bncc-btns button{min-height:44px;font-size:13px;}
+  .rel-bncc-prog{padding:8px 14px;}
+  .rel-bncc-foot{padding:10px 14px;}
+  .rel-bncc-foot button{padding:0 10px;font-size:13px;}
+  .rel-bncc-gerar{flex:1;}
+  .rel-bncc-area-acoes{width:100%;flex-wrap:nowrap;}
+  .rel-bncc-area-acoes select{flex:1;min-width:0;}
+  .rel-bncc-area-acoes button{flex:none;}
+  .rel-bncc-btns button i{display:none;}
+  .rel-bncc-btns button{font-size:12.5px;padding:4px;}
+  .rel-bncc-prog{font-size:12px;}
+  .rel-bncc-prog span{max-width:70%;}
+}
 `;
