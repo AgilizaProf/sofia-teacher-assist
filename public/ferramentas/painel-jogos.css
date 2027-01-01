@@ -141,7 +141,7 @@ html.pn .cf-recado{min-height:64px;border-radius:12px;background:#fff;box-shadow
 html.pn .cf-estilo{border-radius:14px;padding:10px 10px 10px;background:#fff;box-shadow:inset 0 0 0 1.5px #D6DBE5;}
 html.pn .cf-estilo-emoji{font-size:26px;}
 html.pn .cf-estilo b{font-size:16px;}
-html.pn .cf-estilo[aria-checked="true"]{box-shadow:inset 0 0 0 2px #0B7A55;}
+html.pn .cf-estilo[aria-checked="true"]{background:#E8F6EF;box-shadow:inset 0 0 0 2px #0B7A55;}
 /* cenário e cores: amostras menores */
 html.pn .sc-grade{grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:6px;}
 html.pn .sc-op .sc-amostra{height:38px;border-width:1.5px;font-size:19px;}
