@@ -124,6 +124,7 @@ const askSofiaServer = createServerFn({ method: "POST" })
       prep.conversationId,
       texto,
       choice?.finish_reason ?? null,
+      prep.pedido,
     );
     const r = await registrarTokensChat(
       prep.usoId,

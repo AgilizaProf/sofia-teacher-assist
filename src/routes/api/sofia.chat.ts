@@ -143,6 +143,7 @@ export const Route = createFileRoute("/api/sofia/chat")({
                 prep.conversationId,
                 acc,
                 finish,
+                prep.pedido,
               );
               await cobrar();
               send({ type: "done", ...final });

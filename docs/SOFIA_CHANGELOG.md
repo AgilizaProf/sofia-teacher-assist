@@ -1,5 +1,32 @@
 # Changelog da Constituição da Sofia
 
+## Chat — 2027-01-01 (Constituição continua v1.3)
+
+### Medição da quarta leva no ar (31/12, 6h08): ficou no ar
+
+- As mesmas cinco perguntas, na conta de teste, com o app oficial. Tamanho em 29/12, em 30/12 e em 31/12: atividade pronta do primeiro acesso 1.981, 2.357 e 1.873 caracteres; cadastro de aluno 219, 238 e 245; plano de aula 1.730, 1.928 e 1.635; rubrica 2.469, 1.969 e 1.874; atividade de frações 2.150, 1.340 e 1.129. Total de 8.549 (29/12) para 6.756 (21% menor).
+- Nenhuma das cinco com defeito: sem espaço reservado, gabarito completo e correto, caminho do app certo, sem oferta do que a Sofia não faz e nenhuma resposta cortada. O critério combinado antes de publicar foi cumprido e a quarta leva ficou no ar.
+- Deslizes pequenos, que não entram no critério: na rubrica, a linha da habilidade veio depois da tabela e a tabela ainda trouxe espaços de alinhamento; o plano citou dois tipos de deficiência na adaptação; "Apoio teórico" da atividade de frações citou Emilia Ferreiro.
+- Tokens reais: o texto fixo fechou em 25.515 caracteres, 393 tokens a mais de entrada por mensagem do que em 29/12. A saída das cinco respostas caiu 22% (de 2.310 para 1.793 tokens). O custo das cinco ficou igual (R$ 0,0272 contra R$ 0,0273) e os créditos também (13 nos dois dias): a entrada é quase todo o custo, então resposta mais curta não baixa o crédito por mensagem.
+
+### Medição dos cinco tipos que faltavam (1/1, 6h02): dois defeitos
+
+- Cinco pedidos que só tinham sido medidos em 28/12, antes de qualquer mudança. Tamanho em 28/12 e em 1/1: prova de 10 questões 3.629 e 2.133 caracteres; atividade da Educação Infantil 3.285 e 3.460; plano dos anos finais 8.509 e 1.927; adaptação para estudante com TEA 2.954 e 1.797; parecer descritivo 1.789 e 747. Total de 20.166 para 10.064 (50% menor).
+- Defeito 1, rascunho interno na resposta: a atividade da Educação Infantil chegou com o planejamento do modelo antes da resposta final ("pediu uma atividade…", "De acordo com o CONTEXTO REAL…", "Preciso seguir as regras:", um rascunho da atividade e "A oferta de próxima ação pode ser:"), e a atividade apareceu duas vezes. Foi 1 caso em 43 respostas medidas desde 28/12. O chat chama o modelo com o raciocínio desligado, por custo, e os modelos Gemini 2.5 às vezes escrevem o raciocínio dentro da resposta. A regra "SÓ A RESPOSTA FINAL" está na tarefa do chat desde 20/12 e não impediu.
+- Defeito 2, parecer com o bloco final: o parecer veio com "📎 Fontes", "🎯 Habilidades BNCC" (códigos), "📚 Apoio teórico" (autores) e "⚖️ Base legal" (leis), que o princípio 6 proíbe em texto que vai para a família. Em 28/12 o parecer tinha vindo sem o bloco.
+- Outros desvios, que ficam registrados e não foram tratados nesta rodada: o parecer veio em um parágrafo só, sem próximos passos, com "1º Bimestre" que ninguém informou e com "tem dificuldade" (princípio 3); a adaptação veio sem o bloco final; o plano dos anos finais citou autores fora da lista do princípio 5 e os tempos somaram 80 minutos para duas aulas de 50.
+- Tokens reais: entrada de 8.186 a 9.869 e saída de 192 a 965; custo das cinco de R$ 0,0236 e 12 créditos. Em duas das cinco mensagens o Google reaproveitou 6.135 tokens de entrada de um pedido recente (preço de cache), o que barateou cada uma em cerca de R$ 0,003.
+
+### Duas travas no servidor (as regras da Sofia não mudam)
+
+- As travas são código (`src/lib/sofia/travasDaResposta.ts`), rodam em `finalizeSofiaChat` depois do modelo e antes de guardar e de devolver a resposta, e valem para o chat com digitação ao vivo e para o caminho sem ela. O app troca o texto que apareceu durante a digitação pelo texto final, então é o texto tratado que fica na tela e no histórico. O registro do servidor ganha uma linha `[sofia.chat] travas: …` quando uma delas age.
+- Trava 1, rascunho interno: quando o que vem antes de um título "## " traz pelo menos dois sinais de fala interna do modelo (os nomes de blocos do prompt "CONTEXTO REAL", "PEDIDO ATUAL" e "RESPOSTAS CURTAS", "Preciso seguir as regras", "oferta de próxima ação", "usuário pediu", ou a resposta começando em letra minúscula), ou um sinal e o mesmo texto repetido logo depois, fica só o que vem a partir do título. Duas versões de uma prova ou dois documentos na mesma resposta não têm esses sinais e ficam como vieram.
+- Trava 2, texto para a família: parecer, relatório para as famílias, bilhete e recado saem sem as linhas do bloco final. O texto conta como "para a família" pelo título (por exemplo "## Parecer Descritivo") ou, sem título que diga outra coisa, quando o pedido é só de parecer, bilhete ou recado. A linha "Para você: usei os registros de…" continua.
+- Na dúvida, a trava 2 não age: ela para no primeiro título que é de documento formal (plano, atividade, prova, adaptação…) e também no primeiro título livre depois do primeiro, a não ser que o pedido seja só o texto para a família. Plano de aula com uma seção "Recado para as famílias" e bilhete seguido de atividade mantêm o bloco. "Parecer técnico" conta como documento formal. No pedido, "parecer" como verbo ("sem parecer bronca") não conta.
+- Limites conhecidos: durante a digitação ao vivo o rascunho ainda aparece e some quando a resposta termina; rascunho que não é seguido de um título "## " não é cortado; autor ou lei citado no meio do texto corrido (fora do bloco) não é retirado; a trava 2 não corrige os outros desvios do parecer listados acima.
+- Conferência com dados reais: as duas travas foram passadas nas 43 respostas guardadas das medições de 28/12 a 1/1. Só as duas com defeito mudaram; as outras 41 saíram iguais, caractere por caractere. Os dois casos reais estão nos testes (`src/lib/sofia/__fixtures__/respostasReais.ts`).
+- Critério combinado com o Pedro antes de publicar: medir cinco pedidos no ar e desfazer as travas se alguma tirar conteúdo de uma resposta ou o bloco de um documento formal.
+
 ## Chat — 2026-12-30 (Constituição continua v1.3)
 
 ### Medição da terceira leva no ar (30/12, 6h07)
