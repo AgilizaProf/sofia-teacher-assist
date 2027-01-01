@@ -100,6 +100,71 @@ html.pn .dm-jogar-btn:active{box-shadow:1px 1px 0 #14161F;transform:translate(2p
 /* Botão que recolhe as categorias: só aparece no celular */
 html.pn .jg-cats-botao{display:none;}
 
+/* Tela de cada jogo mais simples: menos enfeite e menos espaço.
+   Os blocos ficam sem a figura grande ao lado do título, as opções liga/desliga viram
+   linhas simples separadas por um traço, as opções de escolha viram pílulas leves e a
+   barra de baixo perde a sombra dura. Nenhuma opção saiu do lugar. */
+html.pn .dm-jogo-topo{gap:12px;margin:4px 0 0;}
+html.pn .dm-jogo-emoji{width:44px;height:44px;font-size:23px;border-radius:12px;border:0;}
+html.pn .dm-jogo-topo .jg-h1{font-size:26px;}
+html.pn .dm-jogo-topo .jg-lead{margin-top:2px;font-size:13.5px;}
+html.pn .cf-etapas{margin:12px 0 14px;padding:4px;border-radius:14px;}
+html.pn .cf-etapa{min-height:44px;}
+html.pn .cf-etapa-bola{width:32px;height:32px;font-size:16px;animation:none;}
+html.pn .cf-etapa.cf-agora .cf-etapa-bola{background:#0B7A55;border:0;}
+html.pn .cf-bloco{padding:14px 16px 16px;border-radius:14px;}
+
+html.pn .cf-bloco-emoji{display:none;}
+html.pn .cf-bloco-topo{margin-bottom:10px;}
+html.pn .cf-bloco-topo h3{margin:0 0 2px;font-size:16px;}
+html.pn .cf-bloco-topo p{font-size:12.5px;}
+html.pn .cf-bloco-corpo{gap:8px;}
+html.pn .cf-rotulo{margin:4px 0 0;font-size:12.5px;color:#596074;}
+/* escolhas: pílulas leves */
+html.pn .cf-chips{gap:6px;}
+html.pn .cf-chip{min-height:36px;min-width:44px;padding:0 13px;border-radius:999px;background:#fff;box-shadow:inset 0 0 0 1.5px #D6DBE5;font-size:13.5px;}
+html.pn .cf-chip:hover{box-shadow:inset 0 0 0 1.5px #14161F;}
+html.pn .cf-chip:active{transform:none;box-shadow:inset 0 0 0 1.5px #14161F;}
+html.pn .cf-chip[aria-checked="true"],html.pn .cf-chip[aria-pressed="true"]{background:#0B7A55;color:#fff;box-shadow:none;}
+/* liga/desliga: linha simples, sem caixa colorida nem figura */
+html.pn .cf-chave{min-height:0;padding:10px 0;border-radius:0;background:transparent;box-shadow:none;border-top:1px solid #E4E8F0;gap:12px;}
+html.pn .cf-bloco-topo + .cf-bloco-corpo > .cf-chave:first-child{border-top:0;padding-top:2px;}
+html.pn .cf-chave[aria-checked="true"]{background:transparent;box-shadow:none;}
+html.pn .cf-chave-emoji{display:none;}
+html.pn .cf-chave-txt b{font-size:14px;}
+html.pn .cf-chave-txt small{font-size:12px;}
+html.pn .cf-chave i{width:44px;height:26px;}
+html.pn .cf-chave i::after{width:20px;height:20px;}
+html.pn .cf-chave[aria-checked="true"] i{background:#0B7A55;}
+html.pn .cf-chave[aria-checked="true"] i::after{transform:translateX(18px);}
+html.pn .cf-recado{min-height:64px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1.5px #D6DBE5;}
+html.pn .cf-estilo{border-radius:14px;padding:10px 10px 10px;background:#fff;box-shadow:inset 0 0 0 1.5px #D6DBE5;}
+html.pn .cf-estilo-emoji{font-size:26px;}
+html.pn .cf-estilo b{font-size:16px;}
+html.pn .cf-estilo[aria-checked="true"]{box-shadow:inset 0 0 0 2px #0B7A55;}
+/* cenário e cores: amostras menores */
+html.pn .sc-grade{grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:6px;}
+html.pn .sc-op .sc-amostra{height:38px;border-width:1.5px;font-size:19px;}
+html.pn .sc-cor{width:36px;height:36px;border-width:1.5px;}
+html.pn .sc-titulo{margin:14px 0 8px;}
+/* barra de baixo: sem sombra dura */
+html.pn .dm-barra-voltar,html.pn .dm-barra-proximo{border:1.5px solid #D6DBE5;box-shadow:none;border-radius:12px;min-height:46px;}
+html.pn .dm-barra-voltar:hover,html.pn .dm-barra-proximo:hover{border-color:#14161F;}
+html.pn .dm-jogar-btn{border:0;box-shadow:none;min-height:46px;}
+html.pn .dm-jogar-btn:active{box-shadow:none;transform:none;filter:brightness(.95);}
+
+/* Regras: botão "Mais regras" que mostra ou esconde os blocos de baixo */
+html.pn .cf-bloco.cf-recolhido{display:none;}
+html.pn .cf-mais-regras{display:flex;align-items:center;gap:12px;width:100%;padding:12px 16px;border:1.5px solid #D6DBE5;border-radius:14px;
+  background:#fff;color:#14161F;font-family:'DM Sans',system-ui,sans-serif;text-align:left;cursor:pointer;}
+html.pn .cf-mais-regras:hover{border-color:#14161F;}
+html.pn .cf-mais-regras:focus-visible{outline:3px solid rgba(11,122,85,.35);outline-offset:2px;}
+html.pn .cf-mais-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+html.pn .cf-mais-txt b{font-size:14.5px;}
+html.pn .cf-mais-txt small{font-size:12.5px;color:#596074;}
+html.pn .cf-mais-seta{width:8px;height:8px;border-right:2px solid #14161F;border-bottom:2px solid #14161F;transform:rotate(45deg);margin:0 4px 4px 0;flex:none;}
+html.pn .cf-mais-regras[aria-expanded="true"] .cf-mais-seta{transform:rotate(-135deg);margin:4px 4px 0 0;}
+
 @media (max-width:860px){
   html.pn .dm-cab{top:16px;right:16px;}
   /* sem barra de rolagem aparente no celular (a página continua rolando com o dedo) */
@@ -131,4 +196,11 @@ html.pn .jg-cats-botao{display:none;}
   html.pn .jg-formato-tags{display:none;}
   html.pn .jg-formato-selo,html.pn .jg-formato-publico{top:9px;left:58px;}
   html.pn .jg-formato-op:has(.jg-formato-selo) .jg-formato-publico{left:92px;}
+  /* tela de cada jogo no celular */
+  html.pn .dm-jogo-topo .jg-h1{font-size:22px;}
+  html.pn .dm-jogo-emoji{width:40px;height:40px;font-size:21px;}
+  html.pn .cf-etapa{min-height:0;padding:5px 2px;}
+  html.pn .cf-etapa-bola{width:28px;height:28px;font-size:15px;}
+  html.pn .cf-bloco{padding:12px 14px 14px;}
+  html.pn .sc-grade{grid-template-columns:repeat(4,minmax(0,1fr));}
 }

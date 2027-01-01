@@ -7,7 +7,8 @@ import { ligar } from "./apoio/inclusao/servidorDeMentira";
  * Só a aparência da escolha do jogo mudou: cartões leves, o ano e o selo 3D numa
  * linha pequena acima do nome, e no celular os jogos em lista (um por linha) com
  * as categorias recolhidas atrás de um botão e sem barra de rolagem. Todas as categorias, todos
- * os jogos, a busca e as etapas de configuração continuam lá. O banco é de mentira.
+ * os jogos, a busca e as etapas de configuração continuam lá. Na tela de cada jogo,
+ * os blocos ficam mais limpos e as regras menos usadas ficam em "Mais regras". O banco é de mentira.
  */
 
 const CATEGORIAS = [
@@ -135,6 +136,37 @@ for (const [nome, tela] of [
       await expect(jogos.locator(".cf-etapa", { hasText: etapa })).toBeVisible();
     }
     await expect(jogos.getByRole("button", { name: /Jogar agora/ })).toBeVisible();
+
+    // Tela do jogo mais simples: blocos sem a figura grande e liga/desliga sem caixa colorida.
+    await jogos.locator(".cf-etapa", { hasText: "Regras" }).click();
+    await expect(jogos.locator(".cf-bloco-emoji").first()).toBeHidden();
+    await expect(jogos.locator(".cf-chave-emoji").first()).toBeHidden();
+    // Regras: à vista só quem vai jogar e jogadores; o resto fica em "Mais regras".
+    await expect(jogos.getByRole("heading", { name: "Quem vai jogar" })).toBeVisible();
+    await expect(jogos.getByRole("heading", { name: "Jogadores" })).toBeVisible();
+    const mais = jogos.locator(".cf-mais-regras");
+    await expect(mais).toContainText("Mais regras");
+    await expect(mais).toContainText("Tempo, Partida, Placar e Recado na entrada");
+    await expect(mais).toHaveAttribute("aria-expanded", "false");
+    for (const bloco of ["Tempo", "Partida", "Placar", "Recado na entrada"]) {
+      await expect(jogos.getByRole("heading", { name: bloco, exact: true })).toBeHidden();
+    }
+    await mais.click();
+    await expect(mais).toHaveAttribute("aria-expanded", "true");
+    for (const bloco of ["Tempo", "Partida", "Placar", "Recado na entrada"]) {
+      await expect(jogos.getByRole("heading", { name: bloco, exact: true })).toBeVisible();
+    }
+    // As opções escondidas continuam funcionando.
+    const cincoMin = jogos.getByRole("radiogroup", { name: "Tempo da partida" }).getByRole("radio", { name: "5 min" });
+    await cincoMin.click();
+    await expect(cincoMin).toHaveAttribute("aria-checked", "true");
+    // Trocar de etapa e voltar: a escolha ficou e as regras extras recolhem de novo.
+    await jogos.locator(".cf-etapa", { hasText: "Visual" }).click();
+    await expect(mais).toHaveCount(0);
+    await jogos.locator(".cf-etapa", { hasText: "Regras" }).click();
+    await expect(jogos.getByRole("heading", { name: "Tempo", exact: true })).toBeHidden();
+    await jogos.locator(".cf-mais-regras").click();
+    await expect(cincoMin).toHaveAttribute("aria-checked", "true");
     await context.close();
   });
 }

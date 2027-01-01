@@ -7871,6 +7871,34 @@ window.__aprofTentarJogos&&window.__aprofTentarJogos();
  montar();})();
 </script>
 <script>
+/* Regras de cada jogo: ficam à vista só os dois primeiros blocos (quem vai jogar e
+   jogadores); os outros (tempo, partida, placar, recado…) ficam atrás do botão
+   "Mais regras", que diz o nome de cada um. Tocar abre e fecha. Nada muda no jogo:
+   os blocos só ficam escondidos até o professor abrir. */
+(function(){var VISIVEIS=2,aberto=false,ultimo="";
+ function nomes(l){return l.length<2?l.join(""):l.slice(0,-1).join(", ")+" e "+l[l.length-1];}
+ function montar(){
+   var painel=null,blocos=[];document.querySelectorAll('.cf-painel').forEach(function(pn){var b=[].filter.call(pn.children,function(c){return c.classList.contains('cf-bloco');});if(b.length>VISIVEIS+1&&!painel){painel=pn;blocos=b;}});
+   var btn=document.querySelector('.cf-mais-regras');
+   document.querySelectorAll('.cf-bloco.cf-recolhido').forEach(function(b){if(blocos.indexOf(b)<0)b.classList.remove('cf-recolhido');});
+   if(!painel){if(btn)btn.remove();ultimo="";return;}
+   var titulos=blocos.map(function(b){var h=b.querySelector('h3');return h?h.textContent.trim():"";});
+   var chave=titulos.join("|");if(chave!==ultimo){ultimo=chave;aberto=false;}
+   var extras=blocos.slice(VISIVEIS);
+   if(!btn){btn=document.createElement('button');btn.type='button';btn.className='cf-mais-regras';
+     btn.innerHTML='<span class="cf-mais-txt"><b></b><small></small></span><span class="cf-mais-seta" aria-hidden="true"></span>';
+     btn.addEventListener('click',function(){aberto=!aberto;montar();});}
+   if(btn.parentNode!==painel||btn.previousElementSibling!==blocos[VISIVEIS-1])painel.insertBefore(btn,blocos[VISIVEIS]);
+   var b=aberto?"Menos regras":"Mais regras",sm=nomes(titulos.slice(VISIVEIS));
+   if(btn.querySelector('b').textContent!==b)btn.querySelector('b').textContent=b;
+   if(btn.querySelector('small').textContent!==sm)btn.querySelector('small').textContent=sm;
+   var ab=aberto?"true":"false";if(btn.getAttribute('aria-expanded')!==ab)btn.setAttribute('aria-expanded',ab);
+   extras.forEach(function(x){var tem=x.classList.contains('cf-recolhido');if(aberto&&tem)x.classList.remove('cf-recolhido');if(!aberto&&!tem)x.classList.add('cf-recolhido');});}
+ var ag=0;new MutationObserver(function(){if(ag)return;ag=requestAnimationFrame(function(){ag=0;montar();});})
+   .observe(document.getElementById('root'),{childList:true,subtree:true});
+ montar();})();
+</script>
+<script>
 /* Dentro do app: avisa a página quando um jogo está aberto, para o jogo ocupar a tela inteira. */
 (function(){if(window.parent===window)return;var ult=null;
  function av(){var on=!!(document.querySelector('.dm-jogando'));if(on!==ult){ult=on;try{window.parent.postMessage({aprofFerramenta:"imersivo",on:on},location.origin);}catch(e){}}}
