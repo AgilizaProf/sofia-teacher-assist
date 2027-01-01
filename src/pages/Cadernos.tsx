@@ -4,8 +4,10 @@ import type { ReactNode } from "react";
 import { PainelNav, painelTokensCss, ICONS } from "@/components/painel/PainelNav";
 
 // Cadernos prontos: conteúdo do plano PRO. Quem não tem o PRO pago (inclusive
-// quem está no período grátis) vê a prévia desfocada (3 miniaturas reais das
-// fichas, em public/cadernos/previa-N.jpg) e os botões para assinar. Com o PRO,
+// quem está no período grátis) navega pelos anos, disciplinas e temas e vê os
+// títulos das fichas com cadeado; ao tocar numa ficha, aparece o aviso do
+// plano PRO. Embaixo, a prévia desfocada (3 miniaturas reais das fichas, em
+// public/cadernos/previa-N.jpg) e os botões para assinar. Com o PRO,
 // e sempre para o admin, a página mostra os cartões por ano e disciplina (como
 // na tela de Vídeos) e a busca por assunto ou código da BNCC, com cada
 // atividade e todos os PDFs onde ela aparece (ver CadernosBusca).
@@ -36,6 +38,7 @@ const css = `
 .cd-acts button{height:34px;padding:0 12px;border-radius:9px;border:1.5px solid var(--pn-line);background:#fff;font-family:inherit;font-size:13.5px;font-weight:700;color:var(--pn-muted);cursor:pointer;display:inline-flex;align-items:center;gap:5px;}
 .cd-acts button svg{width:13px;height:13px;}
 .cd-acts button:hover{border-color:var(--pn-ink);color:var(--pn-ink);}
+.cd-como{margin:26px 0 10px;font-family:var(--pn-display);font-size:18px;letter-spacing:-.02em;}
 .cd-what{margin-top:22px;background:var(--pn-surface);border:1.5px solid var(--pn-line);border-radius:18px;padding:18px;}
 .cd-what h2{margin:0 0 10px;font-family:var(--pn-display);font-size:18px;}
 .cd-what ul{margin:0;padding-left:20px;display:grid;gap:6px;font-size:15px;line-height:1.45;}
@@ -147,11 +150,15 @@ function CadernosTrancados() {
         <span className="cd-eyebrow">Cadernos prontos</span>
         <h1 className="cd-title">Fichas prontas para imprimir</h1>
         <p className="cd-sub">
-          Fichas organizadas por ano e disciplina, prontas para imprimir, com versão PCD.
+          Escolha o ano e a disciplina para ver as fichas que vêm no plano PRO, prontas para
+          imprimir e com versão PCD.
         </p>
 
         <ConvitePro oQue="Os cadernos prontos" local="cadernos" />
 
+        <CadernosBusca trancado onTrancado={() => setAviso(PREVIAS[0])} />
+
+        <h2 className="cd-como">Veja como são as fichas</h2>
         <div className="cd-grid">
           {PREVIAS.map((src, i) => (
             <div className="cd-card" key={src}>

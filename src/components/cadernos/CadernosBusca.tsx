@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ICONS } from "@/components/painel/PainelNav";
 import { VideosNoChat } from "@/components/videos/VideosNoChat";
 import { listarVideos, type Video } from "@/lib/videos/catalogo";
 import { toast } from "sonner";
@@ -60,6 +61,9 @@ const css = `
 .cb-pdf.prim{background:var(--pn-green);color:#fff;}
 .cb-pdf.prim small{color:#e6fff4;}
 .cb-pdf.tudo{background:var(--pn-ink);color:#fff;}
+.cb-pdf.lock{border-color:var(--pn-line);color:var(--pn-muted);}
+.cb-pdf.lock svg{width:13px;height:13px;}
+.cb-pdf.lock:hover{border-color:var(--pn-ink);color:var(--pn-ink);background:#fff;}
 .cb-pdf[disabled]{opacity:.6;cursor:wait;}
 .cb-mais{margin-top:12px;height:42px;padding:0 18px;border-radius:12px;border:2px solid var(--pn-ink);background:#fff;font:inherit;font-weight:700;cursor:pointer;}
 .cb-vazio{margin-top:18px;padding:18px;border-radius:16px;border:1.5px dashed var(--pn-line);color:var(--pn-muted);font-size:15px;line-height:1.5;}
@@ -77,7 +81,15 @@ function contar(n: number): string {
   return `${n} ${n === 1 ? "atividade" : "atividades"}`;
 }
 
-export function CadernosBusca() {
+/**
+ * trancado: quem não tem o PRO vê os anos, as disciplinas, os temas e os
+ * títulos das fichas, mas cada ficha vem com cadeado e, ao tocar, chama
+ * onTrancado (a tela mostra o aviso do plano PRO). Nenhum PDF é aberto.
+ */
+export function CadernosBusca({
+  trancado = false,
+  onTrancado,
+}: { trancado?: boolean; onTrancado?: () => void } = {}) {
   const [cat, setCat] = useState<Catalogo | null>(null);
   const [erro, setErro] = useState(false);
   const [q, setQ] = useState(qInicial);
@@ -89,6 +101,7 @@ export function CadernosBusca() {
   // Vídeos do mesmo conteúdo, mostrados acima das fichas.
   const [videos, setVideos] = useState<Video[]>([]);
   useEffect(() => {
+    if (trancado) return;
     let vivo = true;
     listarVideos()
       .then((v) => vivo && setVideos(v))
@@ -98,7 +111,7 @@ export function CadernosBusca() {
     return () => {
       vivo = false;
     };
-  }, []);
+  }, [trancado]);
 
   useEffect(() => {
     let vivo = true;
@@ -307,6 +320,8 @@ export function CadernosBusca() {
               <div className="cb-lista">
                 {g.itens.map((a) => (
                   <CartaoAtividade
+                    trancado={trancado}
+                    onTrancado={onTrancado}
                     key={a.chave}
                     a={a}
                     cat={cat}
@@ -329,6 +344,8 @@ export function CadernosBusca() {
 }
 
 function CartaoAtividade(props: {
+  trancado?: boolean;
+  onTrancado?: () => void;
   a: Atividade;
   cat: Catalogo;
   abrindo: string | null;
@@ -377,35 +394,62 @@ function CartaoAtividade(props: {
         </div>
       )}
       {desc && <p className="cb-desc">{desc}</p>}
-      <div className="cb-pdfs">
-        {juntaveis.length > 1 && (
-          <button
-            type="button"
-            className="cb-pdf tudo"
-            disabled={juntando || abrindo !== null}
-            onClick={imprimirTudo}
-            title="Junta todos os cadernos deste tópico em um PDF só"
-          >
-            {juntando ? progresso || "Preparando…" : "Imprimir tudo junto"}
-          </button>
-        )}
-        {a.pdfs.map((p, i) => {
-          const chave = `${p.arquivo}#${p.pagina}`;
-          return (
+      {props.trancado ? (
+        <div className="cb-pdfs">
+          {a.pdfs.map((p) => (
             <button
               type="button"
-              key={chave}
-              className={"cb-pdf" + (i === 0 ? " prim" : "")}
-              disabled={abrindo === chave || juntando}
-              onClick={() => onAbrir(p.arquivo, p.pagina, chave)}
-              aria-label={`Abrir a ficha: ${NOME_TIPO[p.tipo]}`}
+              key={`${p.arquivo}#${p.pagina}`}
+              className="cb-pdf lock"
+              onClick={props.onTrancado}
+              aria-label={`${NOME_TIPO[p.tipo]}: só no plano PRO`}
             >
-              {abrindo === chave ? "Abrindo…" : NOME_TIPO[p.tipo]}
-              {p.paginas > 1 && abrindo !== chave ? <small>{p.paginas} páginas</small> : null}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                {ICONS.lock}
+              </svg>
+              {NOME_TIPO[p.tipo]}
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <div className="cb-pdfs">
+          {juntaveis.length > 1 && (
+            <button
+              type="button"
+              className="cb-pdf tudo"
+              disabled={juntando || abrindo !== null}
+              onClick={imprimirTudo}
+              title="Junta todos os cadernos deste tópico em um PDF só"
+            >
+              {juntando ? progresso || "Preparando…" : "Imprimir tudo junto"}
+            </button>
+          )}
+          {a.pdfs.map((p, i) => {
+            const chave = `${p.arquivo}#${p.pagina}`;
+            return (
+              <button
+                type="button"
+                key={chave}
+                className={"cb-pdf" + (i === 0 ? " prim" : "")}
+                disabled={abrindo === chave || juntando}
+                onClick={() => onAbrir(p.arquivo, p.pagina, chave)}
+                aria-label={`Abrir a ficha: ${NOME_TIPO[p.tipo]}`}
+              >
+                {abrindo === chave ? "Abrindo…" : NOME_TIPO[p.tipo]}
+                {p.paginas > 1 && abrindo !== chave ? <small>{p.paginas} páginas</small> : null}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </article>
   );
 }
