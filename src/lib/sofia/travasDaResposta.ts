@@ -115,6 +115,10 @@ const TITULO_DE_OUTRO_DOCUMENTO =
  * O pedido fala de texto para a família? "Parecer" também é verbo ("para não
  * parecer bronca"), então no singular só vale como nome: com "o", "um", "do"
  * antes, com "descritivo" depois ou abrindo o pedido.
+ *
+ * É mais rígido que soTextoParaFamilia (bnccNoChat.ts), de propósito: lá um
+ * engano só manda ou deixa de mandar a lista da BNCC; aqui tiraria um pedaço
+ * da resposta.
  */
 const PEDIDO_PARA_FAMILIA = new RegExp(
   [

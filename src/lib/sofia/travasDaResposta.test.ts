@@ -437,6 +437,48 @@ describe("trava 2: texto para a família sem o bloco final", () => {
     expect(tirarBlocoDeTextoParaFamilia(texto, "sim, os dois")).toEqual({ texto, tirou: false });
   });
 
+  it("atividade com título livre seguida de bilhete: o bloco do fim pode ser da atividade e fica", () => {
+    const texto = [
+      "## Caça ao tesouro das frações",
+      "",
+      "1. Esconda pela sala cartões com metades, terços e quartos.",
+      "2. Cada dupla procura os cartões que formam um inteiro.",
+      "",
+      "## Bilhete para as famílias",
+      "",
+      "Nesta semana as crianças levam para casa um jogo de frações. Joguem juntos!",
+      "",
+      BLOCO,
+    ].join("\n");
+    expect(tirarBlocoDeTextoParaFamilia(texto, "sim, os dois")).toEqual({ texto, tirou: false });
+  });
+
+  it("dois pareceres na mesma resposta: os dois saem sem o bloco", () => {
+    const parecer = (nome: string) =>
+      [`## Parecer Descritivo: ${nome}`, "", `${nome} lê com fluência e participa das aulas.`].join(
+        "\n",
+      );
+    const r = tirarBlocoDeTextoParaFamilia(
+      `${parecer("Lucas")}\n\n${BLOCO}\n\n${parecer("Bia")}\n\n${BLOCO}`,
+      "sim, pode fazer",
+    );
+    expect(r).toEqual({ texto: `${parecer("Lucas")}\n\n${parecer("Bia")}`, tirou: true });
+  });
+
+  it("bilhete com título sai sem o bloco mesmo quando o pedido fala de prova", () => {
+    const bilhete = [
+      "## Bilhete para as famílias",
+      "",
+      "A prova de Matemática será na sexta-feira. Revisem em casa as páginas 20 a 24 do caderno.",
+    ].join("\n");
+    expect(
+      tirarBlocoDeTextoParaFamilia(
+        `${bilhete}\n\n${BLOCO}`,
+        "Escreva um bilhete para as famílias sobre a prova de sexta",
+      ),
+    ).toEqual({ texto: bilhete, tirou: true });
+  });
+
   it("em resposta com parecer e plano, tira só o bloco do parecer", () => {
     const parecer = [
       "## Parecer Descritivo: Lucas",
