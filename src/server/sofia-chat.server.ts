@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { buildSofiaPrompt } from "@/lib/sofia-constitution";
 import { validateSofiaOutput } from "@/lib/sofia-validator";
+import { aplicarTravas } from "@/lib/sofia/travasDaResposta";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { CUSTOS, creditosPeloCusto } from "@/lib/creditos/policy";
 import {
@@ -447,7 +448,8 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
       { type: "image_url", image_url: { url: data.imagem } },
     ];
   }
-  return { conversationId: conversationId as string, chatMessages, model, usoId };
+  // `pedido`: a última mensagem da professora, para as travas da resposta (finalizeSofiaChat).
+  return { conversationId: conversationId as string, chatMessages, model, usoId, pedido: lastUser };
 }
 
 /**
@@ -632,22 +634,35 @@ export function espacoEmBrancoDesgovernado(acumulado: string): boolean {
   return /\s{300,}$/.test(acumulado.slice(-600));
 }
 
-/** Valida a resposta final, grava no banco e devolve o que o app mostra. */
+/**
+ * Passa a resposta pelas travas, valida, grava no banco e devolve o que o app
+ * mostra. `pedido` é a última mensagem da professora: a trava do texto para a
+ * família usa o pedido quando a resposta vem sem título (um bilhete, por exemplo).
+ */
 export async function finalizeSofiaChat(
   supabase: Supa,
   userId: string,
   conversationId: string,
   rawContent: string,
   finishReason: string | null,
+  pedido: string,
 ) {
-  const content = (rawContent || "").trim();
-  if (!content) {
+  const bruto = (rawContent || "").trim();
+  if (!bruto) {
     throw new SofiaChatError(
       "A Sofia não conseguiu montar uma resposta desta vez. Envie de novo ou escreva de outro jeito.",
       502,
     );
   }
-  const validation = validateSofiaOutput(content);
+  // Rascunho interno do modelo e bloco em texto para a família saem aqui, em
+  // código: o app troca o que apareceu na digitação por este texto final.
+  const travas = aplicarTravas(bruto, pedido);
+  if (travas.aplicadas.length > 0) {
+    console.info(
+      `[sofia.chat] travas: ${travas.aplicadas.join(", ")} (${bruto.length} → ${travas.texto.length} caracteres)`,
+    );
+  }
+  const validation = validateSofiaOutput(travas.texto);
   const issues: SofiaIssues = validation.issues.length > 0 ? validation.issues : null;
   if (validation.quality.length > 0) {
     console.info("[sofia.chat] quality:", validation.quality.map((q) => q.term).join(", "));
