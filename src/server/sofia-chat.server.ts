@@ -5,6 +5,7 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import { buildSofiaPrompt } from "@/lib/sofia-constitution";
 import { validateSofiaOutput } from "@/lib/sofia-validator";
 import { aplicarTravas } from "@/lib/sofia/travasDaResposta";
+import type { ConversaDoPedido } from "@/lib/sofia/travaDeDatas";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { CUSTOS, creditosPeloCusto } from "@/lib/creditos/policy";
 import {
@@ -448,8 +449,33 @@ export async function prepareSofiaChat(supabase: Supa, userId: string, data: Sof
       { type: "image_url", image_url: { url: data.imagem } },
     ];
   }
-  // `pedido`: a última mensagem da professora, para as travas da resposta (finalizeSofiaChat).
-  return { conversationId: conversationId as string, chatMessages, model, usoId, pedido: lastUser };
+  // `pedido` e `conversa`: a última mensagem da professora e o que mais as
+  // travas da resposta precisam saber (finalizeSofiaChat).
+  return {
+    conversationId: conversationId as string,
+    chatMessages,
+    model,
+    usoId,
+    pedido: lastUser,
+    conversa: conversaDoPedido(systemPrompt, history, data.imagem),
+  };
+}
+
+/**
+ * O que as travas da resposta ficam sabendo da conversa: o que a professora
+ * escreveu e tudo o que o modelo leu (regras, contexto e mensagens). Serve
+ * para a trava de datas não mexer em data que veio de algum lugar.
+ */
+export function conversaDoPedido(
+  systemPrompt: string,
+  history: ChatMsg[],
+  imagem: string | undefined,
+): ConversaDoPedido {
+  return {
+    falas: history.filter((m) => m.role === "user").map((m) => m.content),
+    visto: [systemPrompt, ...history.map((m) => m.content)].join("\n"),
+    comImagem: Boolean(imagem),
+  };
 }
 
 /**
@@ -646,6 +672,7 @@ export async function finalizeSofiaChat(
   rawContent: string,
   finishReason: string | null,
   pedido: string,
+  conversa: ConversaDoPedido,
 ) {
   const bruto = (rawContent || "").trim();
   if (!bruto) {
@@ -654,9 +681,10 @@ export async function finalizeSofiaChat(
       502,
     );
   }
-  // Rascunho interno do modelo e bloco em texto para a família saem aqui, em
-  // código: o app troca o que apareceu na digitação por este texto final.
-  const travas = aplicarTravas(bruto, pedido);
+  // Rascunho interno do modelo, bloco em texto para a família e data que não
+  // bate com o dia da semana saem aqui, em código: o app troca o que apareceu
+  // na digitação por este texto final.
+  const travas = aplicarTravas(bruto, pedido, conversa);
   if (travas.aplicadas.length > 0) {
     console.info(
       `[sofia.chat] travas: ${travas.aplicadas.join(", ")} (${bruto.length} → ${travas.texto.length} caracteres)`,

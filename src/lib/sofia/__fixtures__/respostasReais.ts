@@ -1,5 +1,5 @@
 // Respostas reais do chat da Sofia no app oficial, como o modelo mandou, guardadas
-// nas medições de 28/12/2026 a 1/1/2027 com a conta de teste (nenhum dado de
+// nas medições de 28/12/2026 a 2/1/2027 com a conta de teste (nenhum dado de
 // pessoa real). Servem de caso de teste para as travas da resposta.
 
 /** 1/1/2027, "Atividade de alfabetização para o Pré II": o rascunho interno do modelo veio antes da resposta final. */
@@ -33,3 +33,11 @@ export const RUBRICA =
 /** 31/12/2026, dúvida sobre o app (resposta de conversa, sem título). */
 export const COMO_CADASTRAR =
   'Olá, Ana! Para cadastrar um aluno novo, siga estes passos:\n\n1️⃣ Vá para a seção "Pareceres".\n2️⃣ Clique em "Cadastrar aluno".\n3️⃣ Insira o nome do aluno e selecione a turma.\n\nVocê também pode cadastrar a lista completa da turma colando os nomes.';
+
+/** 2/1/2027, bilhete da reunião de pais: o pedido dizia só "na sexta-feira, às 18h" e a resposta trouxe uma data, e errada (7/1/2027 é quinta-feira). */
+export const BILHETE_COM_DATA_ERRADA =
+  "**Bilhete para as Famílias**\n\nPrezados responsáveis,\n\nConvidamos para a reunião de pais do 2º ano B, que acontecerá na próxima sexta-feira, dia 7 de janeiro de 2027, às 18h, em nossa sala de aula.\n\nContamos com a sua presença para conversarmos sobre o desenvolvimento de nossos alunos e os próximos passos do ano letivo.\n\nAtenciosamente,\nA equipe do 2º ano B";
+
+/** 2/1/2027, recado para a família do Lucas (aluno fictício do roteiro de medição): sem data e sem bloco. */
+export const RECADO_LEITURA =
+  "**Recado para a Família do Lucas**\n\nPrezada família do Lucas,\n\nGostaria de compartilhar que o Lucas tem demonstrado um progresso notável na leitura. Ele está avançando em suas habilidades de decodificação e compreensão.\n\nPara continuarmos incentivando seu desenvolvimento, peço que dediquem cerca de 10 minutos diários à leitura com ele em casa. Essa prática é fundamental para consolidar o que ele aprende na escola e estimular o gosto pela leitura.\n\nAgradeço a parceria!\n\nAtenciosamente,\n[Seu nome/A escola]";

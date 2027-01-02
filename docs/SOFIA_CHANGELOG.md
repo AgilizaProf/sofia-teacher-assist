@@ -1,5 +1,29 @@
 # Changelog da Constituição da Sofia
 
+## Chat — 2027-01-02 (Constituição continua v1.3)
+
+### Medição das duas travas no ar (2/1, 6h05): ficaram no ar
+
+- Cinco pedidos na conta de teste, com o app oficial, logo depois de as travas entrarem no ar (6h04): atividade da Educação Infantil 1.407 caracteres; parecer descritivo 775; bilhete 358; recado 509; plano de aula 1.933. Total de 4.982, nenhuma resposta cortada e nenhum apontamento do validador.
+- Nas cinco, o texto final foi igual ao que apareceu durante a digitação: nenhuma trava agiu e nenhuma tirou conteúdo de resposta nem bloco de documento formal. O critério combinado foi cumprido e as duas travas ficaram no ar.
+- Também não deu para vê-las agindo ao vivo: nenhuma das cinco veio com rascunho interno nem com o bloco num texto para a família. O rascunho apareceu em 1 das 48 respostas medidas desde 28/12; o parecer com bloco, em 1 de 3.
+- Defeito novo, que não veio das travas: o bilhete inventou uma data, e errada. O pedido dizia só "a reunião de pais será na sexta-feira, às 18h". A resposta trouxe "na próxima sexta-feira, dia 7 de janeiro de 2027, às 18h", e 7/1/2027 é quinta-feira (a sexta é dia 8). O servidor tinha informado "Hoje é sábado, 02 de janeiro de 2027", e a Constituição diz que a Sofia nunca inventa datas.
+- Outros desvios, que ficam registrados e não foram tratados: o recado terminou com "[Seu nome/A escola]" e acrescentou "habilidades de decodificação e compreensão", que o pedido não trazia; o parecer veio com "1º Bimestre" que ninguém informou, com "dificuldade" e com jargão; o plano de aula citou deficiência visual e TDAH sem estudante cadastrado e "Gardner" no apoio teórico; os passos da atividade da Educação Infantil vieram com duas frases cada.
+- Tokens reais: entrada de 7.919 a 8.717 (41.458 nas cinco) e saída de 103 a 505 (1.280 nas cinco); custo das cinco de R$ 0,0218 e 10 créditos (2, 2, 1, 2 e 3). No bilhete o Google reaproveitou 6.135 tokens de entrada (preço de cache), e ele custou 1 crédito.
+
+### Trava de datas no servidor (as regras da Sofia não mudam)
+
+- É a terceira trava: código em `src/lib/sofia/travaDeDatas.ts`, chamado por `aplicarTravas` depois das outras duas, no mesmo ponto (`finalizeSofiaChat`). Aparece no registro do servidor como `travas: data`.
+- O que faz: quando a resposta traz um dia da semana e uma data juntos e os dois não batem no calendário, tira a data e deixa o dia da semana. O bilhete de 2/1 fica com "na próxima sexta-feira, às 18h". Ela não troca a data por outra: a Sofia não inventa datas.
+- Só age com as três condições juntas: (1) dia da semana e data juntos, sem bater; (2) o dia da semana é o que a professora escreveu na conversa; (3) a data não está em nada do que o modelo leu (regras, contexto do app e mensagens da conversa) e o dia dela não aparece como número no que a professora escreveu. Em pedido com foto a trava não age, porque a data pode estar na imagem.
+- Por que tão restrita: com as condições 2 e 3, a data é invenção do modelo e o dia da semana é informação da professora. Quando a data veio dela, ou quando o dia da semana foi escolhido pelo modelo ("No domingo, 7 de setembro de 1822…"), não dá para saber qual dos dois está errado, e o texto fica como veio.
+- Data sem o ano vale pela vez mais próxima de hoje (dia de Brasília), para a frente e para trás: bilhete fala do que vem, relato fala do que passou. Data que não existe, como 31 de fevereiro, conta como data que não bate.
+- Jeitos de escrever que a trava conhece: "sexta-feira, dia 7 de janeiro", com ou sem ano, com ou sem vírgula; "sexta-feira, 07/01/2027"; "sexta-feira (07/01)"; "sexta-feira – 07/01"; os mesmos com negrito; "no dia 7 de janeiro (sexta-feira)", que vira "na sexta-feira"; e "Data: 07/01/2027 (sexta-feira)", que vira "Data: sexta-feira".
+- Limites conhecidos: dia da semana errado ao lado de data dada pela professora fica; dia da semana e data inventados juntos, sem dia da semana no pedido, ficam; "dia 7" sem o mês não é conferido; "7/1", sem zero e sem ano, é deixado porque pode ser fração; outras frases com a data na frente ("será dia 7 de janeiro (sexta-feira)") ficam; durante a digitação ao vivo a data ainda aparece e some quando a resposta termina.
+- Conferência com dados reais: as três travas foram passadas nas 48 respostas guardadas de 28/12 a 2/1, cada uma com o seu pedido e com o texto completo que o modelo leu (29 mil caracteres no pedido do bilhete). Mudaram só as três com defeito, cada uma pela sua trava; as outras 45 saíram iguais. O bilhete real está nos testes (`src/lib/sofia/__fixtures__/respostasReais.ts`).
+- Testes: 55 novos (1.000 no total). Cada condição de segurança tem um teste que falha quando ela é retirada do código.
+- Sem medição no ar antes de publicar: a conta de teste foi liberada para ser apagada em 2/1. O que foi conferido é o que está nos dois itens acima.
+
 ## Chat — 2027-01-01 (Constituição continua v1.3)
 
 ### Medição da quarta leva no ar (31/12, 6h08): ficou no ar

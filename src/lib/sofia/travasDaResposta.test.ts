@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ADAPTACAO_TEA,
+  BILHETE_COM_DATA_ERRADA,
   COMO_CADASTRAR,
   PARECER_ANTIGO,
   PARECER_COM_BLOCO,
@@ -551,5 +552,56 @@ describe("aplicarTravas", () => {
     expect(r.texto.startsWith("## Parecer Descritivo — 1º Bimestre\n")).toBe(true);
     expect(r.texto).not.toContain("📚");
     expect(r.texto).not.toContain("CONTEXTO REAL");
+  });
+
+  describe("data que não bate com o dia da semana", () => {
+    /** Dia da medição: sábado, 2 de janeiro de 2027. */
+    const hoje = { ano: 2027, mes: 1, dia: 2 };
+    const PEDIDO_DO_BILHETE =
+      "Escreva um bilhete para as famílias do 2º ano B avisando que a reunião de pais será na sexta-feira, às 18h, na sala da turma.";
+    const SEM_A_DATA = BILHETE_COM_DATA_ERRADA.replace(", dia 7 de janeiro de 2027", "");
+
+    it("bilhete real de 2/1/2027: a data inventada sai e a trava aparece como 'data'", () => {
+      expect(aplicarTravas(BILHETE_COM_DATA_ERRADA, PEDIDO_DO_BILHETE, { hoje })).toEqual({
+        texto: SEM_A_DATA,
+        aplicadas: ["data"],
+      });
+    });
+
+    it("sem saber mais nada da conversa, o pedido vale como tudo o que foi dito", () => {
+      expect(aplicarTravas(BILHETE_COM_DATA_ERRADA, PEDIDO_DO_BILHETE).texto).toBe(SEM_A_DATA);
+    });
+
+    it("tira o bloco do bilhete e depois a data", () => {
+      const r = aplicarTravas(`${BILHETE_COM_DATA_ERRADA}\n\n${BLOCO}`, PEDIDO_DO_BILHETE, {
+        hoje,
+      });
+      expect(r).toEqual({ texto: SEM_A_DATA, aplicadas: ["bloco_familia", "data"] });
+    });
+
+    it("dia da semana que só está no '[Contexto: ...]' do app não conta como dito pela professora", () => {
+      const pedido =
+        "Escreva um bilhete para as famílias sobre a reunião de pais.\n\n[Contexto: Turma: 2º ano B · aula de sexta-feira]";
+      expect(aplicarTravas(BILHETE_COM_DATA_ERRADA, pedido, { hoje })).toEqual({
+        texto: BILHETE_COM_DATA_ERRADA,
+        aplicadas: [],
+      });
+    });
+
+    it("o '[Contexto: ...]' do app junto do pedido da professora não atrapalha", () => {
+      const pedido = `${PEDIDO_DO_BILHETE}\n\n[Contexto: Turma: 2º ano B]`;
+      expect(aplicarTravas(BILHETE_COM_DATA_ERRADA, pedido, { hoje }).aplicadas).toEqual(["data"]);
+    });
+
+    it("com a conversa inteira: data dita pela professora em mensagem anterior fica", () => {
+      const falas = ["A reunião de pais vai ser no dia 7 de janeiro.", PEDIDO_DO_BILHETE];
+      expect(
+        aplicarTravas(BILHETE_COM_DATA_ERRADA, PEDIDO_DO_BILHETE, {
+          falas,
+          visto: falas.join("\n"),
+          hoje,
+        }),
+      ).toEqual({ texto: BILHETE_COM_DATA_ERRADA, aplicadas: [] });
+    });
   });
 });
