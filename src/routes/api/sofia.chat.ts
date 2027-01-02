@@ -144,6 +144,7 @@ export const Route = createFileRoute("/api/sofia/chat")({
                 acc,
                 finish,
                 prep.pedido,
+                prep.conversa,
               );
               await cobrar();
               send({ type: "done", ...final });

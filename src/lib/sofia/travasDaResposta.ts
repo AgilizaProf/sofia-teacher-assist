@@ -11,8 +11,14 @@
 // Trava 2 — texto para a família. Parecer, relatório para as famílias,
 // bilhete e recado não levam o bloco de fontes, habilidades, autores e leis
 // (princípio 6 da Constituição da Sofia).
+//
+// Trava 3 — data que não bate com o dia da semana (travaDeDatas.ts). Bilhete
+// com "sexta-feira, dia 7 de janeiro" quando 7 de janeiro é quinta: sai a data
+// que ninguém informou e fica o dia da semana que a professora escreveu.
 
-export type Trava = "rascunho" | "bloco_familia";
+import { tirarDataQueNaoBate, type ConversaDoPedido } from "./travaDeDatas";
+
+export type Trava = "rascunho" | "bloco_familia" | "data";
 
 // ───────────────────────── Trava 1: rascunho interno ─────────────────────────
 
@@ -232,12 +238,26 @@ export function tirarBlocoDeTextoParaFamilia(
   return { texto: limpo, tirou: true };
 }
 
-/** Aplica as travas na ordem e diz quais agiram. */
-export function aplicarTravas(texto: string, pedido = ""): { texto: string; aplicadas: Trava[] } {
+/**
+ * Aplica as travas na ordem e diz quais agiram. `conversa` é o que se sabe além
+ * do último pedido. Sem ela, o pedido vale como tudo o que a professora
+ * escreveu e tudo o que o modelo leu.
+ */
+export function aplicarTravas(
+  texto: string,
+  pedido = "",
+  conversa: Partial<ConversaDoPedido> = {},
+): { texto: string; aplicadas: Trava[] } {
   const aplicadas: Trava[] = [];
   const semRascunho = cortarRascunhoVazado(texto);
   if (semRascunho.cortou) aplicadas.push("rascunho");
   const semBloco = tirarBlocoDeTextoParaFamilia(semRascunho.texto, pedido);
   if (semBloco.tirou) aplicadas.push("bloco_familia");
-  return { texto: semBloco.texto, aplicadas };
+  const semData = tirarDataQueNaoBate(semBloco.texto, {
+    ...conversa,
+    falas: (conversa.falas ?? [pedido]).map(semContexto),
+    visto: conversa.visto ?? pedido,
+  });
+  if (semData.tirou) aplicadas.push("data");
+  return { texto: semData.texto, aplicadas };
 }
